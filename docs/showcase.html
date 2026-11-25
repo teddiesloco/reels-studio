@@ -1,88 +1,111 @@
 <!doctype html>
-<html lang="vi" class="dark">
+<html lang="vi" data-theme="light">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Reels Studio v2.2 · Xưởng Dựng Video AI-Native Mã Nguồn Mở (MIT)</title>
+  <title>Reels Studio v2.3 · Xưởng Dựng Video AI-Native Mã Nguồn Mở (MIT)</title>
   <style>
     :root,
-    .force-light {
+    :root[data-theme="light"] {
       color-scheme: light;
-      --app-font: "Be Vietnam Pro", "Inter", "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
-      --mono-font: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      --primary: #c2410c;
-      --primary-hover: #9a3412;
-      --primary-foreground: #ffffff;
-      --primary-light: rgba(194, 65, 12, 0.09);
-      --background: #f4f4f6;
+      --app-font: "Inter", "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --mono-font: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+      --background: #f6f7f9;
       --surface: #ffffff;
-      --surface-hover: #f8f8fa;
-      --foreground: #2c2c2c;
-      --muted: #707070;
-      --border: #e7e7ec;
-      --border-strong: #d8d8df;
-      --secondary: #e7e8ec;
-      --secondary-hover: #dbdce2;
-      --button-hover: #f1f1f3;
-      --chrome-bg: rgba(255, 255, 255, 0.8);
-      --success: #007a55;
-      --success-bg: #ecfdf5;
-      --warning: #bb4d00;
-      --warning-bg: #fffbeb;
-      --phone-bezel: #181a24;
-      --phone-screen: #0b0e17;
-      --radius-lg: 12px;
+      --surface-2: #f9fafb;
+      --muted-bg: #f1f3f6;
+      --border: #e3e6eb;
+      --border-strong: #cfd4dc;
+      --foreground: #0f1219;
+      --muted: #4b5363;
+      --subtle: #7b8494;
+
+      --primary: #4f46e5;
+      --primary-hover: #4338ca;
+      --primary-foreground: #ffffff;
+      --primary-soft: #eef0ff;
+      --primary-soft-fg: #3f37c9;
+      --ring: rgba(79, 70, 229, 0.25);
+
+      --chrome-bg: rgba(255, 255, 255, 0.84);
+      --stage-bg: #0e1118;
+      --success: #059669;
+      --success-soft: #e7f8f1;
+      --success-soft-fg: #047857;
+
+      --shadow-xs: 0 1px 2px rgba(15, 18, 25, 0.05);
+      --shadow-sm: 0 1px 3px rgba(15, 18, 25, 0.06), 0 1px 2px rgba(15, 18, 25, 0.04);
+      --shadow-md: 0 10px 26px -6px rgba(15, 18, 25, 0.1), 0 2px 6px -2px rgba(15, 18, 25, 0.05);
+      --shadow-lg: 0 24px 54px -14px rgba(15, 18, 25, 0.16);
+
+      --radius-sm: 6px;
       --radius-md: 8px;
+      --radius-lg: 12px;
+      --radius-xl: 16px;
       --radius-full: 999px;
     }
 
-    .dark,
-    .force-dark {
+    :root[data-theme="dark"] {
       color-scheme: dark;
-      --primary: #fb923c;
-      --primary-hover: #f97316;
-      --primary-foreground: #05060f;
-      --primary-light: rgba(251, 146, 60, 0.14);
-      --background: #05060f;
-      --surface: #0f111a;
-      --surface-hover: #141722;
-      --foreground: #e9edf5;
-      --muted: #8b93a7;
-      --border: rgba(160, 180, 220, 0.12);
-      --border-strong: rgba(160, 180, 220, 0.2);
-      --secondary: rgba(255, 255, 255, 0.08);
-      --secondary-hover: rgba(255, 255, 255, 0.14);
-      --button-hover: rgba(255, 255, 255, 0.08);
-      --chrome-bg: rgba(15, 17, 26, 0.8);
-      --success: #00d492;
-      --success-bg: rgba(0, 188, 125, 0.14);
-      --warning: #ff8904;
-      --warning-bg: rgba(254, 154, 0, 0.14);
-      --phone-bezel: #1f2435;
-      --phone-screen: #080a12;
+      --background: #0b0d12;
+      --surface: #12151c;
+      --surface-2: #171b23;
+      --muted-bg: #1b1f28;
+      --border: #242a35;
+      --border-strong: #333a47;
+      --foreground: #eceef2;
+      --muted: #a3aab8;
+      --subtle: #6e7787;
+
+      --primary: #6d6af8;
+      --primary-hover: #8280ff;
+      --primary-foreground: #ffffff;
+      --primary-soft: rgba(109, 106, 248, 0.16);
+      --primary-soft-fg: #b8b6ff;
+      --ring: rgba(109, 106, 248, 0.4);
+
+      --chrome-bg: rgba(18, 21, 28, 0.84);
+      --stage-bg: #07090e;
+      --success: #10b981;
+      --success-soft: rgba(16, 185, 129, 0.14);
+      --success-soft-fg: #5ee0b0;
+
+      --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
+      --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.4);
+      --shadow-md: 0 10px 26px -6px rgba(0, 0, 0, 0.55);
+      --shadow-lg: 0 28px 60px -16px rgba(0, 0, 0, 0.75);
     }
+
+    :root[data-accent="orange"] { --primary: #c2410c; --primary-hover: #9a3412; --primary-foreground: #ffffff; --primary-soft: #fff1e6; --primary-soft-fg: #9a3412; }
+    :root[data-accent="blue"] { --primary: #2563eb; --primary-hover: #1d4ed8; --primary-foreground: #ffffff; --primary-soft: #eaf1ff; --primary-soft-fg: #1d4ed8; }
+    :root[data-accent="emerald"] { --primary: #047857; --primary-hover: #065f46; --primary-foreground: #ffffff; --primary-soft: #e6f7f0; --primary-soft-fg: #065f46; }
+    :root[data-accent="rose"] { --primary: #e11d48; --primary-hover: #be123c; --primary-foreground: #ffffff; --primary-soft: #fff0f3; --primary-soft-fg: #be123c; }
+    :root[data-accent="violet"] { --primary: #7c3aed; --primary-hover: #6d28d9; --primary-foreground: #ffffff; --primary-soft: #f3eeff; --primary-soft-fg: #6d28d9; }
+
+    :root[data-theme="dark"][data-accent="orange"] { --primary: #f97316; --primary-hover: #fb923c; --primary-foreground: #140802; --primary-soft: rgba(249, 115, 22, 0.16); --primary-soft-fg: #fdba74; }
+    :root[data-theme="dark"][data-accent="blue"] { --primary: #3b82f6; --primary-hover: #60a5fa; --primary-foreground: #051024; --primary-soft: rgba(59, 130, 246, 0.16); --primary-soft-fg: #93c5fd; }
+    :root[data-theme="dark"][data-accent="emerald"] { --primary: #10b981; --primary-hover: #34d399; --primary-foreground: #03150e; --primary-soft: rgba(16, 185, 129, 0.16); --primary-soft-fg: #6ee7b7; }
+    :root[data-theme="dark"][data-accent="rose"] { --primary: #f43f5e; --primary-hover: #fb7185; --primary-foreground: #1f0509; --primary-soft: rgba(244, 63, 94, 0.16); --primary-soft-fg: #fda4af; }
+    :root[data-theme="dark"][data-accent="violet"] { --primary: #a78bfa; --primary-hover: #c4b5fd; --primary-foreground: #130a2a; --primary-soft: rgba(167, 139, 250, 0.16); --primary-soft-fg: #c4b5fd; }
 
     * { box-sizing: border-box; }
-    *::-webkit-scrollbar { width: 4px; height: 4px; }
-    *::-webkit-scrollbar-thumb { background: transparent; border-radius: 999px; }
-    *:hover::-webkit-scrollbar-thumb { background: var(--border-strong); }
-
-    html, body {
-      max-width: 100%;
-      overflow-x: clip;
-    }
-
+    html, body { margin: 0; padding: 0; max-width: 100%; overflow-x: clip; }
     body {
-      margin: 0;
       font-family: var(--app-font);
       font-size: 14px;
       line-height: 1.6;
       background: var(--background);
       color: var(--foreground);
+      font-feature-settings: "cv11", "ss01";
       -webkit-font-smoothing: antialiased;
     }
 
-    /* Functional Layer: translucent sticky navigation with reduced-transparency fallback */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+    }
+
+    /* Functional Layer Sticky Nav */
     .topnav {
       position: sticky;
       top: 0;
@@ -99,13 +122,6 @@
         background: var(--surface) !important;
       }
     }
-    @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after {
-        transition-duration: 0.01ms !important;
-        animation-duration: 0.01ms !important;
-      }
-    }
-
     .nav-inner {
       max-width: 1180px;
       margin: 0 auto;
@@ -126,165 +142,230 @@
       font-size: 15px;
     }
     .brand-mark {
-      width: 28px;
-      height: 28px;
+      width: 30px;
+      height: 30px;
       border-radius: var(--radius-md);
       background: var(--primary);
       color: var(--primary-foreground);
       display: inline-flex;
       align-items: center;
       justify-content: center;
+      box-shadow: var(--shadow-xs);
     }
-    .nav-links {
+    .nav-right {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 18px;
+      gap: 14px;
     }
-    .nav-links a {
+    .nav-right a {
       color: var(--muted);
       text-decoration: none;
       font-size: 13px;
       font-weight: 500;
     }
-    .nav-links a:hover { color: var(--foreground); }
+    .nav-right a:hover { color: var(--foreground); }
+    .swatches { display: inline-flex; align-items: center; gap: 6px; }
+    .sw {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      border: 2px solid var(--surface);
+      box-shadow: 0 0 0 1px var(--border-strong);
+      cursor: pointer;
+      padding: 0;
+    }
+    .sw[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--primary); }
 
     .btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 6px;
-      height: 40px;
-      padding: 0 16px;
-      border-radius: var(--radius-lg);
-      font-family: var(--app-font);
-      font-size: 14px;
-      font-weight: 500;
-      text-decoration: none;
-      cursor: pointer;
+      height: 38px;
+      padding: 0 15px;
+      border-radius: var(--radius-md);
       border: 1px solid var(--border-strong);
       background: var(--surface);
       color: var(--foreground);
-      transition: background-color 140ms ease;
+      font-family: var(--app-font);
+      font-size: 13.5px;
+      font-weight: 500;
+      text-decoration: none;
+      cursor: pointer;
+      box-shadow: var(--shadow-xs);
+      transition: background-color 120ms ease;
     }
-    .btn:hover { background: var(--button-hover); }
+    .btn:hover { background: var(--muted-bg); }
     .btn-primary {
       background: var(--primary);
       border-color: var(--primary);
       color: var(--primary-foreground);
     }
     .btn-primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
-    .btn-sm { height: 32px; padding: 0 12px; border-radius: var(--radius-md); font-size: 12px; }
+    .btn-sm { height: 30px; padding: 0 10px; font-size: 12px; }
 
-    /* Content Layer: 100% opaque surfaces */
+    /* Content Container */
     .container {
       max-width: 1180px;
       width: 100%;
       margin: 0 auto;
-      padding: 32px 24px 80px;
+      padding: 40px 24px 80px;
       display: flex;
       flex-direction: column;
-      gap: 48px;
+      gap: 56px;
     }
-    .container > *, .hero > *, .prompts-grid > *, .steps-grid > * {
-      min-width: 0;
-    }
+    .container > *, .hero-top > *, .workstation-body > *, .grid-2 > *, .grid-3 > * { min-width: 0; }
 
-    /* Split Hero: Editorial Copy + Interactive 9:16 Phone Concept Simulator */
+    /* Hero Centerpiece */
     .hero {
-      display: grid;
-      grid-template-columns: minmax(0, 1.25fr) minmax(300px, 0.85fr);
-      gap: 28px;
-      align-items: center;
-    }
-    .eyebrow {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 4px 12px;
-      border-radius: var(--radius-full);
-      background: var(--primary-light);
-      color: var(--primary);
-      font-size: 12px;
-      font-weight: 600;
-      margin-bottom: 14px;
-    }
-    h1 {
-      margin: 0 0 14px;
-      font-size: clamp(28px, 4vw, 40px);
-      line-height: 1.18;
-      font-weight: 600;
-      letter-spacing: -0.02em;
-    }
-    .hero-copy {
-      color: var(--muted);
-      font-size: 15px;
-      max-width: 60ch;
-      margin: 0 0 22px;
-    }
-    .cta-row {
       display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      margin-bottom: 24px;
+      flex-direction: column;
+      gap: 28px;
     }
-
-    /* Unified 4-metric strip (divide-x, neutral text) */
-    .metric-strip {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-lg);
-      overflow: hidden;
-    }
-    .metric-item {
-      padding: 14px 14px;
-      border-right: 1px solid var(--border);
-    }
-    .metric-item:last-child { border-right: none; }
-    .metric-item strong {
-      display: block;
-      font-size: 18px;
-      font-weight: 600;
-      font-variant-numeric: tabular-nums;
-      color: var(--foreground);
-    }
-    .metric-item span { font-size: 12px; color: var(--muted); }
-
-    /* Interactive 9:16 Phone Simulator Card */
-    .sim-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-lg);
-      padding: 18px;
+    .hero-top {
+      max-width: 780px;
+      margin: 0 auto;
+      text-align: center;
       display: flex;
       flex-direction: column;
       align-items: center;
       gap: 14px;
     }
-    .sim-toolbar {
+    .pill-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 12px;
+      border-radius: var(--radius-full);
+      background: var(--primary-soft);
+      color: var(--primary-soft-fg);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    h1 {
+      margin: 0;
+      font-size: clamp(28px, 4.2vw, 44px);
+      line-height: 1.14;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+    }
+    .hero-sub {
+      margin: 0;
+      font-size: 15.5px;
+      color: var(--muted);
+      max-width: 64ch;
+    }
+    .cta-row { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 4px; }
+
+    /* Embedded Pro Workstation Window Mockup */
+    .workstation {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-xl);
+      box-shadow: var(--shadow-lg);
+      overflow: hidden;
+    }
+    .ws-chrome {
+      height: 44px;
+      padding: 0 16px;
+      background: var(--surface-2);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .ws-dots { display: inline-flex; gap: 6px; }
+    .ws-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--border-strong); }
+    .ws-url {
+      font-family: var(--mono-font);
+      font-size: 11.5px;
+      color: var(--subtle);
+      padding: 3px 12px;
+      border-radius: var(--radius-full);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
+    .ws-body {
+      display: grid;
+      grid-template-columns: 215px minmax(0, 1fr) 270px;
+      min-height: 440px;
+    }
+    .ws-side {
+      border-right: 1px solid var(--border);
+      padding: 14px 10px;
+      background: var(--surface);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .ws-group {
+      font-size: 10.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--subtle);
+      padding: 8px 10px 4px;
+    }
+    .ws-item {
+      width: 100%;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-family: var(--app-font);
+      font-size: 12.5px;
+      font-weight: 500;
+      padding: 7px 10px;
+      border-radius: var(--radius-md);
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .ws-item > span:last-child {
+      font-family: var(--mono-font);
+      font-size: 10.5px;
+      opacity: 0.72;
+    }
+    .ws-item:hover { background: var(--muted-bg); color: var(--foreground); }
+    .ws-item.is-active { background: var(--primary-soft); color: var(--primary-soft-fg); font-weight: 600; }
+
+    .ws-center {
+      padding: 18px;
+      background: var(--background);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+    .ws-stage-bar {
       width: 100%;
       display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
       flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
     }
-    .sim-title { font-size: 13px; font-weight: 600; }
-    .seg-group {
+    .seg {
       display: inline-flex;
       gap: 2px;
       padding: 3px;
       border-radius: var(--radius-md);
-      background: var(--background);
+      background: var(--surface);
       border: 1px solid var(--border);
     }
     .seg-btn {
-      height: 26px;
+      height: 24px;
       padding: 0 8px;
       border: none;
-      border-radius: 6px;
+      border-radius: 5px;
       background: transparent;
       color: var(--muted);
       font-family: var(--app-font);
@@ -292,23 +373,20 @@
       font-weight: 500;
       cursor: pointer;
     }
-    .seg-btn.is-active {
-      background: var(--surface);
-      color: var(--foreground);
-      border: 1px solid var(--border-strong);
-    }
+    .seg-btn.is-active { background: var(--primary-soft); color: var(--primary-soft-fg); font-weight: 600; }
 
     .phone-frame {
       position: relative;
-      width: min(248px, 100%);
+      width: min(230px, 100%);
       aspect-ratio: 9 / 16;
-      border-radius: 26px;
-      border: 6px solid var(--phone-bezel);
-      background: var(--phone-screen);
+      border-radius: 22px;
+      border: 5px solid #1e2330;
+      background: var(--stage-bg);
       color: #f3f6fc;
       overflow: hidden;
       display: flex;
       flex-direction: column;
+      box-shadow: var(--shadow-md);
     }
     .phone-stage {
       flex: 1;
@@ -317,17 +395,12 @@
       position: relative;
       padding: 14px 12px;
     }
-    .phone-safe-overlay {
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
-      display: none;
-    }
-    .phone-safe-overlay.visible { display: block; }
+    .phone-safe { position: absolute; inset: 0; pointer-events: none; display: none; }
+    .phone-safe.visible { display: block; }
     .psz {
       position: absolute;
-      background: rgba(251, 44, 54, 0.24);
-      border: 1px dashed rgba(251, 146, 60, 0.9);
+      background: rgba(239, 68, 68, 0.25);
+      border: 1px dashed rgba(251, 146, 60, 0.92);
       font-family: var(--mono-font);
       font-size: 9px;
       color: #ffffff;
@@ -339,74 +412,84 @@
     .psz-bot { bottom: 0; left: 0; right: 0; }
     .psz-right { top: 0; bottom: 0; right: 0; }
 
-    .concept-pills {
-      width: 100%;
+    .ws-right {
+      border-left: 1px solid var(--border);
+      padding: 16px;
+      background: var(--surface);
       display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      justify-content: center;
+      flex-direction: column;
+      gap: 12px;
     }
+    .ws-right-title { font-size: 13px; font-weight: 600; }
+    .ws-pill-list { display: flex; flex-wrap: wrap; gap: 6px; }
     .c-pill {
       height: 28px;
-      padding: 0 10px;
+      padding: 0 9px;
       border-radius: var(--radius-md);
-      border: 1px solid var(--border-strong);
-      background: var(--background);
+      border: 1px solid var(--border);
+      background: var(--surface-2);
       color: var(--muted);
       font-family: var(--mono-font);
       font-size: 11px;
       cursor: pointer;
     }
-    .c-pill:hover { color: var(--foreground); }
     .c-pill.is-active {
-      background: var(--primary-light);
+      background: var(--primary-soft);
       border-color: var(--primary);
-      color: var(--primary);
+      color: var(--primary-soft-fg);
       font-weight: 600;
     }
-
-    /* Section Headings */
-    .sec-head { margin-bottom: 18px; }
-    .sec-head h2 { margin: 0 0 6px; font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
-    .sec-head p { margin: 0; color: var(--muted); max-width: 72ch; }
-
-    /* 5-Step Process Grid */
-    .steps-grid {
-      display: grid;
-      grid-template-columns: repeat(5, minmax(0, 1fr));
-      gap: 12px;
+    .ws-meta-box {
+      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--muted);
     }
+
+    /* Unified 4-KPI Strip */
+    .metric-strip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+    }
+    .metric-item { padding: 16px 20px; border-right: 1px solid var(--border); }
+    .metric-item:last-child { border-right: none; }
+    .metric-item strong { display: block; font-size: 21px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .metric-item span { font-size: 12.5px; color: var(--muted); }
+
+    /* Sections, Cards & Tables */
+    .sec-head { margin-bottom: 18px; }
+    .sec-head h2 { margin: 0 0 6px; font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
+    .sec-head p { margin: 0; color: var(--muted); max-width: 68ch; }
+
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
     .card {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius-lg);
-      padding: 18px;
+      padding: 20px;
+      box-shadow: var(--shadow-sm);
       display: flex;
       flex-direction: column;
       justify-content: space-between;
       gap: 12px;
     }
-    .card h3 { margin: 0 0 6px; font-size: 15px; font-weight: 600; }
+    .card h3 { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
     .card p { margin: 0; font-size: 13px; color: var(--muted); }
-    .step-kicker {
-      font-family: var(--mono-font);
-      font-size: 11px;
-      font-weight: 600;
-      color: var(--primary);
-      margin-bottom: 6px;
-    }
+    .kicker { font-family: var(--mono-font); font-size: 11px; font-weight: 600; color: var(--primary); }
 
-    /* Prompt Grid */
-    .prompts-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 16px;
-    }
     pre.code-box {
       margin: 0;
       padding: 12px 14px;
       border-radius: var(--radius-md);
-      background: var(--background);
+      background: var(--surface-2);
       border: 1px solid var(--border);
       font-family: var(--mono-font);
       font-size: 12.5px;
@@ -415,56 +498,37 @@
       white-space: pre-wrap;
       word-break: break-word;
     }
-    .card-foot {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding-top: 4px;
-    }
-    .mono-tag {
-      font-family: var(--mono-font);
-      font-size: 12px;
-      color: var(--muted);
-    }
+    .card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .mono-tag { font-family: var(--mono-font); font-size: 12px; color: var(--subtle); }
 
-    /* 15-Module Table (Opaque Content Layer) */
     .table-card {
       width: 100%;
-      max-width: 100%;
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
       overflow-x: auto;
     }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      text-align: left;
-      font-size: 13px;
-    }
+    table { width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; }
     th {
       padding: 12px 16px;
-      font-size: 12px;
+      font-size: 11.5px;
       font-weight: 600;
-      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--subtle);
       border-bottom: 1px solid var(--border);
       white-space: nowrap;
     }
-    td {
-      padding: 12px 16px;
-      border-bottom: 1px solid var(--border);
-      vertical-align: top;
-    }
+    td { padding: 12px 16px; border-bottom: 1px solid var(--border); vertical-align: top; }
     tr:last-child td { border-bottom: none; }
-    tr:hover td { background: var(--surface-hover); }
+    tbody tr:hover td { background: var(--surface-2); }
     code {
       font-family: var(--mono-font);
       font-size: 12px;
       padding: 2px 6px;
       border-radius: 5px;
-      background: var(--background);
-      border: 1px solid var(--border);
+      background: var(--muted-bg);
     }
     .status-chip {
       display: inline-flex;
@@ -472,28 +536,23 @@
       border-radius: var(--radius-full);
       font-size: 11px;
       font-weight: 600;
-      background: var(--success-bg);
-      color: var(--success);
+      background: var(--success-soft);
+      color: var(--success-soft-fg);
     }
 
-    /* Mockup inner styles inside 9:16 phone */
+    /* Inner Phone Mockup Pieces */
     .mock-hook {
       text-align: center;
-      font-size: 12px;
+      font-size: 11px;
       font-weight: 700;
-      padding: 6px 8px;
+      padding: 6px;
       border-radius: 8px;
-      background: rgba(251, 146, 60, 0.2);
-      border: 1px solid rgba(251, 146, 60, 0.5);
-      color: #fdba74;
+      background: rgba(99, 102, 241, 0.25);
+      border: 1px solid rgba(129, 140, 248, 0.55);
+      color: #e0e7ff;
       margin-bottom: 8px;
     }
-    .mock-split {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
+    .mock-split { flex: 1; display: flex; flex-direction: column; gap: 4px; }
     .mock-half {
       flex: 1;
       border-radius: 10px;
@@ -503,32 +562,27 @@
       font-size: 11px;
       font-weight: 600;
       border: 1px solid rgba(255, 255, 255, 0.12);
-      background: #141928;
+      background: #161b28;
     }
-    .mock-seam-sub {
+    .mock-seam {
       text-align: center;
-      font-size: 11px;
+      font-size: 10px;
       font-weight: 700;
       padding: 4px 6px;
-      background: rgba(5, 6, 15, 0.9);
+      background: #07090e;
       border-radius: 6px;
-      color: #fb923c;
+      color: #fbbf24;
     }
     .mock-receipt {
-      background: #f8f6f1;
+      background: #faf8f5;
       color: #18181b;
       border-radius: 10px;
       padding: 12px 10px;
       font-family: var(--mono-font);
       font-size: 10px;
-      margin-top: 12px;
+      margin-top: 10px;
     }
-    .mock-receipt-row {
-      display: flex;
-      justify-content: space-between;
-      padding: 4px 0;
-      border-bottom: 1px dashed #cbd5e1;
-    }
+    .mock-receipt-row { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px dashed #cbd5e1; }
 
     footer {
       border-top: 1px solid var(--border);
@@ -538,23 +592,25 @@
       justify-content: space-between;
       gap: 12px;
       font-size: 13px;
-      color: var(--muted);
+      color: var(--subtle);
     }
 
     @media (max-width: 960px) {
-      .hero { grid-template-columns: 1fr; }
-      .steps-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .prompts-grid { grid-template-columns: 1fr; }
+      .ws-body { grid-template-columns: 1fr; }
+      .ws-side { border-right: none; border-bottom: 1px solid var(--border); flex-direction: row; flex-wrap: wrap; }
+      .ws-group { display: none; }
+      .ws-item { width: auto; }
+      .ws-right { border-left: none; border-top: 1px solid var(--border); }
+      .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid-2 { grid-template-columns: 1fr; }
     }
     @media (max-width: 640px) {
       .nav-inner { padding: 10px 16px; }
-      .nav-links { gap: 10px 14px; }
-      .container { padding: 20px 16px 56px; gap: 36px; }
-      h1 { font-size: 26px; }
+      .container { padding: 24px 16px 56px; gap: 40px; }
       .metric-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .metric-item:nth-child(2) { border-right: none; }
       .metric-item:nth-child(1), .metric-item:nth-child(2) { border-bottom: 1px solid var(--border); }
-      .steps-grid { grid-template-columns: 1fr; }
+      .grid-3 { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -563,231 +619,236 @@
     <div class="nav-inner">
       <a class="brand" href="#">
         <span class="brand-mark" aria-hidden="true">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="3" y="5" width="18" height="14" rx="2" />
-            <polygon points="10 9 15 12 10 15 10 9" fill="currentColor" stroke="none" />
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2" />
           </svg>
         </span>
-        <span>Reels Studio v2.2</span>
+        <span>Reels Studio v2.3</span>
       </a>
-      <div class="nav-links">
-        <a href="#simulator">Mô phỏng 9:16</a>
+      <div class="nav-right">
+        <a href="#workstation">Trải nghiệm Studio</a>
+        <a href="#studios">9 Xưởng</a>
         <a href="#prompts">Prompt Đạo Diễn</a>
         <a href="#modules">15 Mô-đun</a>
-        <a href="#install">Cài đặt</a>
-        <button id="theme-switch" type="button" class="btn btn-sm">Giao diện Sáng</button>
+        <div class="swatches" role="group" aria-label="Màu nhấn">
+          <button type="button" class="sw" data-acc="indigo" aria-pressed="true" style="background:#4f46e5" title="Chàm"></button>
+          <button type="button" class="sw" data-acc="orange" aria-pressed="false" style="background:#ea580c" title="Cam"></button>
+          <button type="button" class="sw" data-acc="blue" aria-pressed="false" style="background:#2563eb" title="Xanh dương"></button>
+          <button type="button" class="sw" data-acc="emerald" aria-pressed="false" style="background:#059669" title="Xanh ngọc"></button>
+          <button type="button" class="sw" data-acc="rose" aria-pressed="false" style="background:#e11d48" title="Hồng"></button>
+          <button type="button" class="sw" data-acc="violet" aria-pressed="false" style="background:#7c3aed" title="Tím"></button>
+        </div>
+        <button id="theme-switch" type="button" class="btn btn-sm">Nền tối</button>
       </div>
     </div>
   </nav>
 
   <main class="container">
-    <section id="simulator" class="hero">
-      <div>
-        <div class="eyebrow">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
-          <span>MIT Open-Source · 0 Paywall · 0 Watermark</span>
-        </div>
-        <h1>Bạn Đạo Diễn Ý Tưởng, AI Agent Tự Dựng Video Trọn Gói</h1>
-        <p class="hero-copy">
-          Reels Studio v2.2 chạy thuần Node.js 20+ và FFmpeg cho Claude Code, Codex, Antigravity và DSH.
-          Tích hợp cắt khoảng lặng, lọc giọng phòng thu, kiểm kịch bản tiếng Việt, 8 concept viral,
-          nhạc nền DSP offline, xuất dự án CapCut, Local Studio duyệt mốc giây và đẩy tải Cloud VPS.
+    <section class="hero">
+      <div class="hero-top">
+        <span class="pill-tag">MIT Open-Source · 15 Mô-đun · 37 Lệnh CLI · 0 Watermark</span>
+        <h1>Xưởng Dựng Video AI-Native Chuẩn Studio Ngay Trên Máy Bạn</h1>
+        <p class="hero-sub">
+          Chạy thuần Node.js 20+ và FFmpeg cho Claude Code, Codex, Antigravity và DSH.
+          Kết hợp giao diện Local Studio đa xưởng, 8 concept viral 9:16, cắt podcast 2 mặt, cắt khoảng lặng,
+          lọc giọng phòng thu -14 LUFS, kiểm kịch bản tiếng Việt, xuất CapCut và đẩy tải VPS.
         </p>
         <div class="cta-row">
           <a class="btn btn-primary" href="#prompts">Copy Prompt Đạo Diễn</a>
-          <a class="btn" href="#modules">Xem 15 Mô-đun</a>
+          <a class="btn" href="#install">Cài đặt 1 lệnh</a>
           <a class="btn" href="design-thesis.html">Xem Design System</a>
         </div>
-        <div class="metric-strip">
-          <div class="metric-item"><strong>15</strong><span>Mô-đun Plugin</span></div>
-          <div class="metric-item"><strong>0 MB</strong><span>RAM nhàn rỗi</span></div>
-          <div class="metric-item"><strong>0 deps</strong><span>Thuần Node ESM</span></div>
-          <div class="metric-item"><strong>-14 LUFS</strong><span>2-Pass Chuẩn sóng</span></div>
+      </div>
+
+      <!-- Interactive Studio Workstation Preview -->
+      <div id="workstation" class="workstation" aria-label="Mô phỏng giao diện Reels Studio">
+        <div class="ws-chrome">
+          <div class="ws-dots" aria-hidden="true">
+            <span class="ws-dot"></span><span class="ws-dot"></span><span class="ws-dot"></span>
+          </div>
+          <span class="ws-url">http://127.0.0.1:7717 · Reels Studio Local Workbench</span>
+          <span class="status-chip">15/15 Active</span>
+        </div>
+
+        <div class="ws-body">
+          <div class="ws-side">
+            <div class="ws-group">Không gian làm việc</div>
+            <button type="button" class="ws-item is-active" data-ws-pick="podcast-2face"><span>Duyệt &amp; Sửa NLE</span><span>9:16</span></button>
+            <button type="button" class="ws-item" data-ws-pick="receipt-story"><span>8 Concept Viral</span><span>8</span></button>
+            <div class="ws-group">Sản xuất &amp; Hậu kỳ</div>
+            <button type="button" class="ws-item" data-ws-pick="podcast-2face"><span>Podcast 2 Mặt</span><span>2F</span></button>
+            <button type="button" class="ws-item" data-ws-pick="illustrated-explainer"><span>Đạo Diễn AI</span><span>SB</span></button>
+            <button type="button" class="ws-item" data-ws-pick="text-reel-6s"><span>Audio Lab &amp; DSP</span><span>-14</span></button>
+            <button type="button" class="ws-item" data-ws-pick="three-levels"><span>Kiểm Kịch Bản Việt</span><span>QA</span></button>
+          </div>
+
+          <div class="ws-center">
+            <div class="ws-stage-bar">
+              <strong id="stage-label" style="font-size:13px;">Khung duyệt 9:16 · podcast-2face</strong>
+              <div class="seg" role="group" aria-label="Lưới vùng an toàn">
+                <button type="button" class="seg-btn is-active" data-psz="off">Tắt lưới</button>
+                <button type="button" class="seg-btn" data-psz="tiktok">TikTok</button>
+                <button type="button" class="seg-btn" data-psz="reels">Reels</button>
+                <button type="button" class="seg-btn" data-psz="shorts">Shorts</button>
+              </div>
+            </div>
+
+            <div class="phone-frame">
+              <div id="phone-stage" class="phone-stage"></div>
+              <div id="phone-safe" class="phone-safe" aria-hidden="true">
+                <div id="psz-top" class="psz psz-top">TOP</div>
+                <div id="psz-right" class="psz psz-right">UI</div>
+                <div id="psz-bot" class="psz psz-bot">CAPTION ZONE</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="ws-right">
+            <div class="ws-right-title">Chọn nhanh 8 Concept Viral</div>
+            <div id="concept-pills" class="ws-pill-list"></div>
+            <div id="concept-info" class="ws-meta-box">
+              Chia đôi trên/dưới 1080x960, phụ đề Hormozi neo đúng khe giữa y=960, chuẩn âm lượng -14 LUFS.
+            </div>
+            <div class="ws-meta-box">
+              <strong>Mở Studio thật trên máy:</strong><br />
+              <code>reels studio --project ./work --port 7717</code>
+            </div>
+          </div>
         </div>
       </div>
 
-      <aside class="sim-card" aria-label="Trình mô phỏng 8 concept dọc 9:16">
-        <div class="sim-toolbar">
-          <span class="sim-title">Mô phỏng 9:16 · 8 Concept</span>
-          <div class="seg-group" role="group" aria-label="Lưới vùng an toàn">
-            <button type="button" class="seg-btn is-active" data-psz="off">Tắt</button>
-            <button type="button" class="seg-btn" data-psz="tiktok">TikTok</button>
-            <button type="button" class="seg-btn" data-psz="reels">Reels</button>
-            <button type="button" class="seg-btn" data-psz="shorts">Shorts</button>
-          </div>
-        </div>
-
-        <div class="phone-frame">
-          <div id="phone-stage" class="phone-stage"></div>
-          <div id="phone-safe" class="phone-safe-overlay" aria-hidden="true">
-            <div id="psz-top" class="psz psz-top">TOP</div>
-            <div id="psz-right" class="psz psz-right">UI</div>
-            <div id="psz-bot" class="psz psz-bot">CAPTION ZONE</div>
-          </div>
-        </div>
-
-        <div id="concept-pills" class="concept-pills"></div>
-      </aside>
+      <div class="metric-strip">
+        <div class="metric-item"><strong>15 Mô-đun</strong><span>37 lệnh CLI &amp; 15 tool MCP</span></div>
+        <div class="metric-item"><strong>0 MB RAM</strong><span>Không chạy nền khi nhàn rỗi</span></div>
+        <div class="metric-item"><strong>0 Deps</strong><span>Thuần Node ESM + FFmpeg</span></div>
+        <div class="metric-item"><strong>-14 LUFS</strong><span>2-Pass Linear chuẩn sóng</span></div>
+      </div>
     </section>
 
-    <section id="workflow">
+    <section id="studios">
       <div class="sec-head">
-        <h2>Quy Trình Đạo Diễn AI-Native 5 Bước</h2>
-        <p>Người dùng không cần nhớ cờ FFmpeg hay kéo thả timeline thủ công. Mọi lệnh đều trả JSON gọn để Agent tự kiểm chứng và tự sửa.</p>
+        <h2>9 Xưởng Tích Hợp Ngay Trong Local Studio</h2>
+        <p>Mọi thao tác đều gọi trực tiếp engine cục bộ trên 127.0.0.1 có khóa token bảo vệ, hỗ trợ phím tắt ⌘K và đổi 6 màu nhấn.</p>
       </div>
-      <div class="steps-grid">
-        <article class="card">
+      <div class="grid-3">
+        <div class="card">
           <div>
-            <div class="step-kicker">Bước A</div>
-            <h3>Khóa Kịch Bản &amp; Hook</h3>
-            <p>Chạy <code>reels vi-script</code> kiểm tốc độ đọc tiếng Việt, khóa hook tối đa 8 chữ và loại từ cấm quảng cáo.</p>
+            <span class="kicker">NLE WORKBENCH</span>
+            <h3>Duyệt &amp; Sửa Theo Mốc Giây</h3>
+            <p>Khung video 9:16 có lưới Safe-Zone TikTok/Reels/Shorts, Timeline đa lớp Video/Audio/Pin, lưới 12 khung và copy lệnh /fix 1 chạm.</p>
           </div>
-        </article>
-        <article class="card">
+        </div>
+        <div class="card">
           <div>
-            <div class="step-kicker">Bước B</div>
-            <h3>Sạch Âm &amp; Cắt Lặng</h3>
-            <p>Dùng <code>reels cut-silence</code> nhảy khung gọn và <code>reels audio-enhance</code> khử ồn nền chuẩn studio.</p>
+            <span class="kicker">POST-PRODUCTION</span>
+            <h3>Cắt Im Lặng, Lọc Giọng &amp; Bản Zalo</h3>
+            <p>Loại bỏ khoảng lặng thừa, nâng giọng chuẩn podcast/voiceover -14 LUFS và nén nhanh bản gọn dưới 20 MB gửi Zalo/Telegram.</p>
           </div>
-        </article>
-        <article class="card">
+        </div>
+        <div class="card">
           <div>
-            <div class="step-kicker">Bước C</div>
-            <h3>Dựng 1 Lệnh Đa Model</h3>
-            <p>Gọi <code>reels auto-edit</code> hoặc ghép ảnh/video đa model kèm nhạc nền DSP offline 0 API key.</p>
+            <span class="kicker">VIETNAMESE SCRIPT QA</span>
+            <h3>Chấm Điểm Kịch Bản Tiếng Việt</h3>
+            <p>Chấm 0 đến 100 điểm trước khi thu âm: đo độ dài hook tối đa 8 chữ, ước lượng thời lượng đọc, bắt câu dài và từ rủi ro chính sách.</p>
           </div>
-        </article>
-        <article class="card">
+        </div>
+        <div class="card">
           <div>
-            <div class="step-kicker">Bước D</div>
-            <h3>Duyệt Studio &amp; /fix</h3>
-            <p>Mở Local Studio <code>127.0.0.1:7717</code> bật lưới an toàn 9:16, bấm phím P ghim mốc giây cho Agent sửa.</p>
+            <span class="kicker">VIRAL CONCEPTS</span>
+            <h3>8 Concept + Auto-Edit 1 Lệnh</h3>
+            <p>Hóa đơn, Từ điển tập #01, 3 Cấp độ, Motion Comic, Explainer, Text Reel 6s, Tiny Text Zoom, Podcast 2 Mặt + xuất CapCut.</p>
           </div>
-        </article>
-        <article class="card">
+        </div>
+        <div class="card">
           <div>
-            <div class="step-kicker">Bước E</div>
-            <h3>Chốt SHA-256 &amp; Xuất</h3>
-            <p>Đóng dấu <code>review stamp</code>, xuất MP4 2-pass -14 LUFS, bản nhẹ Zalo <code>mobile-copy</code> và dự án CapCut.</p>
+            <span class="kicker">MULTI-MODEL AI</span>
+            <h3>Đạo Diễn AI &amp; Storyboard</h3>
+            <p>Sinh kịch bản phân cảnh + bảng giữ nhất quán nhân vật. Tự chọn Pollinations 0-key hoặc OpenAI, Gemini, Veo, Fal, OpenRouter.</p>
           </div>
-        </article>
+        </div>
+        <div class="card">
+          <div>
+            <span class="kicker">HYBRID CLOUD</span>
+            <h3>Chạy Lô An Toàn RAM &amp; Đẩy VPS</h3>
+            <p>Khóa mặc định 2 luồng song song cho laptop 8 GB RAM, hoặc đẩy video podcast dài sang máy chủ VPS qua SSH chỉ bằng 1 lệnh.</p>
+          </div>
+        </div>
       </div>
     </section>
 
     <section id="prompts">
       <div class="sec-head">
-        <h2>4 Prompt Đạo Diễn Dùng Ngay Cho Claude Code, Codex, Antigravity &amp; DSH</h2>
-        <p>Bấm copy và dán thẳng vào phiên Agent. Nhờ gói Skill cài sẵn, Agent tự chạy trọn chuỗi và trình ảnh lưới 12 khung cho bạn duyệt.</p>
+        <h2>Prompt Tiếng Việt Copy Dùng Ngay Với AI Agent</h2>
+        <p>Sau khi cài 1 lệnh, mở Claude Code, Codex, Antigravity hoặc DSH và dán 1 câu bên dưới. Agent sẽ tự gọi CLI và trả thành phẩm.</p>
       </div>
-      <div class="prompts-grid">
-        <article class="card">
+      <div class="grid-2">
+        <div class="card">
           <div>
-            <h3>1. Auto-Edit Từ Thư Mục Raw + Bản Gửi Zalo + CapCut</h3>
-            <p style="margin-bottom:10px;">Chạy 100% cục bộ không tốn 1 xu API, tự tạo nhạc DSP, cắt nhịp Ken Burns, kiểm QC và xuất luôn dự án CapCut.</p>
-            <pre id="pr1" class="code-box">Dùng reels-studio auto-edit thư mục ./raw-clips theo concept illustrated-explainer, tiêu đề "3 BƯỚC GỌN NHẸ", nhạc 116 BPM, xuất kèm dự án CapCut và thêm bản mobile-copy dưới 20MB để gửi Zalo.</pre>
+            <h3>1. Hậu kỳ video nói (Cắt lặng + Lọc giọng + Gửi Zalo)</h3>
+            <pre class="code-box" id="p1">Dùng reels-studio cắt sạch khoảng lặng của talk.mp4, lọc giọng preset podcast chuẩn -14 LUFS, rồi xuất thêm bản gọn dưới 20 MB để anh gửi Zalo.</pre>
           </div>
           <div class="card-foot">
-            <span class="mono-tag">auto-edit · capcut · mobile-copy</span>
-            <button type="button" class="btn btn-sm" onclick="copyBox('pr1', this)">Copy Prompt</button>
+            <span class="mono-tag">cut-silence · audio-enhance · mobile-copy</span>
+            <button type="button" class="btn btn-sm" data-copy="p1">Copy Prompt</button>
           </div>
-        </article>
-
-        <article class="card">
+        </div>
+        <div class="card">
           <div>
-            <h3>2. Cắt Lặng + Lọc Giọng + Podcast 2 Mặt 9:16</h3>
-            <p style="margin-bottom:10px;">Lấy video podcast ngang, cắt khoảng lặng, làm sạch giọng, tìm 3 đoạn viral nhất và xuất 9:16 chia 2 mặt trên/dưới.</p>
-            <pre id="pr2" class="code-box">Dùng reels-studio cắt khoảng lặng và audio-enhance file podcast.mp4, tìm 3 đoạn viral nhất 25-50 giây, dựng dọc 9:16 split-2face với phụ đề Hormozi ở khe giữa và kiểm định QC -14 LUFS.</pre>
+            <h3>2. Cắt Podcast dài thành 3 Shorts 2 mặt 9:16</h3>
+            <pre class="code-box" id="p2">Dùng reels-studio phân tích podcast.mp4, chọn 3 đoạn viral nhất 30 đến 50 giây, cắt dọc 9:16 chia 2 mặt kèm phụ đề Hormozi khe giữa và mở Studio cho anh duyệt.</pre>
           </div>
           <div class="card-foot">
-            <span class="mono-tag">cut-silence · audio-enhance · split-podcast</span>
-            <button type="button" class="btn btn-sm" onclick="copyBox('pr2', this)">Copy Prompt</button>
+            <span class="mono-tag">transcribe · viral-score · split-podcast · studio</span>
+            <button type="button" class="btn btn-sm" data-copy="p2">Copy Prompt</button>
           </div>
-        </article>
-
-        <article class="card">
+        </div>
+        <div class="card">
           <div>
-            <h3>3. Kiểm Kịch Bản Tiếng Việt + Storyboard Đa Model</h3>
-            <p style="margin-bottom:10px;">Chấm điểm kịch bản trước khi thu, lập character-sheet đồng bộ nhân vật, tạo ảnh đa model không khóa cứng nhà cung cấp.</p>
-            <pre id="pr3" class="code-box">Dùng reels-studio chạy vi-script kiểm tra script.txt cho video 30 giây, sau đó lập storyboard 5 cảnh concept receipt-story và tạo ảnh qua Pollinations miễn phí (chạy --dry-run xem trước) kèm giọng Việt.</pre>
+            <h3>3. Auto-Edit 1 lệnh từ thư mục raw + xuất CapCut</h3>
+            <pre class="code-box" id="p3">Dùng reels-studio auto-edit thư mục ./raw-clips theo concept illustrated-explainer, tiêu đề "3 BƯỚC GỌN", nhạc nền DSP 116 BPM, xuất kèm dự án CapCut và lưới 12 khung.</pre>
           </div>
           <div class="card-foot">
-            <span class="mono-tag">vi-script · storyboard · image create</span>
-            <button type="button" class="btn btn-sm" onclick="copyBox('pr3', this)">Copy Prompt</button>
+            <span class="mono-tag">auto-edit --capcut · 0 API key</span>
+            <button type="button" class="btn btn-sm" data-copy="p3">Copy Prompt</button>
           </div>
-        </article>
-
-        <article class="card">
+        </div>
+        <div class="card">
           <div>
-            <h3>4. Chạy Hàng Loạt (Batch) + Duyệt Studio / Cloud VPS</h3>
-            <p style="margin-bottom:10px;">Giới hạn 2 luồng đồng thời an toàn cho Mac 8 GB RAM, mở Studio ghim comment hoặc đẩy tải nặng sang vps-cloud.</p>
-            <pre id="pr4" class="code-box">Dùng reels-studio chạy batch từ manifest ./jobs.json với concurrency 2, sau đó mở Local Studio cổng 7717 để anh ghim comment. Với file dài trên 10 phút thì đẩy sang vps-cloud bằng reels remote.</pre>
+            <h3>4. Kiểm kịch bản tiếng Việt &amp; chạy lô nhiều clip</h3>
+            <pre class="code-box" id="p4">Chạy reels vi-script chấm điểm kịch bản trong script.txt cho video 45 giây, góp ý rút gọn câu dài, sau đó chạy lô batch.json giới hạn 2 luồng song song.</pre>
           </div>
           <div class="card-foot">
-            <span class="mono-tag">batch · studio · remote vps-cloud</span>
-            <button type="button" class="btn btn-sm" onclick="copyBox('pr4', this)">Copy Prompt</button>
+            <span class="mono-tag">vi-script · batch --concurrency 2</span>
+            <button type="button" class="btn btn-sm" data-copy="p4">Copy Prompt</button>
           </div>
-        </article>
+        </div>
       </div>
     </section>
 
     <section id="modules">
       <div class="sec-head">
-        <h2>Kiến Trúc 15 Mô-đun Plugin Kernel (MIT · 0 Dependency Ngoài)</h2>
-        <p>Tách mô-đun rõ ràng, cô lập lỗi từng plugin, gọi trực tiếp qua CLI <code>reels</code> hoặc 15 công cụ MCP JSON-RPC 2.0 <code>stdio</code>.</p>
+        <h2>Bảng 15 Mô-đun Plugin Hoạt Động (0 Dependency Ngoài)</h2>
+        <p>Kiến trúc vi nhân cô lập lỗi từng mô-đun, kiểm chứng thực tế bằng 26 bài test tự động với FFmpeg.</p>
       </div>
       <div class="table-card">
         <table>
-          <thead>
-            <tr>
-              <th>Nhóm năng lực</th>
-              <th>Mô-đun</th>
-              <th>Lệnh chính</th>
-              <th>Điểm nổi bật</th>
-            </tr>
-          </thead>
+          <thead><tr><th>Mô-đun</th><th>Lệnh chính</th><th>Vai trò cốt lõi</th><th>Trạng thái</th></tr></thead>
           <tbody>
-            <tr>
-              <td>Hệ thống &amp; Đa Agent</td>
-              <td><code>env</code> · <code>hosts</code></td>
-              <td><code>doctor</code> <code>setup</code> <code>keys</code> <code>skills</code> <code>mcp</code> <code>remote</code></td>
-              <td><span class="status-chip">4 Agent + VPS</span> Khóa 0600, MCP stdio, SSH/SCP allowlist</td>
-            </tr>
-            <tr>
-              <td>Tư liệu &amp; Riêng tư</td>
-              <td><code>media</code></td>
-              <td><code>fetch</code> <code>inspect</code> <code>broll</code> <code>redact</code></td>
-              <td>Wikimedia 0-key, Pexels/Pixabay, che mờ QR &amp; PII trước khi dựng</td>
-            </tr>
-            <tr>
-              <td>Kịch bản &amp; Giọng nói</td>
-              <td><code>speech</code> · <code>script-qa</code></td>
-              <td><code>vi-script</code> <code>tts</code> <code>transcribe</code> <code>viral-score</code></td>
-              <td><span class="status-chip">Mới v2.2</span> Chấm điểm kịch bản Việt, Edge/VieNeu TTS, Whisper</td>
-            </tr>
-            <tr>
-              <td>Hậu kỳ &amp; Phòng thu</td>
-              <td><code>postprod</code> · <code>audio</code></td>
-              <td><code>cut-silence</code> <code>audio-enhance</code> <code>mobile-copy</code> <code>synth</code> <code>mix</code></td>
-              <td><span class="status-chip">Mới v2.2</span> Jump-cut tự động, lọc ồn phòng thu, nhạc DSP offline</td>
-            </tr>
-            <tr>
-              <td>Dựng phim &amp; Cảnh HTML</td>
-              <td><code>video</code> · <code>scenes</code></td>
-              <td><code>compose</code> <code>split-podcast</code> <code>sub</code> <code>render</code> <code>safe-zones</code></td>
-              <td>Podcast 2 mặt 9:16, 2-pass -14 LUFS, chụp cảnh Chrome Headless</td>
-            </tr>
-            <tr>
-              <td>AI Đa Model &amp; Tự động</td>
-              <td><code>ai-gen</code> · <code>concepts</code> · <code>capcut</code> · <code>batch</code></td>
-              <td><code>image</code> <code>video-ai</code> <code>storyboard</code> <code>auto-edit</code> <code>capcut</code> <code>batch</code></td>
-              <td><span class="status-chip">Mới v2.2</span> 8 concept viral, xuất CapCut Desktop, chạy batch an toàn</td>
-            </tr>
-            <tr>
-              <td>QC, Duyệt &amp; Studio</td>
-              <td><code>quality</code> · <code>workbench</code></td>
-              <td><code>check</code> <code>review</code> <code>deliver</code> <code>studio</code></td>
-              <td>Cổng SHA-256 chống bản cũ, Studio 127.0.0.1 kèm lưới an toàn 9:16</td>
-            </tr>
+            <tr><td><code>postprod</code></td><td><code>cut-silence</code>, <code>audio-enhance</code>, <code>mobile-copy</code></td><td>Cắt khoảng lặng, lọc giọng phòng thu 2-pass LUFS, bản gọn gửi Zalo</td><td><span class="status-chip">Mới v2.2</span></td></tr>
+            <tr><td><code>script-qa</code></td><td><code>vi-script</code></td><td>Chấm điểm kịch bản Việt 0 đến 100, kiểm hook, câu dài và từ rủi ro</td><td><span class="status-chip">Mới v2.2</span></td></tr>
+            <tr><td><code>batch</code></td><td><code>batch --manifest</code></td><td>Chạy lô nhiều tác vụ giới hạn 1 đến 4 luồng an toàn cho laptop 8 GB RAM</td><td><span class="status-chip">Mới v2.2</span></td></tr>
+            <tr><td><code>workbench</code></td><td><code>studio</code></td><td>Local Studio đa xưởng (9 màn hình, ⌘K, 6 màu nhấn, Safe-Zone, Pin Scrubber)</td><td><span class="status-chip">Nâng v2.3</span></td></tr>
+            <tr><td><code>concepts</code></td><td><code>concept</code>, <code>auto-edit</code></td><td>8 concept viral dựng sẵn và luồng tự dựng 1 lệnh 0 API key</td><td><span class="status-chip">Sẵn sàng</span></td></tr>
+            <tr><td><code>ai-gen</code></td><td><code>storyboard</code>, <code>image</code>, <code>video-ai</code></td><td>Storyboard, hồ sơ nhân vật và hub ảnh/video AI đa nhà cung cấp</td><td><span class="status-chip">Sẵn sàng</span></td></tr>
+            <tr><td><code>capcut</code></td><td><code>capcut export</code></td><td>Xuất dự án CapCut Desktop hoàn chỉnh từ timeline.json</td><td><span class="status-chip">Sẵn sàng</span></td></tr>
+            <tr><td><code>video</code></td><td><code>split-podcast</code>, <code>compose</code>, <code>sub</code></td><td>Cắt dọc 2 mặt podcast, ghép đa lớp Ken Burns và phụ đề ASS</td><td><span class="status-chip">Sẵn sàng</span></td></tr>
+            <tr><td><code>audio</code></td><td><code>synth bed</code>, <code>synth sfx</code>, <code>mix</code></td><td>Tổng hợp nhạc nền theo BPM, 7 SFX offline và ducking giọng nói</td><td><span class="status-chip">Sẵn sàng</span></td></tr>
+            <tr><td><code>speech</code></td><td><code>tts</code>, <code>transcribe</code>, <code>viral-score</code></td><td>Giọng đọc tiếng Việt, gỡ băng phụ đề và chấm điểm đoạn dễ viral</td><td><span class="status-chip">Sẵn sàng</span></td></tr>
+            <tr><td><code>media</code></td><td><code>fetch</code>, <code>inspect</code>, <code>broll</code>, <code>redact</code></td><td>Nạp liệu an toàn, đo luồng, tải B-roll CC0 và làm mờ dữ liệu nhạy cảm</td><td><span class="status-chip">Sẵn sàng</span></td></tr>
+            <tr><td><code>scenes</code></td><td><code>render</code>, <code>safe-zones</code>, <code>motion-init</code></td><td>Render cảnh HTML/GSAP bằng Headless Chrome và kiểm vùng an toàn 9:16</td><td><span class="status-chip">Sẵn sàng</span></td></tr>
+            <tr><td><code>quality</code></td><td><code>check</code>, <code>review</code>, <code>deliver</code></td><td>QC chỉ đọc, cổng duyệt SHA-256 chống tự duyệt và xuất lưới 12 khung</td><td><span class="status-chip">Sẵn sàng</span></td></tr>
+            <tr><td><code>hosts</code></td><td><code>skills</code>, <code>mcp</code>, <code>remote</code></td><td>Cài skill 4 agent, máy chủ MCP 15 tool và đẩy tải sang VPS</td><td><span class="status-chip">Sẵn sàng</span></td></tr>
+            <tr><td><code>env</code></td><td><code>doctor</code>, <code>setup</code>, <code>keys</code>, <code>plugins</code></td><td>Kiểm tra môi trường, kho khóa 0600 và quản lý bật/tắt plugin</td><td><span class="status-chip">Sẵn sàng</span></td></tr>
           </tbody>
         </table>
       </div>
@@ -795,90 +856,99 @@
 
     <section id="install">
       <div class="sec-head">
-        <h2>Cài Đặt Trong 30 Giây (macOS &amp; Linux / VPS)</h2>
-        <p>Chỉ cần Node.js 20+ và FFmpeg. Không cần cài gói npm, không khóa bản quyền, không dịch vụ chạy ngầm.</p>
+        <h2>Cài Đặt Trong 30 Giây</h2>
+        <p>Tự động gắn lệnh reels toàn cục, đồng bộ skill siêu nhẹ cho cả 4 AI Agent và kiểm tra đủ công cụ FFmpeg.</p>
       </div>
       <div class="card">
-        <pre id="cmd-install" class="code-box">./scripts/install.sh
-reels doctor --remote vps-cloud
-reels plugins ls
-reels mcp register --host all</pre>
+        <pre class="code-box" id="install-cmd">./scripts/install.sh
+reels doctor --pretty
+reels studio --project ./demo-out/v21-auto-edit --port 7717</pre>
         <div class="card-foot">
-          <span class="mono-tag">Tự gắn lệnh reels-studio, reels và Skill cho Claude Code, Codex, Antigravity, DSH</span>
-          <button type="button" class="btn btn-sm btn-primary" onclick="copyBox('cmd-install', this)">Copy Lệnh Cài</button>
+          <span class="mono-tag">Yêu cầu: Node.js &gt;= 20 · FFmpeg · macOS hoặc Linux</span>
+          <button type="button" class="btn btn-primary btn-sm" data-copy="install-cmd">Copy lệnh cài đặt</button>
         </div>
       </div>
     </section>
 
     <footer>
-      <span>Reels Studio v2.2 · Mã nguồn mở MIT · Thiết kế theo VibeDesign-Harness v3.2</span>
-      <span>Sẵn sàng chạy cục bộ Mac 8 GB RAM &amp; Cloud VPS</span>
+      <span>Reels Studio v2.3 · Giấy phép MIT · Không watermark · Không paywall · Không telemetry</span>
+      <span>Thiết kế theo chuẩn 2-Layer Spatial Material · DESIGN.md</span>
     </footer>
   </main>
 
   <script>
-    const CONCEPTS = [
-      {
-        id: 'podcast-2face',
-        html: '<div class="mock-hook">BÍ MẬT GIỮ CHÂN 90% NGƯỜI XEM</div><div class="mock-split"><div class="mock-half">Speaker 1 · 1080x960</div><div class="mock-seam-sub">PHỤ ĐỀ HORMOZI KHE GIỮA</div><div class="mock-half">Speaker 2 · 1080x960</div></div>',
+    const CONCEPTS = {
+      'podcast-2face': {
+        info: 'Chia đôi trên/dưới 1080x960, phụ đề Hormozi neo khe giữa y=960, chuẩn âm lượng -14 LUFS.',
+        html: '<div class="mock-hook">BÍ MẬT GIỮ CHÂN 90% NGƯỜI XEM</div><div class="mock-split"><div class="mock-half">Speaker 1 · 1080x960</div><div class="mock-seam">PHỤ ĐỀ HORMOZI KHE GIỮA</div><div class="mock-half">Speaker 2 · 1080x960</div></div>'
       },
-      {
-        id: 'receipt-story',
-        html: '<div class="mock-hook">HÓA ĐƠN 1 NGÀY CỦA CHỦ SHOP</div><div class="mock-receipt"><div style="text-align:center;font-weight:700;margin-bottom:6px;">BIÊN LAI THỜI GIAN</div><div class="mock-receipt-row"><span>Trả lời inbox</span><strong>3h 12m</strong></div><div class="mock-receipt-row"><span>Chốt đơn tay</span><strong>2h 40m</strong></div><div class="mock-receipt-row"><span>Dựng clip</span><strong>1h 55m</strong></div><div class="mock-receipt-row" style="border:none;padding-top:6px;"><strong>Dùng AI Agent</strong><strong>08 phút</strong></div></div>',
+      'receipt-story': {
+        info: 'Hóa đơn in từng dòng so sánh Trước và Sau, thiết kế riêng cho lượt gửi DM giữa chủ shop.',
+        html: '<div class="mock-hook">HÓA ĐƠN 1 NGÀY CHỦ SHOP</div><div class="mock-receipt"><div class="mock-receipt-row"><span>Trả lời inbox</span><strong>3.5 giờ</strong></div><div class="mock-receipt-row"><span>Dựng clip tay</span><strong>4.0 giờ</strong></div><div class="mock-receipt-row"><span>Chỉnh phụ đề</span><strong>1.5 giờ</strong></div><div class="mock-receipt-row" style="border:none;color:#4f46e5;"><strong>DÙNG AI AGENT</strong><strong>12 phút</strong></div></div>'
       },
-      {
-        id: 'text-reel-6s',
-        html: '<div style="margin-top:26px;text-align:center;font-size:15px;font-weight:700;line-height:1.4;">5 sai lầm khiến clip 6 giây của bạn không ai bấm gửi cho bạn bè</div><div style="margin-top:auto;margin-bottom:44px;text-align:center;font-size:11px;color:#9eb0d0;">Đọc rõ khi tắt tiếng · -14 LUFS</div>',
+      'text-reel-6s': {
+        info: 'Clip chữ 6 đến 8 giây dưới 25 chữ nửa trên, đọc gọn khi tắt tiếng để kéo vòng lặp xem.',
+        html: '<div style="margin:auto 0;text-align:center;"><div class="mock-hook">6 GIÂY KÉO SENDS/REACH</div><p style="font-size:13px;font-weight:600;line-height:1.45;color:#f8fafc;">Đừng ngồi cắt từng giây nữa. Hãy gửi clip này cho người bạn hay thức khuya dựng video.</p></div>'
       },
-      {
-        id: 'dictionary-series',
-        html: '<div style="font-family:monospace;font-size:10px;color:#fb923c;margin-top:10px;">TỪ ĐIỂN CHỦ SHOP · TẬP #01</div><div style="font-size:20px;font-weight:700;margin:8px 0 6px;">"Chốt đơn 2h sáng"</div><div style="font-size:12px;color:#cbd5e1;line-height:1.5;">(danh từ) Trạng thái khách hỏi giá lúc nửa đêm, sáng dậy đã thấy AI chốt xong đơn.</div>',
+      'dictionary-series': {
+        info: 'Series định nghĩa đánh số tập #01, #02 giúp xây kênh thương hiệu cá nhân có tính nhận diện cao.',
+        html: '<div class="mock-hook">TỪ ĐIỂN AI · TẬP #01</div><div style="margin-top:24px;padding:12px;border-radius:10px;background:#161b28;border:1px solid rgba(255,255,255,0.12);"><strong style="font-size:14px;color:#a5b4fc;">Vibe Directing</strong><p style="font-size:11px;color:#cbd5e1;margin-top:6px;">(n.) Bạn chốt ý tưởng và ghim mốc sửa; AI Agent tự cắt ghép và chuẩn hóa -14 LUFS.</p></div>'
       },
-      {
-        id: 'three-levels',
-        html: '<div class="mock-hook">3 CẤP ĐỘ DỰNG REELS</div><div class="mock-split"><div class="mock-half">Cấp 1: Kéo tay 3 tiếng</div><div class="mock-half">Cấp 2: Template rời rạc</div><div class="mock-half" style="border-color:#fb923c;color:#fdba74;">Cấp 3: 1 lệnh Reels Studio</div></div>',
+      'three-levels': {
+        info: 'So sánh trực diện 3 cấp độ từ nghiệp dư đến chuyên gia, rất hiệu quả cho demo sản phẩm và giáo dục.',
+        html: '<div class="mock-hook">3 CẤP ĐỘ DỰNG REELS</div><div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;"><div class="mock-half" style="padding:10px;">Cấp 1: Kéo timeline tay</div><div class="mock-half" style="padding:10px;">Cấp 2: Ghép mẫu CapCut</div><div class="mock-half" style="padding:10px;border-color:#818cf8;color:#c7d2fe;">Cấp 3: AI Agent tự chạy</div></div>'
       },
-      {
-        id: 'tiny-text-zoom',
-        html: '<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;"><span style="font-size:8px;color:#94a3b8;letter-spacing:0.06em;">NẾU BẠN ĐANG ZOOM ĐỂ ĐỌC DÒNG NÀY...</span><span style="font-size:14px;font-weight:700;color:#fb923c;">BẠN VỪA TĂNG WATCH TIME GẤP 2 LẦN</span></div>',
+      'tiny-text-zoom': {
+        info: 'Chữ nhỏ phóng dần hé lộ câu chốt bất ngờ, kéo mạnh tỷ lệ xem hết 100% thời lượng.',
+        html: '<div style="margin:auto;text-align:center;"><div style="font-size:10px;color:#94a3b8;margin-bottom:8px;">PHÓNG TO CÂU CHỐT</div><div style="font-size:17px;font-weight:700;color:#e0e7ff;">0 ĐỒNG · 0 WATERMARK</div></div>'
       },
-      {
-        id: 'motion-comic',
-        html: '<div class="mock-hook" style="background:#fb923c;color:#05060f;">WHOOSH · IMPACT FRAME</div><div class="mock-split"><div class="mock-half" style="border:2px solid #fb923c;">Cảnh 1 · Zoom 1.18x</div><div class="mock-half" style="border:2px solid #00d492;">Cảnh 2 · Beat Drop 118 BPM</div></div>',
+      'motion-comic': {
+        info: 'Khung truyện tranh 9:16 cắt nhịp nhanh theo BPM kết hợp SFX whoosh và boom.',
+        html: '<div class="mock-hook">MOTION COMIC 9:16</div><div class="mock-split"><div class="mock-half" style="border-width:2px;">KHUNG 1 · WHOOSH</div><div class="mock-half" style="border-width:2px;color:#fbbf24;">KHUNG 2 · BOOM!</div></div>'
       },
-      {
-        id: 'illustrated-explainer',
-        html: '<div class="mock-hook">EXPLAINER ĐA CẢNH + DSP</div><div class="mock-half" style="flex:1;flex-direction:column;gap:6px;padding:10px;text-align:center;"><span>B-roll / Ảnh AI đa model</span><span style="font-size:10px;color:#9eb0d0;">Giọng Việt + Nhạc tự giảm âm</span></div><div class="mock-seam-sub" style="margin-top:8px;">Karaoke nổi bật từ khóa</div>',
-      },
-    ];
-
-    const PSZ = {
-      tiktok: { top: '8%', bottom: '20%', right: '15%' },
-      reels: { top: '11%', bottom: '19%', right: '13%' },
-      shorts: { top: '8.5%', bottom: '21%', right: '14%' },
+      'illustrated-explainer': {
+        info: 'Kể chuyện minh họa đa cảnh + giọng đọc tiếng Việt + nhạc nền DSP tự hạ tiếng khi có lời.',
+        html: '<div class="mock-hook">EXPLAINER ĐA CẢNH</div><div class="mock-half" style="margin-top:8px;padding:14px;text-align:center;">Minh họa 9:16 + Giọng Việt + Nhạc DSP Ducking</div>'
+      }
     };
 
-    const stage = document.getElementById('phone-stage');
-    const pillsWrap = document.getElementById('concept-pills');
+    const SAFE = {
+      tiktok: { top: 150 / 1920, bot: 380 / 1920, right: 160 / 1080 },
+      reels: { top: 210 / 1920, bot: 360 / 1920, right: 140 / 1080 },
+      shorts: { top: 160 / 1920, bot: 400 / 1920, right: 150 / 1080 }
+    };
 
-    function selectConcept(id) {
-      const c = CONCEPTS.find((x) => x.id === id) || CONCEPTS[0];
+    const pillsBox = document.getElementById('concept-pills');
+    const stage = document.getElementById('phone-stage');
+    const infoBox = document.getElementById('concept-info');
+    const stageLabel = document.getElementById('stage-label');
+
+    function renderConcept(key) {
+      const c = CONCEPTS[key] || CONCEPTS['podcast-2face'];
       stage.innerHTML = c.html;
-      pillsWrap.querySelectorAll('.c-pill').forEach((p) => {
-        p.classList.toggle('is-active', p.getAttribute('data-id') === c.id);
-      });
+      infoBox.textContent = c.info;
+      stageLabel.textContent = 'Khung duyệt 9:16 · ' + key;
+      pillsBox.querySelectorAll('.c-pill').forEach((b) => b.classList.toggle('is-active', b.dataset.c === key));
     }
 
-    for (const c of CONCEPTS) {
+    for (const key of Object.keys(CONCEPTS)) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'c-pill';
-      btn.setAttribute('data-id', c.id);
-      btn.textContent = c.id;
-      btn.onclick = () => selectConcept(c.id);
-      pillsWrap.appendChild(btn);
+      btn.dataset.c = key;
+      btn.textContent = key;
+      btn.onclick = () => renderConcept(key);
+      pillsBox.appendChild(btn);
     }
-    selectConcept('podcast-2face');
+    renderConcept('podcast-2face');
+
+    document.querySelectorAll('[data-ws-pick]').forEach((b) => {
+      b.onclick = () => {
+        document.querySelectorAll('[data-ws-pick]').forEach((x) => x.classList.remove('is-active'));
+        b.classList.add('is-active');
+        renderConcept(b.getAttribute('data-ws-pick'));
+      };
+    });
 
     document.querySelectorAll('[data-psz]').forEach((btn) => {
       btn.onclick = () => {
@@ -886,33 +956,42 @@ reels mcp register --host all</pre>
         btn.classList.add('is-active');
         const mode = btn.getAttribute('data-psz');
         const ov = document.getElementById('phone-safe');
-        if (mode === 'off') {
-          ov.classList.remove('visible');
-          return;
-        }
-        const z = PSZ[mode];
-        document.getElementById('psz-top').style.height = z.top;
-        document.getElementById('psz-bot').style.height = z.bottom;
-        document.getElementById('psz-right').style.width = z.right;
+        if (mode === 'off') { ov.classList.remove('visible'); return; }
+        const z = SAFE[mode];
+        document.getElementById('psz-top').style.height = (z.top * 100).toFixed(1) + '%';
+        document.getElementById('psz-bot').style.height = (z.bot * 100).toFixed(1) + '%';
+        document.getElementById('psz-right').style.width = (z.right * 100).toFixed(1) + '%';
         ov.classList.add('visible');
       };
     });
 
     document.getElementById('theme-switch').onclick = (e) => {
       const root = document.documentElement;
-      const isDark = root.classList.toggle('dark');
-      root.classList.toggle('force-light', !isDark);
-      e.currentTarget.textContent = isDark ? 'Giao diện Sáng' : 'Giao diện Tối';
+      const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      root.setAttribute('data-theme', next);
+      e.currentTarget.textContent = next === 'dark' ? 'Nền sáng' : 'Nền tối';
     };
 
-    function copyBox(id, btn) {
-      const txt = document.getElementById(id).textContent.trim();
-      navigator.clipboard?.writeText(txt).then(() => {
-        const old = btn.textContent;
-        btn.textContent = 'Đã Copy';
-        setTimeout(() => { btn.textContent = old; }, 1600);
-      }).catch(() => {});
-    }
+    document.querySelectorAll('[data-acc]').forEach((sw) => {
+      sw.onclick = () => {
+        const a = sw.getAttribute('data-acc');
+        if (a === 'indigo') document.documentElement.removeAttribute('data-accent');
+        else document.documentElement.setAttribute('data-accent', a);
+        document.querySelectorAll('[data-acc]').forEach((x) => x.setAttribute('aria-pressed', x === sw ? 'true' : 'false'));
+      };
+    });
+
+    document.querySelectorAll('[data-copy]').forEach((btn) => {
+      btn.onclick = () => {
+        const target = document.getElementById(btn.getAttribute('data-copy'));
+        if (!target) return;
+        navigator.clipboard?.writeText(target.textContent.trim()).then(() => {
+          const old = btn.textContent;
+          btn.textContent = 'Đã copy';
+          setTimeout(() => { btn.textContent = old; }, 1400);
+        }).catch(() => {});
+      };
+    });
   </script>
 </body>
 </html>

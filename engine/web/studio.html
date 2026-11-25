@@ -1,86 +1,117 @@
 <!doctype html>
-<html lang="vi" class="dark">
+<html lang="vi" data-theme="light">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Reels Studio · Local Review Workbench</title>
+  <title>Reels Studio v2.3 · Xưởng Dựng Video AI-Native</title>
   <style>
     :root,
-    .force-light {
+    :root[data-theme="light"] {
       color-scheme: light;
-      --app-font: "Be Vietnam Pro", "Inter", "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
-      --mono-font: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      --primary: #c2410c;
-      --primary-hover: #9a3412;
-      --primary-foreground: #ffffff;
-      --primary-light: rgba(194, 65, 12, 0.09);
-      --background: #f4f4f6;
+      --app-font: "Inter", "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --mono-font: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+      --background: #f6f7f9;
       --surface: #ffffff;
-      --surface-overlay: #ffffff;
-      --surface-hover: #f8f8fa;
-      --foreground: #2c2c2c;
-      --muted: #707070;
-      --border: #e7e7ec;
-      --border-strong: #d8d8df;
-      --item-hover: #f0f0f4;
-      --secondary: #e7e8ec;
-      --secondary-hover: #dbdce2;
-      --button-hover: #f1f1f3;
-      --border-focus: #c2410c;
-      --ring-focus: rgba(194, 65, 12, 0.14);
-      --chrome-bg: rgba(255, 255, 255, 0.78);
-      --success: #007a55;
-      --success-bg: #ecfdf5;
-      --warning: #bb4d00;
-      --warning-bg: #fffbeb;
-      --danger: #c70036;
-      --danger-bg: rgba(255, 32, 86, 0.1);
-      --error-strong: #c10007;
-      --error-bg: #fef2f2;
-      --error-border: #ffc9c9;
-      --neutral: #52525c;
-      --neutral-bg: #f4f4f5;
-      --radius-lg: 12px;
+      --surface-2: #f9fafb;
+      --muted-bg: #f1f3f6;
+      --muted-hover: #e8ebf0;
+      --border: #e3e6eb;
+      --border-strong: #cfd4dc;
+      --foreground: #0f1219;
+      --muted: #4b5363;
+      --subtle: #7b8494;
+
+      --primary: #4f46e5;
+      --primary-hover: #4338ca;
+      --primary-foreground: #ffffff;
+      --primary-soft: #eef0ff;
+      --primary-soft-fg: #3f37c9;
+      --ring: rgba(79, 70, 229, 0.25);
+
+      --chrome-bg: rgba(255, 255, 255, 0.84);
+      --stage-bg: #0e1118;
+      --overlay: rgba(15, 18, 25, 0.45);
+
+      --success: #059669;
+      --success-soft: #e7f8f1;
+      --success-soft-fg: #047857;
+      --warning: #d97706;
+      --warning-soft: #fef5e6;
+      --warning-soft-fg: #a85a04;
+      --danger: #dc2626;
+      --danger-soft: rgba(220, 38, 38, 0.1);
+      --danger-soft-fg: #b91c1c;
+      --info: #0284c7;
+      --info-soft: #e8f5fc;
+      --info-soft-fg: #0369a1;
+
+      --shadow-xs: 0 1px 2px rgba(15, 18, 25, 0.05);
+      --shadow-sm: 0 1px 3px rgba(15, 18, 25, 0.06), 0 1px 2px rgba(15, 18, 25, 0.04);
+      --shadow-md: 0 8px 20px -4px rgba(15, 18, 25, 0.1), 0 2px 6px -2px rgba(15, 18, 25, 0.05);
+      --shadow-lg: 0 20px 44px -12px rgba(15, 18, 25, 0.22);
+
+      --radius-sm: 6px;
       --radius-md: 8px;
+      --radius-lg: 12px;
+      --radius-xl: 16px;
       --radius-full: 999px;
-      --stage-bg: #11131b;
     }
 
-    .dark,
-    .force-dark {
+    :root[data-theme="dark"] {
       color-scheme: dark;
-      --primary: #fb923c;
-      --primary-hover: #f97316;
-      --primary-foreground: #05060f;
-      --primary-light: rgba(251, 146, 60, 0.14);
-      --background: #05060f;
-      --surface: #0f111a;
-      --surface-overlay: #171a26;
-      --surface-hover: #141722;
-      --foreground: #e9edf5;
-      --muted: #8b93a7;
-      --border: rgba(160, 180, 220, 0.12);
-      --border-strong: rgba(160, 180, 220, 0.2);
-      --item-hover: rgba(255, 255, 255, 0.05);
-      --secondary: rgba(255, 255, 255, 0.08);
-      --secondary-hover: rgba(255, 255, 255, 0.14);
-      --button-hover: rgba(255, 255, 255, 0.08);
-      --border-focus: rgba(251, 146, 60, 0.55);
-      --ring-focus: rgba(251, 146, 60, 0.14);
-      --chrome-bg: rgba(15, 17, 26, 0.78);
-      --success: #00d492;
-      --success-bg: rgba(0, 188, 125, 0.14);
-      --warning: #ff8904;
-      --warning-bg: rgba(254, 154, 0, 0.14);
-      --danger: #ff637e;
-      --danger-bg: rgba(255, 32, 86, 0.12);
-      --error-strong: #ff6467;
-      --error-bg: rgba(251, 44, 54, 0.12);
-      --error-border: rgba(251, 44, 54, 0.34);
-      --neutral: #9f9fa9;
-      --neutral-bg: rgba(113, 113, 123, 0.16);
-      --stage-bg: #03040a;
+      --background: #0b0d12;
+      --surface: #12151c;
+      --surface-2: #171b23;
+      --muted-bg: #1b1f28;
+      --muted-hover: #232834;
+      --border: #242a35;
+      --border-strong: #333a47;
+      --foreground: #eceef2;
+      --muted: #a3aab8;
+      --subtle: #6e7787;
+
+      --primary: #6d6af8;
+      --primary-hover: #8280ff;
+      --primary-foreground: #ffffff;
+      --primary-soft: rgba(109, 106, 248, 0.16);
+      --primary-soft-fg: #b8b6ff;
+      --ring: rgba(109, 106, 248, 0.4);
+
+      --chrome-bg: rgba(18, 21, 28, 0.84);
+      --stage-bg: #07090e;
+      --overlay: rgba(0, 0, 0, 0.62);
+
+      --success: #10b981;
+      --success-soft: rgba(16, 185, 129, 0.14);
+      --success-soft-fg: #5ee0b0;
+      --warning: #f59e0b;
+      --warning-soft: rgba(245, 158, 11, 0.14);
+      --warning-soft-fg: #fbc463;
+      --danger: #ef4444;
+      --danger-soft: rgba(239, 68, 68, 0.14);
+      --danger-soft-fg: #fc9a9a;
+      --info: #38bdf8;
+      --info-soft: rgba(56, 189, 248, 0.14);
+      --info-soft-fg: #8dd8fb;
+
+      --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
+      --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.4);
+      --shadow-md: 0 8px 22px -6px rgba(0, 0, 0, 0.55);
+      --shadow-lg: 0 24px 52px -12px rgba(0, 0, 0, 0.72);
     }
+
+    :root[data-accent="orange"] { --primary: #c2410c; --primary-hover: #9a3412; --primary-foreground: #ffffff; --primary-soft: #fff1e6; --primary-soft-fg: #9a3412; --ring: rgba(234, 88, 12, 0.3); }
+    :root[data-accent="blue"] { --primary: #2563eb; --primary-hover: #1d4ed8; --primary-foreground: #ffffff; --primary-soft: #eaf1ff; --primary-soft-fg: #1d4ed8; --ring: rgba(37, 99, 235, 0.3); }
+    :root[data-accent="emerald"] { --primary: #047857; --primary-hover: #065f46; --primary-foreground: #ffffff; --primary-soft: #e6f7f0; --primary-soft-fg: #065f46; --ring: rgba(5, 150, 105, 0.3); }
+    :root[data-accent="rose"] { --primary: #e11d48; --primary-hover: #be123c; --primary-foreground: #ffffff; --primary-soft: #fff0f3; --primary-soft-fg: #be123c; --ring: rgba(225, 29, 72, 0.3); }
+    :root[data-accent="violet"] { --primary: #7c3aed; --primary-hover: #6d28d9; --primary-foreground: #ffffff; --primary-soft: #f3eeff; --primary-soft-fg: #6d28d9; --ring: rgba(124, 58, 237, 0.3); }
+
+    :root[data-theme="dark"][data-accent="orange"] { --primary: #f97316; --primary-hover: #fb923c; --primary-foreground: #140802; --primary-soft: rgba(249, 115, 22, 0.16); --primary-soft-fg: #fdba74; --ring: rgba(249, 115, 22, 0.4); }
+    :root[data-theme="dark"][data-accent="blue"] { --primary: #3b82f6; --primary-hover: #60a5fa; --primary-foreground: #051024; --primary-soft: rgba(59, 130, 246, 0.16); --primary-soft-fg: #93c5fd; --ring: rgba(59, 130, 246, 0.4); }
+    :root[data-theme="dark"][data-accent="emerald"] { --primary: #10b981; --primary-hover: #34d399; --primary-foreground: #03150e; --primary-soft: rgba(16, 185, 129, 0.16); --primary-soft-fg: #6ee7b7; --ring: rgba(16, 185, 129, 0.4); }
+    :root[data-theme="dark"][data-accent="rose"] { --primary: #f43f5e; --primary-hover: #fb7185; --primary-foreground: #1f0509; --primary-soft: rgba(244, 63, 94, 0.16); --primary-soft-fg: #fda4af; --ring: rgba(244, 63, 94, 0.4); }
+    :root[data-theme="dark"][data-accent="violet"] { --primary: #a78bfa; --primary-hover: #c4b5fd; --primary-foreground: #130a2a; --primary-soft: rgba(167, 139, 250, 0.16); --primary-soft-fg: #c4b5fd; --ring: rgba(167, 139, 250, 0.4); }
 
     * { box-sizing: border-box; }
     *::-webkit-scrollbar { width: 4px; height: 4px; }
@@ -88,59 +119,69 @@
     *:hover::-webkit-scrollbar-thumb { background: var(--border-strong); }
 
     html, body {
+      margin: 0;
+      padding: 0;
       max-width: 100%;
       overflow-x: clip;
     }
-
     body {
-      margin: 0;
       font-family: var(--app-font);
-      font-size: 14px;
-      line-height: 1.5;
+      font-size: 13.5px;
+      line-height: 1.55;
       background: var(--background);
       color: var(--foreground);
+      font-feature-settings: "cv11", "ss01";
       -webkit-font-smoothing: antialiased;
     }
-    .shell > *, .workspace > *, .panel { min-width: 0; }
+    h1, h2, h3, h4 { margin: 0; font-weight: 600; letter-spacing: -0.015em; }
+    p { margin: 0; }
+    code, kbd { font-family: var(--mono-font); font-size: 12px; }
 
-    /* Functional Layer: sticky translucent topbar with reduced-transparency fallback */
-    .topbar {
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+    }
+
+    /* ===== AppShell ===== */
+    .app-shell {
+      display: grid;
+      grid-template-columns: 252px minmax(0, 1fr);
+      min-height: 100dvh;
+      transition: grid-template-columns 180ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .app-shell.is-collapsed {
+      grid-template-columns: 68px minmax(0, 1fr);
+    }
+
+    .sidebar {
       position: sticky;
       top: 0;
-      z-index: 30;
+      height: 100dvh;
       display: flex;
-      flex-wrap: wrap;
+      flex-direction: column;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      z-index: 30;
+      overflow: hidden;
+    }
+    .sidebar-head {
+      height: 56px;
+      display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      padding: 12px 24px;
-      background: var(--chrome-bg);
-      backdrop-filter: blur(18px) saturate(160%);
-      -webkit-backdrop-filter: blur(18px) saturate(160%);
+      gap: 8px;
+      padding: 0 14px;
       border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
     }
-    @media (prefers-reduced-transparency: reduce) {
-      .topbar {
-        backdrop-filter: none !important;
-        -webkit-backdrop-filter: none !important;
-        background: var(--surface) !important;
-      }
-    }
-    @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after {
-        transition-duration: 0.01ms !important;
-        animation-duration: 0.01ms !important;
-      }
-    }
-
     .brand {
       display: inline-flex;
       align-items: center;
       gap: 10px;
+      min-width: 0;
     }
     .brand-mark {
-      width: 28px;
-      height: 28px;
+      width: 30px;
+      height: 30px;
       border-radius: var(--radius-md);
       background: var(--primary);
       color: var(--primary-foreground);
@@ -148,176 +189,312 @@
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
+      box-shadow: var(--shadow-xs);
     }
-    .brand-title {
-      font-size: 15px;
+    .brand-text {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .brand-name {
+      font-size: 14px;
       font-weight: 600;
-      letter-spacing: -0.01em;
+      color: var(--foreground);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
-    .host-chip {
+    .brand-sub {
+      font-size: 11px;
+      color: var(--subtle);
       font-family: var(--mono-font);
-      font-size: 12px;
-      color: var(--muted);
-      padding: 2px 8px;
-      border-radius: var(--radius-full);
-      border: 1px solid var(--border-strong);
+    }
+    .app-shell.is-collapsed .brand-text,
+    .app-shell.is-collapsed .nav-label,
+    .app-shell.is-collapsed .nav-group-title,
+    .app-shell.is-collapsed .nav-badge,
+    .app-shell.is-collapsed .sidebar-meta {
+      display: none;
     }
 
-    .topbar-right {
+    .sidebar-nav {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 10px;
       display: flex;
-      flex-wrap: wrap;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .nav-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .nav-group-title {
+      padding: 0 10px 4px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--subtle);
+    }
+    .nav-btn {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border: 1px solid transparent;
+      border-radius: var(--radius-md);
+      background: transparent;
+      color: var(--muted);
+      font-family: var(--app-font);
+      font-size: 13px;
+      font-weight: 500;
+      text-align: left;
+      cursor: pointer;
+      transition: background-color 120ms ease, color 120ms ease;
+    }
+    .nav-btn:hover {
+      background: var(--muted-bg);
+      color: var(--foreground);
+    }
+    .nav-btn[aria-current="page"] {
+      background: var(--primary-soft);
+      color: var(--primary-soft-fg);
+      font-weight: 600;
+    }
+    .nav-btn svg {
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+    }
+    .nav-label {
+      flex: 1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .nav-badge {
+      font-family: var(--mono-font);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 1px 6px;
+      border-radius: var(--radius-full);
+      background: var(--muted-bg);
+      color: var(--muted);
+    }
+    .nav-btn[aria-current="page"] .nav-badge {
+      background: var(--surface);
+      color: var(--primary-soft-fg);
+    }
+
+    .sidebar-foot {
+      border-top: 1px solid var(--border);
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .sidebar-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 8px;
+      border-radius: var(--radius-md);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      font-size: 11px;
+      color: var(--subtle);
+      font-family: var(--mono-font);
+    }
+    .live-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--success);
+      display: inline-block;
+      margin-right: 6px;
+    }
+    .accent-dots {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 2px 4px;
+    }
+    .swatch-dot {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      border: 2px solid var(--surface);
+      box-shadow: 0 0 0 1px var(--border-strong);
+      cursor: pointer;
+      padding: 0;
+      transition: transform 120ms ease;
+    }
+    .swatch-dot[aria-pressed="true"] {
+      box-shadow: 0 0 0 2px var(--primary);
+    }
+
+    /* ===== Main Area & Functional Layer Sticky Topbar ===== */
+    .main-col {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 25;
+      height: 56px;
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--chrome-bg);
+      backdrop-filter: blur(18px) saturate(160%);
+      -webkit-backdrop-filter: blur(18px) saturate(160%);
+      border-bottom: 1px solid var(--border);
+    }
+    @media (prefers-reduced-transparency: reduce) {
+      .topbar, .palette-panel {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        background: var(--surface) !important;
+      }
+    }
+    .topbar-left, .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .crumb {
+      font-size: 13px;
+      color: var(--subtle);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .crumb strong { color: var(--foreground); font-weight: 600; }
+
+    .search-trigger {
+      display: inline-flex;
       align-items: center;
       gap: 8px;
+      height: 34px;
+      padding: 0 10px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--subtle);
+      font-family: var(--app-font);
+      font-size: 12.5px;
+      cursor: pointer;
+      min-width: 185px;
+      justify-content: space-between;
+    }
+    .search-trigger:hover { border-color: var(--border-strong); color: var(--foreground); }
+
+    .kbd {
+      font-family: var(--mono-font);
+      font-size: 10.5px;
+      padding: 1px 5px;
+      border-radius: 5px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--muted);
     }
 
-    .gates-row {
-      display: flex;
-      flex-wrap: wrap;
+    .gates-strip {
+      display: inline-flex;
       align-items: center;
-      gap: 6px;
+      gap: 4px;
     }
     .gate-pill {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      padding: 4px 10px;
+      gap: 5px;
+      padding: 3px 8px;
       border-radius: var(--radius-full);
-      font-size: 12px;
-      font-weight: 500;
-      background: var(--neutral-bg);
-      color: var(--neutral);
+      font-size: 11px;
+      font-weight: 600;
+      background: var(--muted-bg);
+      color: var(--muted);
+      border: 1px solid var(--border);
     }
-    .gate-dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: currentColor;
-    }
-    .gate-pill.stamped { background: var(--success-bg); color: var(--success); }
-    .gate-pill.stale, .gate-pill.invalid { background: var(--error-bg); color: var(--error-strong); }
+    .gate-pill.stamped { background: var(--success-soft); color: var(--success-soft-fg); border-color: transparent; }
+    .gate-pill.stale, .gate-pill.invalid { background: var(--danger-soft); color: var(--danger-soft-fg); border-color: transparent; }
+    .gate-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 
+    /* ===== Buttons & Controls ===== */
     .btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 6px;
       height: 36px;
-      padding: 0 12px;
+      padding: 0 13px;
       border-radius: var(--radius-md);
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--foreground);
       font-family: var(--app-font);
       font-size: 13px;
       font-weight: 500;
       cursor: pointer;
-      border: 1px solid var(--border-strong);
-      background: var(--surface);
-      color: var(--foreground);
-      transition: background-color 140ms ease;
+      white-space: nowrap;
+      box-shadow: var(--shadow-xs);
+      transition: background-color 120ms ease, border-color 120ms ease;
     }
-    .btn:hover { background: var(--button-hover); }
+    .btn:hover { background: var(--muted-bg); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
     .btn-primary {
       background: var(--primary);
       border-color: var(--primary);
       color: var(--primary-foreground);
     }
     .btn-primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
-    .btn-secondary {
-      background: var(--secondary);
+    .btn-soft {
+      background: var(--primary-soft);
       border-color: transparent;
-      color: var(--foreground);
+      color: var(--primary-soft-fg);
+      box-shadow: none;
     }
-    .btn-secondary:hover { background: var(--secondary-hover); }
-    .btn-sm { height: 32px; padding: 0 10px; font-size: 12px; }
-    .btn.is-active {
-      background: var(--primary-light);
-      border-color: var(--border-focus);
-      color: var(--primary);
-    }
-
-    /* Main Content Layer: 100% opaque, disciplined rhythm */
-    .shell {
-      max-width: 1320px;
-      margin: 0 auto;
-      padding: 20px 24px 48px;
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-    }
-
-    /* Unified 4-metric strip with vertical hairline dividers (vibe-design-harness rule) */
-    .metric-strip {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-lg);
-      overflow: hidden;
-    }
-    .metric-cell {
-      padding: 14px 18px;
-      border-right: 1px solid var(--border);
-    }
-    .metric-cell:last-child { border-right: none; }
-    .metric-label {
-      font-size: 12px;
+    .btn-soft:hover { filter: brightness(0.96); }
+    .btn-ghost {
+      background: transparent;
+      border-color: transparent;
       color: var(--muted);
-      font-weight: 500;
-      margin-bottom: 4px;
+      box-shadow: none;
     }
-    .metric-value {
-      font-size: 20px;
-      font-weight: 600;
-      font-variant-numeric: tabular-nums;
-      color: var(--foreground);
-      letter-spacing: -0.01em;
+    .btn-ghost:hover { background: var(--muted-bg); color: var(--foreground); }
+    .btn-danger-soft {
+      background: var(--danger-soft);
+      border-color: transparent;
+      color: var(--danger-soft-fg);
+      box-shadow: none;
     }
+    .btn-sm { height: 30px; padding: 0 10px; font-size: 12px; }
+    .btn-icon { width: 32px; height: 32px; padding: 0; }
 
-    /* Split Workspace Grid */
-    .workspace {
-      display: grid;
-      grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-      gap: 16px;
-      align-items: start;
-    }
-
-    .panel {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-lg);
-      padding: 20px;
-    }
-    .panel-head {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      margin-bottom: 14px;
-    }
-    .panel-title {
-      margin: 0;
-      font-size: 16px;
-      font-weight: 600;
-      color: var(--foreground);
-    }
-    .panel-sub {
-      font-size: 12px;
-      color: var(--muted);
-    }
-
-    .seg-group {
+    .seg {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
+      gap: 2px;
       padding: 3px;
       border-radius: var(--radius-md);
-      background: var(--background);
+      background: var(--muted-bg);
       border: 1px solid var(--border);
     }
     .seg-btn {
-      height: 28px;
+      height: 26px;
       padding: 0 10px;
       border: none;
-      border-radius: 6px;
+      border-radius: var(--radius-sm);
       background: transparent;
       color: var(--muted);
       font-family: var(--app-font);
@@ -325,37 +502,280 @@
       font-weight: 500;
       cursor: pointer;
     }
-    .seg-btn:hover { color: var(--foreground); }
-    .seg-btn.is-active {
+    .seg-btn.is-active,
+    .seg-btn[aria-pressed="true"] {
       background: var(--surface);
       color: var(--foreground);
-      border: 1px solid var(--border-strong);
+      font-weight: 600;
+      box-shadow: var(--shadow-xs);
     }
 
-    /* Video Stage + Live Safe-Zone Overlay */
-    .stage-wrap {
-      position: relative;
+    /* ===== Screen Host & Cards (Opaque Content Layer) ===== */
+    .screen-host {
+      padding: 24px 28px 56px;
+      max-width: 1360px;
       width: 100%;
-      background: var(--stage-bg);
+      margin: 0 auto;
+    }
+    .screen[hidden] { display: none; }
+    .screen {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .page-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .page-title { font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
+    .page-sub { font-size: 13.5px; color: var(--muted); margin-top: 3px; }
+    .page-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 18px 20px;
+      box-shadow: var(--shadow-sm);
+      min-width: 0;
+    }
+    .card-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .card-title { font-size: 14.5px; font-weight: 600; }
+    .card-sub { font-size: 12px; color: var(--subtle); }
+
+    /* Unified 4-KPI Strip (divide-x) */
+    .kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+    }
+    .kpi-cell {
+      padding: 16px 20px;
+      border-right: 1px solid var(--border);
+      min-width: 0;
+    }
+    .kpi-cell:last-child { border-right: none; }
+    .kpi-label { font-size: 12px; color: var(--subtle); font-weight: 500; }
+    .kpi-val {
+      font-size: 22px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+      margin-top: 4px;
+      color: var(--foreground);
+    }
+    .kpi-hint { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+
+    /* Grids */
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    .split-main { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(300px, 0.95fr); gap: 18px; align-items: start; }
+    .split-form { display: grid; grid-template-columns: minmax(300px, 0.95fr) minmax(0, 1.35fr); gap: 18px; align-items: start; }
+    .stack { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+    .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .spacer { flex: 1; }
+
+    /* Forms */
+    .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+    .field-label { font-size: 12px; font-weight: 600; color: var(--muted); }
+    .input, .select, .textarea {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--foreground);
+      font-family: var(--app-font);
+      font-size: 13.5px;
+      outline: none;
+      transition: border-color 120ms ease, box-shadow 120ms ease;
+    }
+    .input:focus, .select:focus, .textarea:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px var(--ring);
+    }
+    .textarea { min-height: 92px; resize: vertical; line-height: 1.55; }
+    .field-hint { font-size: 11.5px; color: var(--subtle); }
+
+    /* Badges */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: var(--radius-full);
+      font-size: 11.5px;
+      font-weight: 600;
+      background: var(--muted-bg);
+      color: var(--muted);
+    }
+    .badge-primary { background: var(--primary-soft); color: var(--primary-soft-fg); }
+    .badge-success { background: var(--success-soft); color: var(--success-soft-fg); }
+    .badge-warning { background: var(--warning-soft); color: var(--warning-soft-fg); }
+    .badge-danger { background: var(--danger-soft); color: var(--danger-soft-fg); }
+    .badge-info { background: var(--info-soft); color: var(--info-soft-fg); }
+
+    /* Idea Composer & Chips */
+    .composer-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-xl);
+      padding: 20px;
+      box-shadow: var(--shadow-sm);
+    }
+    .composer-box {
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+      background: var(--surface-2);
+      padding: 12px 14px;
+      transition: border-color 120ms ease, box-shadow 120ms ease;
+    }
+    .composer-box:focus-within {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px var(--ring);
+      background: var(--surface);
+    }
+    .composer-input {
+      width: 100%;
+      border: none;
+      background: transparent;
+      color: var(--foreground);
+      font-family: var(--app-font);
+      font-size: 14px;
+      resize: none;
+      outline: none;
+      min-height: 52px;
+    }
+    .composer-foot {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+    .chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+    .idea-chip {
+      padding: 5px 10px;
+      border-radius: var(--radius-full);
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--muted);
+      font-family: var(--app-font);
+      font-size: 12px;
+      cursor: pointer;
+      transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+    }
+    .idea-chip:hover {
+      background: var(--primary-soft);
+      color: var(--primary-soft-fg);
+      border-color: transparent;
+    }
+
+    /* Studio Quick Cards & Option Cards */
+    .studio-tile {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 16px;
       border-radius: var(--radius-lg);
       border: 1px solid var(--border);
-      overflow: hidden;
+      background: var(--surface);
+      color: var(--foreground);
+      text-align: left;
+      cursor: pointer;
+      box-shadow: var(--shadow-xs);
+      transition: border-color 140ms ease, box-shadow 140ms ease;
+    }
+    .studio-tile:hover {
+      border-color: var(--primary);
+      box-shadow: var(--shadow-md);
+    }
+    .studio-tile.is-selected {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+    }
+    .tile-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: var(--radius-md);
+      background: var(--primary-soft);
+      color: var(--primary-soft-fg);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .tile-title { font-size: 14px; font-weight: 600; }
+    .tile-desc { font-size: 12px; color: var(--muted); line-height: 1.45; }
+
+    /* Tables */
+    .table-wrap { width: 100%; overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; }
+    th {
+      padding: 9px 12px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--subtle);
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+    tbody tr:last-child td { border-bottom: none; }
+    tbody tr:hover td { background: var(--surface-2); }
+
+    /* ===== NLE Cinema Stage & Multi-Track Timeline ===== */
+    .stage-box {
+      position: relative;
+      border-radius: var(--radius-lg);
+      background: var(--stage-bg);
+      background-image: radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+      background-size: 16px 16px;
+      border: 1px solid var(--border);
+      min-height: 410px;
+      padding: 18px;
       display: flex;
       align-items: center;
       justify-content: center;
-      min-height: 360px;
+      overflow: hidden;
     }
-    .stage-inner {
+    .stage-frame {
       position: relative;
       display: inline-flex;
       max-width: 100%;
-      max-height: 540px;
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: #000000;
     }
-    video#player {
+    .stage-frame video {
       display: block;
       max-width: 100%;
-      max-height: 540px;
-      background: #000000;
+      max-height: 460px;
     }
     .safe-overlay {
       position: absolute;
@@ -366,16 +786,17 @@
     .safe-overlay.visible { display: block; }
     .sz-zone {
       position: absolute;
-      background: rgba(251, 44, 54, 0.22);
-      border: 1px dashed rgba(255, 137, 4, 0.85);
+      background: rgba(239, 68, 68, 0.24);
+      border: 1px dashed rgba(251, 146, 60, 0.92);
       display: flex;
       align-items: center;
       justify-content: center;
       font-family: var(--mono-font);
       font-size: 10px;
+      font-weight: 600;
       color: #ffffff;
       text-transform: uppercase;
-      letter-spacing: 0.04em;
+      letter-spacing: 0.05em;
     }
     .sz-top { top: 0; left: 0; right: 0; }
     .sz-bottom { bottom: 0; left: 0; right: 0; }
@@ -385,54 +806,105 @@
       left: 0;
       right: 0;
       top: 50%;
-      border-top: 1px dashed rgba(0, 212, 146, 0.85);
+      border-top: 1px dashed rgba(16, 185, 129, 0.9);
     }
 
-    /* Timeline Pin Scrubber Rail */
-    .transport {
-      margin-top: 12px;
+    .transport-bar {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-    }
-    .transport-left {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 6px;
+      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
     }
     .timecode {
       font-family: var(--mono-font);
-      font-size: 13px;
+      font-size: 12.5px;
+      font-weight: 600;
       font-variant-numeric: tabular-nums;
-      color: var(--foreground);
       padding: 4px 10px;
-      border-radius: var(--radius-md);
-      background: var(--background);
+      border-radius: var(--radius-sm);
+      background: var(--surface);
       border: 1px solid var(--border);
     }
 
-    .pin-rail-wrap {
-      margin-top: 10px;
-      padding: 10px 12px;
-      border-radius: var(--radius-md);
-      background: var(--background);
+    /* Multi-Track NLE Timeline */
+    .nle-timeline {
+      border-radius: var(--radius-lg);
       border: 1px solid var(--border);
-    }
-    .pin-rail-label {
+      background: var(--surface-2);
+      padding: 12px 14px;
       display: flex;
-      justify-content: space-between;
-      font-size: 12px;
-      color: var(--muted);
-      margin-bottom: 8px;
+      flex-direction: column;
+      gap: 8px;
     }
-    .pin-rail {
+    .track-row {
+      display: grid;
+      grid-template-columns: 96px minmax(0, 1fr);
+      gap: 10px;
+      align-items: center;
+    }
+    .track-tag {
+      font-family: var(--mono-font);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--subtle);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .track-lane {
       position: relative;
-      height: 12px;
-      border-radius: var(--radius-full);
-      background: var(--secondary);
+      height: 28px;
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      overflow: hidden;
+      cursor: pointer;
+    }
+    .track-clip-v {
+      position: absolute;
+      inset: 3px;
+      border-radius: 4px;
+      background: var(--primary-soft);
+      border: 1px solid var(--primary);
+      color: var(--primary-soft-fg);
+      font-family: var(--mono-font);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 0 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .track-clip-a {
+      position: absolute;
+      inset: 3px;
+      border-radius: 4px;
+      background: var(--success-soft);
+      border: 1px solid var(--success);
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      padding: 0 6px;
+      overflow: hidden;
+    }
+    .wave-bar {
+      width: 3px;
+      border-radius: 2px;
+      background: var(--success);
+      opacity: 0.72;
+      flex-shrink: 0;
+    }
+    .pin-lane {
+      position: relative;
+      height: 22px;
+      border-radius: var(--radius-sm);
+      background: var(--muted-bg);
+      border: 1px solid var(--border);
       cursor: pointer;
     }
     .pin-progress {
@@ -441,22 +913,22 @@
       left: 0;
       bottom: 0;
       width: 0%;
-      border-radius: var(--radius-full);
-      background: var(--primary);
-      opacity: 0.55;
+      background: var(--primary-soft);
+      border-right: 2px solid var(--primary);
       pointer-events: none;
     }
     .pin-marker {
       position: absolute;
       top: 50%;
-      width: 10px;
-      height: 10px;
+      width: 11px;
+      height: 11px;
       border-radius: 50%;
       background: var(--primary);
       border: 2px solid var(--surface);
       transform: translate(-50%, -50%);
       cursor: pointer;
       padding: 0;
+      z-index: 2;
     }
     .pin-marker.resolved { background: var(--success); }
 
@@ -467,78 +939,15 @@
       display: block;
     }
 
-    .qc-box {
-      margin-top: 14px;
-      padding: 12px 14px;
-      border-radius: var(--radius-md);
-      background: var(--background);
-      border: 1px solid var(--border);
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-    }
-
-    /* Banners for Loading / Empty / Error */
-    .state-banner {
-      padding: 12px 14px;
-      border-radius: var(--radius-md);
-      font-size: 13px;
-      margin-bottom: 12px;
-      border: 1px solid var(--border);
-      background: var(--background);
-      color: var(--foreground);
-    }
-    .state-error {
-      background: var(--error-bg);
-      border-color: var(--error-border);
-      color: var(--error-strong);
-    }
-
-    /* Comment Form: height-locked to 40px desktop / 44px mobile */
-    .comment-form {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-bottom: 14px;
-    }
-    .field {
-      height: 40px;
-      padding: 0 12px;
-      border-radius: var(--radius-lg);
-      border: 1px solid var(--border-strong);
-      background: var(--surface);
-      color: var(--foreground);
-      font-family: var(--app-font);
-      font-size: 14px;
-      outline: none;
-    }
-    .field:focus {
-      border-color: var(--border-focus);
-      box-shadow: 0 0 0 2px var(--ring-focus);
-    }
-    .field-time {
-      width: 92px;
-      font-family: var(--mono-font);
-      font-variant-numeric: tabular-nums;
-    }
-    .field-text { flex: 1 1 180px; }
-    .form-submit {
-      height: 40px;
-      padding: 0 16px;
-      border-radius: var(--radius-lg);
-    }
-
-    /* Comments Feed (min 4px gap between selectable rows) */
+    /* Comments Feed */
     .comments-list {
       display: flex;
       flex-direction: column;
-      gap: 6px;
-      max-height: 520px;
+      gap: 8px;
+      max-height: 440px;
       overflow-y: auto;
     }
-    .comment-row {
+    .comment-item {
       display: flex;
       align-items: flex-start;
       justify-content: space-between;
@@ -546,257 +955,1003 @@
       padding: 10px 12px;
       border-radius: var(--radius-md);
       border: 1px solid var(--border);
-      background: var(--background);
+      background: var(--surface-2);
     }
-    .comment-row:hover { background: var(--item-hover); }
-    .comment-row.resolved { opacity: 0.6; }
-    .comment-row.resolved .comment-text { text-decoration: line-through; }
-    .comment-body {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      min-width: 0;
-    }
-    .comment-meta {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
+    .comment-item.resolved { opacity: 0.6; }
+    .comment-item.resolved .comment-txt { text-decoration: line-through; }
     .time-chip {
       font-family: var(--mono-font);
-      font-size: 12px;
+      font-size: 11.5px;
       font-weight: 600;
-      font-variant-numeric: tabular-nums;
       padding: 2px 7px;
-      border-radius: 6px;
+      border-radius: 5px;
       border: 1px solid var(--border-strong);
       background: var(--surface);
       color: var(--primary);
       cursor: pointer;
     }
-    .comment-id {
-      font-family: var(--mono-font);
-      font-size: 11px;
-      color: var(--muted);
-    }
-    .comment-text {
-      font-size: 14px;
-      color: var(--foreground);
-      word-break: break-word;
-    }
-    .kbd-hint {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      margin-top: 12px;
-      font-size: 12px;
-      color: var(--muted);
-    }
-    kbd {
-      font-family: var(--mono-font);
-      font-size: 11px;
-      padding: 1px 6px;
-      border-radius: 5px;
-      border: 1px solid var(--border-strong);
-      background: var(--background);
-      color: var(--foreground);
-    }
+    .comment-txt { font-size: 13px; color: var(--foreground); margin-top: 4px; word-break: break-word; }
 
-    .media-pills {
+    /* Script QA Score Ring & Results */
+    .score-box {
       display: flex;
-      flex-wrap: wrap;
+      align-items: center;
+      gap: 16px;
+      padding: 16px;
+      border-radius: var(--radius-lg);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+    }
+    .score-ring {
+      width: 68px;
+      height: 68px;
+      border-radius: 50%;
+      border: 5px solid var(--primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+      background: var(--surface);
+    }
+    .score-ring.is-ok { border-color: var(--success); color: var(--success-soft-fg); }
+    .score-ring.is-warn { border-color: var(--warning); color: var(--warning-soft-fg); }
+
+    /* Storyboard Scene Card */
+    .scene-card {
+      padding: 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      display: flex;
+      flex-direction: column;
       gap: 6px;
-      margin-bottom: 12px;
     }
 
-    @media (max-width: 960px) {
-      .workspace { grid-template-columns: 1fr; }
-      .metric-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .metric-cell:nth-child(2) { border-right: none; }
-      .metric-cell:nth-child(1), .metric-cell:nth-child(2) { border-bottom: 1px solid var(--border); }
+    /* Command Palette Modal (Functional Layer) */
+    .palette-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: var(--overlay);
+      display: none;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 12vh 16px 24px;
     }
-    @media (max-width: 640px) {
-      .topbar { padding: 10px 16px; }
-      .shell { padding: 16px 16px 40px; }
-      .panel { padding: 16px; }
-      .field, .form-submit { height: 44px; }
+    .palette-backdrop.open { display: flex; }
+    .palette-panel {
+      width: 100%;
+      max-width: 520px;
+      border-radius: var(--radius-xl);
+      border: 1px solid var(--border-strong);
+      background: var(--chrome-bg);
+      backdrop-filter: blur(20px) saturate(170%);
+      -webkit-backdrop-filter: blur(20px) saturate(170%);
+      box-shadow: var(--shadow-lg);
+      overflow: hidden;
+    }
+    .palette-input {
+      width: 100%;
+      height: 48px;
+      padding: 0 16px;
+      border: none;
+      border-bottom: 1px solid var(--border);
+      background: transparent;
+      color: var(--foreground);
+      font-family: var(--app-font);
+      font-size: 14px;
+      outline: none;
+    }
+    .palette-list {
+      max-height: 320px;
+      overflow-y: auto;
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .palette-item {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 12px;
+      border: none;
+      border-radius: var(--radius-md);
+      background: transparent;
+      color: var(--foreground);
+      font-family: var(--app-font);
+      font-size: 13px;
+      cursor: pointer;
+      text-align: left;
+    }
+    .palette-item:hover { background: var(--primary-soft); color: var(--primary-soft-fg); }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      z-index: 70;
+      padding: 10px 16px;
+      border-radius: var(--radius-md);
+      background: var(--foreground);
+      color: var(--surface);
+      font-size: 13px;
+      font-weight: 500;
+      box-shadow: var(--shadow-lg);
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: opacity 160ms ease, transform 160ms ease;
+      max-width: 360px;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    .state-banner {
+      padding: 10px 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .state-banner.is-err {
+      background: var(--danger-soft);
+      color: var(--danger-soft-fg);
+      border-color: transparent;
+    }
+
+    .mobile-menu-btn { display: none; }
+
+    /* Responsive Breakpoints */
+    @media (max-width: 1120px) {
+      .split-main, .split-form { grid-template-columns: 1fr; }
+      .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .gates-strip { display: none; }
+    }
+    @media (max-width: 820px) {
+      .app-shell, .app-shell.is-collapsed { grid-template-columns: 1fr; }
+      .sidebar {
+        position: fixed;
+        left: -270px;
+        width: 260px;
+        transition: left 200ms cubic-bezier(0.16, 1, 0.3, 1);
+        box-shadow: var(--shadow-lg);
+      }
+      .sidebar.mobile-open { left: 0; }
+      .mobile-menu-btn { display: inline-flex; }
+      .topbar { padding: 0 12px; }
+      .search-trigger { min-width: 0; padding: 0 8px; }
+      .search-trigger > span:first-child { display: none; }
+      .screen-host { padding: 16px 14px 44px; }
+      .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .kpi-cell:nth-child(2) { border-right: none; }
+      .kpi-cell:nth-child(1), .kpi-cell:nth-child(2) { border-bottom: 1px solid var(--border); }
+      .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+      .track-row { grid-template-columns: 74px minmax(0, 1fr); }
     }
   </style>
 </head>
 <body>
-  <header class="topbar" data-testid="studio-gate-bar">
-    <div class="brand">
-      <span class="brand-mark" aria-hidden="true">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="3" y="5" width="18" height="14" rx="2" />
-          <polygon points="10 9 15 12 10 15 10 9" fill="currentColor" stroke="none" />
-        </svg>
-      </span>
-      <span class="brand-title">Reels Studio</span>
-      <span class="host-chip">127.0.0.1:__STUDIO_PORT__</span>
-    </div>
-    <div class="topbar-right">
-      <div id="gates" class="gates-row">
-        <span class="gate-pill"><span class="gate-dot"></span>Đang nạp cổng duyệt</span>
-      </div>
-      <button id="theme-toggle" type="button" class="btn btn-sm" aria-label="Chuyển sáng tối">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="4" />
-          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
-        </svg>
-        <span id="theme-label">Sáng</span>
-      </button>
-    </div>
-  </header>
-
-  <main class="shell">
-    <section class="metric-strip" aria-label="Tổng quan dự án">
-      <div class="metric-cell">
-        <div class="metric-label">Tệp trong dự án</div>
-        <div id="m-files" class="metric-value">0</div>
-      </div>
-      <div class="metric-cell">
-        <div class="metric-label">Nhận xét cần xử lý</div>
-        <div id="m-open" class="metric-value">0</div>
-      </div>
-      <div class="metric-cell">
-        <div class="metric-label">Chuẩn âm thanh</div>
-        <div class="metric-value">-14 LUFS</div>
-      </div>
-      <div class="metric-cell">
-        <div class="metric-label">Bản quyền &amp; Watermark</div>
-        <div class="metric-value">0% MIT</div>
-      </div>
-    </section>
-
-    <div class="workspace">
-      <section class="panel" data-testid="studio-video-player">
-        <div class="panel-head">
-          <div>
-            <h1 class="panel-title">Khung Duyệt Thành Phẩm</h1>
-            <div id="project-path" class="panel-sub">Đang kết nối phiên cục bộ...</div>
-          </div>
-          <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
-            <div class="seg-group" role="tablist" aria-label="Chế độ xem">
-              <button id="tab-video" type="button" class="seg-btn is-active">Video</button>
-              <button id="tab-sheet" type="button" class="seg-btn">Lưới 12 khung</button>
-            </div>
-            <div class="seg-group" role="group" aria-label="Vùng an toàn 9:16">
-              <button type="button" class="seg-btn is-active" data-sz="off">Tắt lưới</button>
-              <button type="button" class="seg-btn" data-sz="tiktok">TikTok</button>
-              <button type="button" class="seg-btn" data-sz="reels">Reels</button>
-              <button type="button" class="seg-btn" data-sz="shorts">Shorts</button>
-            </div>
+  <div id="app-shell" class="app-shell">
+    <!-- ===== LEFT WORKSTATION SIDEBAR ===== -->
+    <aside id="sidebar" class="sidebar" aria-label="Điều hướng xưởng">
+      <div class="sidebar-head">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+              <path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2" />
+            </svg>
+          </span>
+          <div class="brand-text">
+            <span class="brand-name">Reels Studio</span>
+            <span class="brand-sub">v2.3 · MIT Local</span>
           </div>
         </div>
+        <button id="btn-collapse" type="button" class="btn btn-ghost btn-icon" aria-label="Thu gọn thanh bên" title="Thu gọn thanh bên">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+        </button>
+      </div>
 
-        <div id="status-banner" class="state-banner">Đang nạp dữ liệu dự án từ Studio API...</div>
-        <div id="media-switcher" class="media-pills" hidden></div>
+      <nav class="sidebar-nav">
+        <div class="nav-group">
+          <div class="nav-group-title">Không gian làm việc</div>
+          <button type="button" class="nav-btn" data-screen="overview" aria-current="page">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+            <span class="nav-label">Tổng quan</span>
+          </button>
+          <button type="button" class="nav-btn" data-screen="library">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+            <span class="nav-label">Thư viện tệp</span>
+            <span id="nav-media-count" class="nav-badge">0</span>
+          </button>
+        </div>
 
-        <div id="stage-video-view">
-          <div class="stage-wrap">
-            <div class="stage-inner">
-              <video id="player" controls playsinline preload="metadata" hidden></video>
-              <div id="safe-overlay" class="safe-overlay" aria-hidden="true">
-                <div id="sz-top" class="sz-zone sz-top">Vùng thanh trên</div>
-                <div id="sz-right" class="sz-zone sz-right">Nút</div>
-                <div id="sz-bottom" class="sz-zone sz-bottom">Vùng caption ứng dụng</div>
-                <div class="sz-seam"></div>
+        <div class="nav-group">
+          <div class="nav-group-title">Sản xuất Video</div>
+          <button type="button" class="nav-btn" data-screen="review">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+            <span class="nav-label">Duyệt &amp; Sửa NLE</span>
+            <span id="nav-open-count" class="nav-badge">0</span>
+          </button>
+          <button type="button" class="nav-btn" data-screen="concepts">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            <span class="nav-label">8 Concept Viral</span>
+            <span class="nav-badge">8</span>
+          </button>
+          <button type="button" class="nav-btn" data-screen="podcast">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="12" x2="21" y2="12"/></svg>
+            <span class="nav-label">Podcast 2 Mặt</span>
+          </button>
+          <button type="button" class="nav-btn" data-screen="director">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8H20l-4.9 3.6 1.9 5.8L12 14.6 7 18.2l1.9-5.8L4 8.8h6.1z"/></svg>
+            <span class="nav-label">Đạo Diễn AI</span>
+          </button>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-group-title">Hậu kỳ &amp; Âm thanh</div>
+          <button type="button" class="nav-btn" data-screen="audiolab">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+            <span class="nav-label">Audio Lab &amp; Cắt lặng</span>
+          </button>
+          <button type="button" class="nav-btn" data-screen="scriptqa">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            <span class="nav-label">Kiểm Kịch Bản Việt</span>
+          </button>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-group-title">Hệ thống</div>
+          <button type="button" class="nav-btn" data-screen="settings">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span class="nav-label">Cài đặt &amp; Hệ thống</span>
+          </button>
+        </div>
+      </nav>
+
+      <div class="sidebar-foot">
+        <div class="sidebar-meta">
+          <span><span class="live-dot"></span>127.0.0.1:__STUDIO_PORT__</span>
+          <span>15 mod</span>
+        </div>
+        <div class="accent-dots" role="group" aria-label="Chọn màu nhấn">
+          <button type="button" class="swatch-dot" data-accent-pick="indigo" aria-pressed="true" style="background:#4f46e5" title="Chàm (Mặc định)"></button>
+          <button type="button" class="swatch-dot" data-accent-pick="orange" aria-pressed="false" style="background:#ea580c" title="Cam Studio"></button>
+          <button type="button" class="swatch-dot" data-accent-pick="blue" aria-pressed="false" style="background:#2563eb" title="Xanh dương"></button>
+          <button type="button" class="swatch-dot" data-accent-pick="emerald" aria-pressed="false" style="background:#059669" title="Xanh ngọc"></button>
+          <button type="button" class="swatch-dot" data-accent-pick="rose" aria-pressed="false" style="background:#e11d48" title="Hồng san hô"></button>
+          <button type="button" class="swatch-dot" data-accent-pick="violet" aria-pressed="false" style="background:#7c3aed" title="Tím điện ảnh"></button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ===== RIGHT WORKSPACE COLUMN ===== -->
+    <div class="main-col">
+      <header class="topbar" data-testid="studio-gate-bar">
+        <div class="topbar-left">
+          <button id="btn-mobile-nav" type="button" class="btn btn-ghost btn-icon mobile-menu-btn" aria-label="Mở menu">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <div class="crumb">Reels Studio / <strong id="crumb-title">Tổng quan</strong></div>
+          <button id="btn-open-palette" type="button" class="search-trigger">
+            <span>Tìm xưởng, lệnh...</span>
+            <span class="kbd">⌘K</span>
+          </button>
+        </div>
+
+        <div class="topbar-right">
+          <div id="gates" class="gates-strip">
+            <span class="gate-pill"><span class="gate-dot"></span>Đang nạp</span>
+          </div>
+          <button id="btn-theme" type="button" class="btn btn-sm" title="Đổi giao diện Sáng / Tối">
+            <span id="theme-text">Tối</span>
+          </button>
+          <button id="btn-quick-review" type="button" class="btn btn-primary btn-sm">Mở Duyệt NLE</button>
+        </div>
+      </header>
+
+      <main class="screen-host">
+        <div id="status-banner" class="state-banner">Đang kết nối cục bộ tới Reels Studio Engine...</div>
+
+        <!-- ==================== 1. TỔNG QUAN ==================== -->
+        <section id="screen-overview" class="screen">
+          <div class="page-head">
+            <div>
+              <h1 id="greeting-title" class="page-title">Chào Đạo diễn</h1>
+              <p class="page-sub">Bắt đầu ý tưởng mới, dựng nhanh theo 8 concept viral hoặc mở khung duyệt NLE có lưới Safe-Zone 9:16.</p>
+            </div>
+            <div class="page-actions">
+              <button type="button" class="btn" data-jump="library">Mở thư viện tệp</button>
+              <button type="button" class="btn btn-primary" data-jump="review">Duyệt thành phẩm</button>
+            </div>
+          </div>
+
+          <!-- Hero Idea Composer (inspired by modern AI Video Studios) -->
+          <div class="composer-card">
+            <div class="card-head" style="margin-bottom:10px;">
+              <div>
+                <div class="card-title">Hôm nay bạn muốn dựng video gì?</div>
+                <div class="card-sub">Gõ 1 ý tưởng bất kỳ, Studio lập tức dựng Storyboard phân cảnh hoặc khung Concept chạy ngay trên máy.</div>
+              </div>
+              <span class="badge badge-primary">0 API Key · Chạy tại chỗ</span>
+            </div>
+            <div class="composer-box">
+              <textarea id="home-idea" class="composer-input" placeholder="Ví dụ: 3 sai lầm khiến video bán hàng dưới 100 view và cách sửa trong 30 giây..."></textarea>
+              <div class="composer-foot">
+                <div class="row">
+                  <div class="seg" id="home-aspect-seg" role="group" aria-label="Tỉ lệ khung hình">
+                    <button type="button" class="seg-btn is-active" data-val="9:16">9:16 Dọc</button>
+                    <button type="button" class="seg-btn" data-val="16:9">16:9 Ngang</button>
+                    <button type="button" class="seg-btn" data-val="1:1">1:1 Vuông</button>
+                  </div>
+                  <span class="badge">Chuẩn -14 LUFS</span>
+                </div>
+                <div class="row">
+                  <button id="btn-home-script" type="button" class="btn btn-sm">Kiểm kịch bản Việt</button>
+                  <button id="btn-home-sb" type="button" class="btn btn-primary btn-sm">Lập Storyboard ngay</button>
+                </div>
               </div>
             </div>
-            <div id="empty-video" style="padding:28px; text-align:center; color:var(--muted);" hidden>
-              Chưa có tệp video trong dự án. Hãy chạy <code>reels auto-edit</code> hoặc <code>reels split-podcast</code>.
+            <div class="chip-row">
+              <button type="button" class="idea-chip" data-idea="3 sai lầm khiến video bán hàng bị trượt view ngay 2 giây đầu">3 sai lầm mất view 2s đầu</button>
+              <button type="button" class="idea-chip" data-idea="Hóa đơn 1 ngày làm việc của chủ shop dùng AI Agent tự chốt đơn">Hóa đơn 1 ngày chủ shop AI</button>
+              <button type="button" class="idea-chip" data-idea="So sánh 3 cấp độ dựng video: làm tay, ghép mẫu, và để AI tự dựng">3 cấp độ dựng video</button>
+              <button type="button" class="idea-chip" data-idea="Cắt đoạn podcast đối thoại 2 người nói về bí mật giữ chân khách hàng">Podcast 2 mặt viral</button>
             </div>
           </div>
 
-          <div class="transport">
-            <div class="transport-left">
-              <button id="btn-play" type="button" class="btn btn-sm">Phát / Dừng</button>
-              <button id="btn-back" type="button" class="btn btn-sm">-1s</button>
-              <button id="btn-fwd" type="button" class="btn btn-sm">+1s</button>
-              <button id="btn-speed" type="button" class="btn btn-sm">1.0x</button>
-              <span id="timecode" class="timecode">00:00.0 / 00:00.0</span>
+          <!-- 4-KPI Strip -->
+          <div class="kpi-strip">
+            <div class="kpi-cell">
+              <div class="kpi-label">Tệp trong dự án</div>
+              <div id="kpi-files" class="kpi-val">0</div>
+              <div id="kpi-project-name" class="kpi-hint">Đang nạp...</div>
             </div>
-            <button id="btn-pin-now" type="button" class="btn btn-sm btn-primary">Ghim mốc này (P)</button>
-          </div>
-
-          <div class="pin-rail-wrap">
-            <div class="pin-rail-label">
-              <span>Dòng thời gian &amp; mốc nhận xét</span>
-              <span id="pin-count-label">0 mốc</span>
+            <div class="kpi-cell">
+              <div class="kpi-label">Nhận xét cần sửa (/fix)</div>
+              <div id="kpi-open" class="kpi-val">0</div>
+              <div class="kpi-hint">Ghim theo mốc giây</div>
             </div>
-            <div id="pin-rail" class="pin-rail" role="slider" aria-label="Tiến độ video" tabindex="0">
-              <div id="pin-progress" class="pin-progress"></div>
+            <div class="kpi-cell">
+              <div class="kpi-label">Mô-đun Engine</div>
+              <div id="kpi-plugins" class="kpi-val">15</div>
+              <div class="kpi-hint">0 deps · 0 watermark</div>
+            </div>
+            <div class="kpi-cell">
+              <div class="kpi-label">Chuẩn phát sóng</div>
+              <div class="kpi-val">-14 LUFS</div>
+              <div class="kpi-hint">2-pass linear loudnorm</div>
             </div>
           </div>
-        </div>
 
-        <div id="stage-sheet-view" hidden>
-          <div id="contact-sheet-wrap"></div>
-          <div id="empty-sheet" class="state-banner" hidden>
-            Chưa có ảnh lưới 12 khung. Chạy <code>reels deliver</code> để xuất <code>contact-sheet.jpg</code>.
+          <!-- 6 Pro Studios Quick Launch -->
+          <div class="stack">
+            <div class="row" style="justify-content:space-between;">
+              <h2 class="card-title" style="font-size:16px;">Tất cả xưởng sáng tạo</h2>
+              <span class="card-sub">Bấm vào bất kỳ xưởng nào để chạy trực tiếp trên tệp dự án</span>
+            </div>
+            <div class="grid-3">
+              <button type="button" class="studio-tile" data-jump="review">
+                <span class="tile-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg></span>
+                <span class="tile-title">Duyệt &amp; Sửa NLE</span>
+                <span class="tile-desc">Xem video 9:16 kèm lưới Safe-Zone TikTok/Reels/Shorts, Timeline đa lớp, lưới 12 khung và ghim lệnh /fix.</span>
+              </button>
+              <button type="button" class="studio-tile" data-jump="concepts">
+                <span class="tile-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></span>
+                <span class="tile-title">8 Concept Viral</span>
+                <span class="tile-desc">Khởi tạo nhanh Hóa đơn, Từ điển tập #01, 3 Cấp độ, Motion Comic, Explainer kèm khung HTML/SRT.</span>
+              </button>
+              <button type="button" class="studio-tile" data-jump="podcast">
+                <span class="tile-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="12" x2="21" y2="12"/></svg></span>
+                <span class="tile-title">Podcast 2 Mặt (9:16)</span>
+                <span class="tile-desc">Cắt podcast ngang 16:9 thành Shorts dọc 1080x1920 chia trên/dưới, phụ đề Hormozi khe giữa.</span>
+              </button>
+              <button type="button" class="studio-tile" data-jump="director">
+                <span class="tile-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.8H20l-4.9 3.6 1.9 5.8L12 14.6 7 18.2l1.9-5.8L4 8.8h6.1z"/></svg></span>
+                <span class="tile-title">Đạo Diễn AI &amp; Storyboard</span>
+                <span class="tile-desc">Lập phân cảnh chi tiết, hồ sơ nhân vật nhất quán và chọn model ảnh/video linh hoạt.</span>
+              </button>
+              <button type="button" class="studio-tile" data-jump="audiolab">
+                <span class="tile-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>
+                <span class="tile-title">Audio Lab &amp; Cắt Im Lặng</span>
+                <span class="tile-desc">Cắt sạch khoảng lặng, lọc giọng phòng thu, xuất bản gọn gửi Zalo và tạo nhạc/SFX DSP offline.</span>
+              </button>
+              <button type="button" class="studio-tile" data-jump="scriptqa">
+                <span class="tile-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></span>
+                <span class="tile-title">Kiểm Kịch Bản Tiếng Việt</span>
+                <span class="tile-desc">Chấm điểm 0 đến 100, đo tốc độ đọc, bắt câu phụ đề dài và từ khóa rủi ro trước khi thu âm.</span>
+              </button>
+            </div>
           </div>
-        </div>
 
-        <div id="qc-panel" class="qc-box" data-testid="studio-qc-panel">
-          <div>
-            <strong>Kiểm định cục bộ:</strong>
-            <span id="qc-summary" class="panel-sub">Đang kiểm tra trạng thái...</span>
+          <!-- Bottom Row: Recent Project Files + Live Jobs -->
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h3 class="card-title">Thành phẩm trong dự án</h3>
+                  <div class="card-sub">Bấm Mở duyệt để vào ngay khung NLE</div>
+                </div>
+                <button type="button" class="btn btn-ghost btn-sm" data-jump="library">Xem tất cả</button>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Tên tệp</th><th>Dung lượng</th><th>Thao tác</th></tr></thead>
+                  <tbody id="overview-files-body">
+                    <tr><td colspan="3" class="card-sub">Đang nạp danh sách tệp...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h3 class="card-title">Nhật ký tác vụ cục bộ</h3>
+                  <div class="card-sub">Mọi lệnh bạn chạy trực tiếp từ Studio hiện tại đây</div>
+                </div>
+                <button id="btn-refresh-state" type="button" class="btn btn-ghost btn-sm">Làm mới</button>
+              </div>
+              <div id="jobs-list" class="stack" style="gap:8px;">
+                <div class="state-banner">Chưa có tác vụ nào chạy trong phiên này. Hãy thử tạo SFX, lọc giọng hoặc kiểm kịch bản.</div>
+              </div>
+            </div>
           </div>
-          <button id="btn-copy-fix" type="button" class="btn btn-sm">Copy lệnh /fix cho Agent</button>
-        </div>
+        </section>
 
-        <div class="kbd-hint">
-          <span><kbd>Space</kbd> Phát/Dừng</span>
-          <span><kbd>←</kbd> <kbd>→</kbd> Nhảy 1 giây</span>
-          <span><kbd>P</kbd> Ghim mốc hiện tại</span>
-        </div>
-      </section>
-
-      <section class="panel">
-        <div class="panel-head">
-          <div>
-            <h2 class="panel-title">Nhận Xét Đạo Diễn</h2>
-            <div class="panel-sub">Ghim theo mốc giây để Agent tự sửa vòng /fix</div>
+        <!-- ==================== 2. DUYỆT & SỬA NLE ==================== -->
+        <section id="screen-review" class="screen" hidden>
+          <div class="page-head">
+            <div>
+              <h1 class="page-title">Duyệt &amp; Sửa Thành Phẩm (NLE)</h1>
+              <p id="project-path" class="page-sub">Đang kết nối...</p>
+            </div>
+            <div class="page-actions">
+              <button id="btn-run-qc" type="button" class="btn btn-sm">Chạy kiểm định QC thật</button>
+              <button id="btn-copy-fix" type="button" class="btn btn-primary btn-sm">Copy lệnh /fix cho Agent</button>
+            </div>
           </div>
-          <div class="seg-group" role="group" aria-label="Lọc nhận xét">
-            <button type="button" class="seg-btn is-active" data-filter="all">Tất cả</button>
-            <button type="button" class="seg-btn" data-filter="open">Chưa xong</button>
-            <button type="button" class="seg-btn" data-filter="resolved">Đã xong</button>
+
+          <div class="split-main">
+            <!-- Left Cinema Stage + Multi-Track Timeline -->
+            <div class="card stack" data-testid="studio-video-player">
+              <div class="row" style="justify-content:space-between;">
+                <div class="row">
+                  <div class="seg" role="tablist" aria-label="Chế độ xem">
+                    <button id="tab-video" type="button" class="seg-btn is-active">Màn hình Video</button>
+                    <button id="tab-sheet" type="button" class="seg-btn">Lưới 12 khung</button>
+                  </div>
+                  <div id="media-switcher" class="row" hidden></div>
+                </div>
+                <div class="seg" role="group" aria-label="Lưới vùng an toàn 9:16">
+                  <button type="button" class="seg-btn is-active" data-sz="off">Tắt lưới</button>
+                  <button type="button" class="seg-btn" data-sz="tiktok">TikTok</button>
+                  <button type="button" class="seg-btn" data-sz="reels">Reels</button>
+                  <button type="button" class="seg-btn" data-sz="shorts">Shorts</button>
+                </div>
+              </div>
+
+              <div id="stage-video-view" class="stack" style="gap:12px;">
+                <div class="stage-box">
+                  <div class="stage-frame">
+                    <video id="player" controls playsinline preload="metadata" hidden></video>
+                    <div id="safe-overlay" class="safe-overlay" aria-hidden="true">
+                      <div id="sz-top" class="sz-zone sz-top">Thanh trên</div>
+                      <div id="sz-right" class="sz-zone sz-right">Nút</div>
+                      <div id="sz-bottom" class="sz-zone sz-bottom">Vùng caption ứng dụng</div>
+                      <div class="sz-seam"></div>
+                    </div>
+                  </div>
+                  <div id="empty-video" style="color:#a3aab8; text-align:center; padding:24px;" hidden>
+                    Chưa có tệp video trong thư mục dự án. Hãy chạy <code>reels auto-edit</code> hoặc mở xưởng Podcast.
+                  </div>
+                </div>
+
+                <div class="transport-bar">
+                  <div class="row">
+                    <button id="btn-play" type="button" class="btn btn-sm">Phát / Dừng</button>
+                    <button id="btn-back" type="button" class="btn btn-sm">-1s</button>
+                    <button id="btn-fwd" type="button" class="btn btn-sm">+1s</button>
+                    <button id="btn-speed" type="button" class="btn btn-sm">1.0x</button>
+                    <span id="timecode" class="timecode">00:00.0 / 00:00.0</span>
+                  </div>
+                  <button id="btn-pin-now" type="button" class="btn btn-soft btn-sm">Ghim mốc này (P)</button>
+                </div>
+
+                <!-- Visual Multi-Track NLE Strip -->
+                <div class="nle-timeline">
+                  <div class="track-row">
+                    <div class="track-tag">V1 · Video</div>
+                    <div class="track-lane" id="track-v1">
+                      <div class="track-clip-v">
+                        <span id="track-v1-name">final.mp4</span>
+                        <span id="track-v1-dur">00:00.0</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="track-row">
+                    <div class="track-tag">A1 · Audio</div>
+                    <div class="track-lane" id="track-a1">
+                      <div id="waveform-bars" class="track-clip-a"></div>
+                    </div>
+                  </div>
+                  <div class="track-row">
+                    <div class="track-tag">P1 · Mốc <span id="pin-count-label">(0)</span></div>
+                    <div id="pin-rail" class="pin-lane" role="slider" aria-label="Tiến độ & mốc nhận xét" tabindex="0">
+                      <div id="pin-progress" class="pin-progress"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div id="stage-sheet-view" hidden>
+                <div id="contact-sheet-wrap"></div>
+                <div id="empty-sheet" class="state-banner" hidden>
+                  Chưa có ảnh lưới 12 khung. Chạy <code>reels deliver</code> để xuất <code>contact-sheet.jpg</code>.
+                </div>
+              </div>
+
+              <div id="qc-panel" class="transport-bar" data-testid="studio-qc-panel">
+                <div>
+                  <strong style="font-size:12.5px;">Kiểm định QC:</strong>
+                  <span id="qc-summary" class="card-sub" style="margin-left:6px;">Sẵn sàng</span>
+                </div>
+                <div class="row" style="font-size:11.5px; color:var(--subtle);">
+                  <span><kbd class="kbd">Space</kbd> Phát</span>
+                  <span><kbd class="kbd">←</kbd><kbd class="kbd">→</kbd> ±1s</span>
+                  <span><kbd class="kbd">P</kbd> Ghim</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right Inspector: Director Comments -->
+            <div class="card stack">
+              <div class="card-head" style="margin-bottom:4px;">
+                <div>
+                  <h2 class="card-title">Nhận Xét Đạo Diễn</h2>
+                  <div class="card-sub">Bấm vào mốc giờ để tua tức thì</div>
+                </div>
+                <div class="seg" role="group" aria-label="Lọc nhận xét">
+                  <button type="button" class="seg-btn is-active" data-filter="all">Tất cả</button>
+                  <button type="button" class="seg-btn" data-filter="open">Mở</button>
+                  <button type="button" class="seg-btn" data-filter="resolved">Xong</button>
+                </div>
+              </div>
+
+              <form id="comment-form" class="row" data-testid="studio-comment-form">
+                <input id="time-input" class="input" type="number" step="0.1" min="0" value="0.0" aria-label="Mốc giây" style="width:84px; font-family:var(--mono-font);" />
+                <input id="text-input" class="input" type="text" placeholder="Ví dụ: rút hook xuống 5 chữ..." aria-label="Nội dung nhận xét" style="flex:1; min-width:140px;" required />
+                <button type="submit" class="btn btn-primary">Ghim</button>
+              </form>
+
+              <div id="comments-list" class="comments-list"></div>
+            </div>
           </div>
-        </div>
+        </section>
 
-        <form id="comment-form" class="comment-form" data-testid="studio-comment-form">
-          <input id="time-input" class="field field-time" type="number" step="0.1" min="0" value="0.0" aria-label="Mốc giây" />
-          <input id="text-input" class="field field-text" type="text" placeholder="Ví dụ: rút hook xuống 5 chữ, thêm whoosh..." aria-label="Nội dung nhận xét" required />
-          <button type="submit" class="btn btn-primary form-submit">Ghim</button>
-        </form>
+        <!-- ==================== 3. THƯ VIỆN TỆP ==================== -->
+        <section id="screen-library" class="screen" hidden>
+          <div class="page-head">
+            <div>
+              <h1 class="page-title">Thư viện thành phẩm</h1>
+              <p class="page-sub">Toàn bộ video, âm thanh WAV và lưới kiểm định nằm trong thư mục dự án hiện tại.</p>
+            </div>
+            <div class="page-actions">
+              <button id="btn-lib-reload" type="button" class="btn">Tải lại danh sách</button>
+            </div>
+          </div>
 
-        <div id="comments-list" class="comments-list"></div>
-      </section>
+          <div class="card">
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Tệp</th><th>Định dạng</th><th>Dung lượng</th><th>Thao tác nhanh</th></tr></thead>
+                <tbody id="library-table-body">
+                  <tr><td colspan="4" class="card-sub">Đang nạp...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 4. 8 CONCEPT VIRAL ==================== -->
+        <section id="screen-concepts" class="screen" hidden>
+          <div class="page-head">
+            <div>
+              <h1 class="page-title">8 Concept Viral Tích Hợp</h1>
+              <p class="page-sub">Chọn một khuôn dựng tối ưu Sends/Reach để khởi tạo ngay kịch bản, HTML 9:16 và timeline mẫu.</p>
+            </div>
+          </div>
+
+          <div class="split-form">
+            <div class="card stack">
+              <h2 class="card-title">Cấu hình khởi tạo Concept</h2>
+              <div class="field">
+                <label class="field-label" for="concept-select">Concept đã chọn</label>
+                <select id="concept-select" class="select"></select>
+              </div>
+              <div class="field">
+                <label class="field-label" for="concept-topic">Chủ đề / Tiêu đề chính</label>
+                <input id="concept-topic" class="input" type="text" value="Hóa đơn 1 ngày của chủ shop dùng AI" />
+              </div>
+              <div class="grid-2">
+                <div class="field">
+                  <label class="field-label" for="concept-episode">Số tập (nếu làm series)</label>
+                  <input id="concept-episode" class="input" type="number" min="1" value="1" />
+                </div>
+                <div class="field">
+                  <label class="field-label" for="concept-lang">Ngôn ngữ</label>
+                  <select id="concept-lang" class="select"><option value="vi" selected>Tiếng Việt</option><option value="en">English</option></select>
+                </div>
+              </div>
+              <button id="btn-run-concept" type="button" class="btn btn-primary">Khởi tạo khung Concept ngay</button>
+              <div id="concept-result" class="state-banner" hidden></div>
+            </div>
+
+            <div class="stack">
+              <div id="concepts-grid" class="grid-2"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 5. PODCAST 2 MẶT ==================== -->
+        <section id="screen-podcast" class="screen" hidden>
+          <div class="page-head">
+            <div>
+              <h1 class="page-title">Podcast 2 Mặt (16:9 → 9:16)</h1>
+              <p class="page-sub">Tự chia 2 khuôn mặt trên/dưới chuẩn 1080x1920, neo phụ đề khe giữa y=960 và chuẩn hóa -14 LUFS.</p>
+            </div>
+          </div>
+
+          <div class="split-form">
+            <div class="card stack">
+              <div class="field">
+                <label class="field-label" for="pod-file">Chọn video nguồn trong dự án</label>
+                <select id="pod-file" class="select"></select>
+              </div>
+              <div class="grid-2">
+                <div class="field">
+                  <label class="field-label" for="pod-start">Bắt đầu (giây)</label>
+                  <input id="pod-start" class="input" type="number" min="0" step="0.5" value="0" />
+                </div>
+                <div class="field">
+                  <label class="field-label" for="pod-end">Kết thúc (giây)</label>
+                  <input id="pod-end" class="input" type="number" min="1" step="0.5" value="6" />
+                </div>
+              </div>
+              <div class="grid-2">
+                <div class="field">
+                  <label class="field-label" for="pod-layout">Bố cục khung</label>
+                  <select id="pod-layout" class="select">
+                    <option value="split-2face" selected>Chia 2 mặt trên/dưới (1080x960)</option>
+                    <option value="single-crop">Cắt 1 mặt trung tâm</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="pod-style">Kiểu phụ đề</label>
+                  <select id="pod-style" class="select">
+                    <option value="hormozi" selected>Hormozi (nổi chữ đậm)</option>
+                    <option value="karaoke">Karaoke nhảy chữ</option>
+                    <option value="editorial">Editorial tinh gọn</option>
+                    <option value="clean">Clean tối giản</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field">
+                <label class="field-label" for="pod-title">Hook tiêu đề trên cùng (tối đa 8 chữ)</label>
+                <input id="pod-title" class="input" type="text" placeholder="BÍ MẬT GIỮ CHÂN 90% NGƯỜI XEM" />
+              </div>
+              <button id="btn-run-podcast" type="button" class="btn btn-primary">Cắt dọc 9:16 ngay</button>
+              <div id="podcast-result" class="state-banner" hidden></div>
+            </div>
+
+            <div class="card stack" style="align-items:center;">
+              <div class="card-head" style="width:100%; margin-bottom:4px;">
+                <h2 class="card-title">Bố cục mẫu 1080×1920</h2>
+                <span class="badge badge-success">Không che mắt &amp; miệng</span>
+              </div>
+              <div style="width:236px; aspect-ratio:9/16; border-radius:22px; border:6px solid var(--border-strong); background:#0d1018; padding:12px; display:flex; flex-direction:column; gap:6px; color:#f1f5f9;">
+                <div id="pod-preview-hook" style="text-align:center; font-size:11px; font-weight:700; padding:6px; border-radius:8px; background:rgba(79,70,229,0.28); border:1px solid rgba(129,140,248,0.6);">BÍ MẬT GIỮ CHÂN NGƯỜI XEM</div>
+                <div style="flex:1; border-radius:10px; background:#181e2c; border:1px solid rgba(255,255,255,0.1); display:flex; align-items:center; justify-content:center; font-size:11.5px; color:#cbd5e1;">Người nói 1 · 1080×960</div>
+                <div style="text-align:center; font-size:10.5px; font-weight:700; padding:4px 6px; border-radius:6px; background:#090b10; color:#fbbf24;">PHỤ ĐỀ KHE GIỮA (Y = 960)</div>
+                <div style="flex:1; border-radius:10px; background:#181e2c; border:1px solid rgba(255,255,255,0.1); display:flex; align-items:center; justify-content:center; font-size:11.5px; color:#cbd5e1;">Người nói 2 · 1080×960</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 6. ĐẠO DIỄN AI & STORYBOARD ==================== -->
+        <section id="screen-director" class="screen" hidden>
+          <div class="page-head">
+            <div>
+              <h1 class="page-title">Đạo Diễn AI &amp; Storyboard Đa Model</h1>
+              <p class="page-sub">Tạo phân cảnh chi tiết + bảng giữ nhất quán nhân vật, tương thích đa nhà cung cấp ảnh/video.</p>
+            </div>
+          </div>
+
+          <div class="split-form">
+            <div class="card stack">
+              <h2 class="card-title">Lập Storyboard phân cảnh</h2>
+              <div class="field">
+                <label class="field-label" for="sb-topic">Ý tưởng / Chủ đề video</label>
+                <textarea id="sb-topic" class="textarea">3 bước biến 1 bài viết dài thành 5 video dọc giữ chân người xem</textarea>
+              </div>
+              <div class="grid-2">
+                <div class="field">
+                  <label class="field-label" for="sb-scenes">Số cảnh</label>
+                  <select id="sb-scenes" class="select">
+                    <option value="4">4 cảnh</option>
+                    <option value="5" selected>5 cảnh</option>
+                    <option value="6">6 cảnh</option>
+                    <option value="8">8 cảnh</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="sb-aspect">Tỉ lệ khung hình</label>
+                  <select id="sb-aspect" class="select">
+                    <option value="9:16" selected>9:16 Dọc</option>
+                    <option value="16:9">16:9 Ngang</option>
+                    <option value="1:1">1:1 Vuông</option>
+                  </select>
+                </div>
+              </div>
+              <button id="btn-run-sb" type="button" class="btn btn-primary">Sinh Storyboard &amp; Nhân vật</button>
+
+              <div style="border-top:1px solid var(--border); padding-top:12px;">
+                <div class="field-label" style="margin-bottom:8px;">Nhà cung cấp Ảnh / Video AI hỗ trợ</div>
+                <div id="providers-list" class="row"></div>
+              </div>
+            </div>
+
+            <div class="card stack">
+              <div class="card-head" style="margin-bottom:4px;">
+                <h2 class="card-title">Danh sách phân cảnh</h2>
+                <span id="sb-meta" class="badge">Sẵn sàng</span>
+              </div>
+              <div id="sb-scenes-grid" class="stack" style="gap:10px;">
+                <div class="state-banner">Nhập ý tưởng bên trái rồi bấm <strong>Sinh Storyboard &amp; Nhân vật</strong> để xem từng cảnh chi tiết.</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 7. AUDIO LAB & CẮT IM LẶNG ==================== -->
+        <section id="screen-audiolab" class="screen" hidden>
+          <div class="page-head">
+            <div>
+              <h1 class="page-title">Audio Lab, Cắt Im Lặng &amp; DSP Offline</h1>
+              <p class="page-sub">Xử lý hậu kỳ giọng nói, cắt khoảng lặng, xuất bản gọn gửi Zalo và tổng hợp nhạc/SFX 100% không cần mạng.</p>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <!-- Postprod Card -->
+            <div class="card stack">
+              <h2 class="card-title">Hậu kỳ nhanh trên tệp dự án</h2>
+              <div class="field">
+                <label class="field-label" for="post-file">Chọn tệp nguồn</label>
+                <select id="post-file" class="select"></select>
+              </div>
+              <div class="grid-2">
+                <div class="field">
+                  <label class="field-label" for="post-preset">Chế độ lọc giọng</label>
+                  <select id="post-preset" class="select">
+                    <option value="podcast" selected>Podcast (ấm, sạch ù)</option>
+                    <option value="voiceover">Voiceover (rõ chữ)</option>
+                    <option value="bright">Bright (sáng, nổi bật)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="post-lufs">Đích âm lượng (LUFS)</label>
+                  <input id="post-lufs" class="input" type="number" min="-24" max="-9" value="-14" />
+                </div>
+              </div>
+              <div class="row">
+                <button id="btn-cut-silence" type="button" class="btn">Cắt khoảng lặng</button>
+                <button id="btn-audio-enhance" type="button" class="btn btn-primary">Lọc giọng phòng thu</button>
+                <button id="btn-mobile-copy" type="button" class="btn">Xuất gọn Zalo (&lt;20 MB)</button>
+              </div>
+              <div id="postprod-result" class="state-banner" hidden></div>
+            </div>
+
+            <!-- Offline DSP Synth Card -->
+            <div class="card stack">
+              <h2 class="card-title">Tổng hợp nhạc nền &amp; 7 SFX Offline (DSP)</h2>
+              <div class="grid-3">
+                <div class="field">
+                  <label class="field-label" for="dsp-bpm">Nhịp BPM</label>
+                  <input id="dsp-bpm" class="input" type="number" min="70" max="180" value="116" />
+                </div>
+                <div class="field">
+                  <label class="field-label" for="dsp-key">Tông nhạc</label>
+                  <select id="dsp-key" class="select"><option>Am</option><option>Cm</option><option>Dm</option><option>Em</option><option>Fm</option></select>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="dsp-dur">Thời lượng (s)</label>
+                  <input id="dsp-dur" class="input" type="number" min="4" max="30" value="8" />
+                </div>
+              </div>
+              <button id="btn-synth-bed" type="button" class="btn btn-primary">Tạo bản nhạc nền WAV ngay</button>
+
+              <div class="field">
+                <span class="field-label">Bấm để tạo &amp; nghe thử 7 SFX 1-chạm</span>
+                <div class="row" id="sfx-buttons">
+                  <button type="button" class="btn btn-sm" data-sfx="whoosh">whoosh</button>
+                  <button type="button" class="btn btn-sm" data-sfx="pop">pop</button>
+                  <button type="button" class="btn btn-sm" data-sfx="riser">riser</button>
+                  <button type="button" class="btn btn-sm" data-sfx="boom">boom</button>
+                  <button type="button" class="btn btn-sm" data-sfx="chime">chime</button>
+                  <button type="button" class="btn btn-sm" data-sfx="tick">tick</button>
+                  <button type="button" class="btn btn-sm" data-sfx="sweep">sweep</button>
+                </div>
+              </div>
+
+              <div id="audio-preview-box" class="state-banner" hidden>
+                <div id="audio-preview-label" style="font-weight:600; margin-bottom:8px;"></div>
+                <audio id="audio-preview-player" controls style="width:100%;"></audio>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 8. KIỂM KỊCH BẢN VIỆT ==================== -->
+        <section id="screen-scriptqa" class="screen" hidden>
+          <div class="page-head">
+            <div>
+              <h1 class="page-title">Kiểm Kịch Bản Tiếng Việt</h1>
+              <p class="page-sub">Đánh giá tức thì độ dài hook, tốc độ nói, độ ngắt phụ đề và cảnh báo từ ngữ rủi ro chính sách.</p>
+            </div>
+          </div>
+
+          <div class="split-form">
+            <div class="card stack">
+              <div class="field">
+                <label class="field-label" for="qa-text">Dán kịch bản lời thoại của bạn</label>
+                <textarea id="qa-text" class="textarea" style="min-height:180px;">3 sai lầm khi dựng video ngắn. Thứ nhất là mở đầu quá dài dòng khiến người xem lướt qua ngay 2 giây đầu. Thứ hai là quên chuẩn hóa âm lượng về âm 14 LUFS. Lưu lại ngay để dùng cho video tiếp theo.</textarea>
+              </div>
+              <div class="row">
+                <div class="field" style="width:140px;">
+                  <label class="field-label" for="qa-target">Mục tiêu (giây)</label>
+                  <input id="qa-target" class="input" type="number" min="5" max="180" value="20" />
+                </div>
+                <div class="spacer"></div>
+                <button id="btn-run-qa" type="button" class="btn btn-primary" style="margin-top:18px;">Chấm điểm kịch bản</button>
+              </div>
+            </div>
+
+            <div class="card stack">
+              <div class="score-box">
+                <div id="qa-score-ring" class="score-ring">?</div>
+                <div class="stack" style="gap:4px;">
+                  <div class="row">
+                    <strong id="qa-verdict-title" style="font-size:15px;">Chưa chấm điểm</strong>
+                    <span id="qa-verdict-badge" class="badge">Chờ kiểm tra</span>
+                  </div>
+                  <div id="qa-metrics-line" class="card-sub">Bấm Chấm điểm kịch bản để phân tích tức thì bằng engine vi-script.</div>
+                </div>
+              </div>
+              <div id="qa-details" class="stack" style="gap:8px;"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 9. CÀI ĐẶT & HỆ THỐNG ==================== -->
+        <section id="screen-settings" class="screen" hidden>
+          <div class="page-head">
+            <div>
+              <h1 class="page-title">Cài đặt Giao diện &amp; Hệ thống</h1>
+              <p class="page-sub">Chuyển Sáng/Tối, đổi 6 màu nhấn tức thì và kiểm tra sức khỏe 15 mô-đun trên máy.</p>
+            </div>
+            <div class="page-actions">
+              <button id="btn-run-doctor" type="button" class="btn">Chạy reels doctor lại</button>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card stack">
+              <h2 class="card-title">Giao diện &amp; Màu nhấn</h2>
+              <div class="field">
+                <span class="field-label">Chế độ màu nền</span>
+                <div class="seg" id="settings-theme-seg">
+                  <button type="button" class="seg-btn is-active" data-theme-set="light">Sáng (Studio)</button>
+                  <button type="button" class="seg-btn" data-theme-set="dark">Tối (Obsidian)</button>
+                </div>
+              </div>
+              <div class="field">
+                <span class="field-label">Màu nhấn chủ đạo (áp ngay)</span>
+                <div class="row" style="gap:10px;">
+                  <button type="button" class="btn btn-sm" data-accent-pick="indigo">Chàm (Mặc định)</button>
+                  <button type="button" class="btn btn-sm" data-accent-pick="orange">Cam</button>
+                  <button type="button" class="btn btn-sm" data-accent-pick="blue">Xanh dương</button>
+                  <button type="button" class="btn btn-sm" data-accent-pick="emerald">Xanh ngọc</button>
+                  <button type="button" class="btn btn-sm" data-accent-pick="rose">Hồng</button>
+                  <button type="button" class="btn btn-sm" data-accent-pick="violet">Tím</button>
+                </div>
+              </div>
+              <div class="field">
+                <span class="field-label">Công cụ trên máy (reels doctor)</span>
+                <div id="doctor-badges" class="row"></div>
+              </div>
+            </div>
+
+            <div class="card stack">
+              <div class="card-head" style="margin-bottom:4px;">
+                <h2 class="card-title">15 Mô-đun Plugin đang chạy</h2>
+                <span class="badge badge-success">MIT · 0 deps</span>
+              </div>
+              <div class="table-wrap" style="max-height:360px; overflow-y:auto;">
+                <table>
+                  <thead><tr><th>Mô-đun</th><th>Phiên bản</th><th>Lệnh cung cấp</th></tr></thead>
+                  <tbody id="plugins-table-body">
+                    <tr><td colspan="3" class="card-sub">Đang nạp...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
     </div>
-  </main>
+  </div>
+
+  <!-- ===== ⌘K COMMAND PALETTE ===== -->
+  <div id="palette-backdrop" class="palette-backdrop" role="dialog" aria-modal="true" aria-label="Tìm nhanh">
+    <div class="palette-panel">
+      <input id="palette-input" class="palette-input" type="text" placeholder="Gõ tên xưởng, lệnh hoặc giao diện (ví dụ: podcast, tối, kịch bản)..." />
+      <div id="palette-list" class="palette-list"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script>
     const token = new URLSearchParams(location.search).get('token') || '';
-    const headers = token ? { Authorization: 'Bearer ' + token } : {};
+    const authHeaders = token ? { Authorization: 'Bearer ' + token } : {};
     const SAFE_ZONES = {
       tiktok: { top: 150 / 1920, bottom: 380 / 1920, right: 160 / 1080 },
       reels: { top: 210 / 1920, bottom: 360 / 1920, right: 140 / 1080 },
       shorts: { top: 160 / 1920, bottom: 400 / 1920, right: 150 / 1080 },
     };
+    const SCREEN_TITLES = {
+      overview: 'Tổng quan',
+      library: 'Thư viện tệp',
+      review: 'Duyệt & Sửa NLE',
+      concepts: '8 Concept Viral',
+      podcast: 'Podcast 2 Mặt',
+      director: 'Đạo Diễn AI & Storyboard',
+      audiolab: 'Audio Lab & Cắt lặng',
+      scriptqa: 'Kiểm Kịch Bản Việt',
+      settings: 'Cài đặt & Hệ thống',
+    };
     const SPEEDS = [0.75, 1, 1.25, 1.5];
     let speedIdx = 1;
     let activeFilter = 'all';
     let cachedComments = [];
+    let cachedMedia = [];
     let activeVideoName = '';
+    let selectedConcept = 'receipt-story';
+    let toastTimer = null;
 
+    const rootEl = document.documentElement;
     const player = document.getElementById('player');
     const timeInput = document.getElementById('time-input');
     const textInput = document.getElementById('text-input');
     const timecodeEl = document.getElementById('timecode');
     const progressEl = document.getElementById('pin-progress');
     const pinRail = document.getElementById('pin-rail');
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+    }
 
     function fmtTime(sec) {
       const s = Number.isFinite(sec) && sec > 0 ? sec : 0;
@@ -805,32 +1960,206 @@
       return String(mins).padStart(2, '0') + ':' + rem.toFixed(1).padStart(4, '0');
     }
 
+    function fmtBytes(b) {
+      const n = Number(b || 0);
+      if (n >= 1024 * 1024) return (n / (1024 * 1024)).toFixed(2) + ' MB';
+      if (n >= 1024) return (n / 1024).toFixed(1) + ' KB';
+      return n + ' B';
+    }
+
+    function mediaUrl(name) {
+      return '/api/media/' + encodeURIComponent(name) + (token ? '?token=' + encodeURIComponent(token) : '');
+    }
+
+    /* ===== Greeting ===== */
+    (function setGreeting() {
+      const h = new Date().getHours();
+      const g = h < 11 ? 'Chào buổi sáng' : h < 14 ? 'Chào buổi trưa' : h < 18 ? 'Chào buổi chiều' : 'Chào buổi tối';
+      document.getElementById('greeting-title').textContent = g + ', Đạo diễn';
+    })();
+
+    /* ===== Generate Waveform Bars ===== */
+    (function buildWave() {
+      const box = document.getElementById('waveform-bars');
+      const heights = [38, 62, 85, 50, 74, 92, 44, 66, 80, 35, 70, 88, 56, 48, 82, 95, 60, 42, 75, 64, 52, 90, 68, 40, 76, 84, 58, 46, 72, 86, 54, 62, 78, 48, 66, 82, 42, 70, 58, 36];
+      for (const h of heights) {
+        const bar = document.createElement('span');
+        bar.className = 'wave-bar';
+        bar.style.height = h + '%';
+        box.appendChild(bar);
+      }
+    })();
+
+    /* ===== Theme & 6 Accents ===== */
+    function applyTheme(mode) {
+      const m = mode === 'dark' ? 'dark' : 'light';
+      rootEl.setAttribute('data-theme', m);
+      try { localStorage.setItem('rs_theme', m); } catch {}
+      document.getElementById('theme-text').textContent = m === 'dark' ? 'Sáng' : 'Tối';
+      document.querySelectorAll('[data-theme-set]').forEach((b) => {
+        b.classList.toggle('is-active', b.getAttribute('data-theme-set') === m);
+      });
+    }
+
+    function applyAccent(acc) {
+      if (!acc || acc === 'indigo') rootEl.removeAttribute('data-accent');
+      else rootEl.setAttribute('data-accent', acc);
+      try { localStorage.setItem('rs_accent', acc || 'indigo'); } catch {}
+      document.querySelectorAll('[data-accent-pick]').forEach((b) => {
+        b.setAttribute('aria-pressed', b.getAttribute('data-accent-pick') === (acc || 'indigo') ? 'true' : 'false');
+      });
+    }
+
+    try {
+      applyTheme(localStorage.getItem('rs_theme') || 'light');
+      applyAccent(localStorage.getItem('rs_accent') || 'indigo');
+    } catch {}
+
+    document.getElementById('btn-theme').onclick = () => {
+      const next = rootEl.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      applyTheme(next);
+      showToast('Đã chuyển sang giao diện ' + (next === 'dark' ? 'Tối' : 'Sáng'));
+    };
+    document.querySelectorAll('[data-theme-set]').forEach((b) => {
+      b.onclick = () => applyTheme(b.getAttribute('data-theme-set'));
+    });
+    document.querySelectorAll('[data-accent-pick]').forEach((b) => {
+      b.onclick = () => {
+        const a = b.getAttribute('data-accent-pick');
+        applyAccent(a);
+        showToast('Đã đổi màu nhấn: ' + a);
+      };
+    });
+
+    /* ===== Navigation & Sidebar ===== */
+    function switchScreen(id) {
+      if (!SCREEN_TITLES[id]) return;
+      document.querySelectorAll('.screen').forEach((s) => { s.hidden = s.id !== 'screen-' + id; });
+      document.querySelectorAll('[data-screen]').forEach((b) => {
+        if (b.getAttribute('data-screen') === id) b.setAttribute('aria-current', 'page');
+        else b.removeAttribute('aria-current');
+      });
+      document.getElementById('crumb-title').textContent = SCREEN_TITLES[id];
+      document.getElementById('sidebar').classList.remove('mobile-open');
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
+
+    document.querySelectorAll('[data-screen]').forEach((b) => {
+      b.onclick = () => switchScreen(b.getAttribute('data-screen'));
+    });
+    document.querySelectorAll('[data-jump]').forEach((b) => {
+      b.onclick = () => switchScreen(b.getAttribute('data-jump'));
+    });
+    document.getElementById('btn-quick-review').onclick = () => switchScreen('review');
+    document.getElementById('btn-collapse').onclick = () => {
+      document.getElementById('app-shell').classList.toggle('is-collapsed');
+    };
+    document.getElementById('btn-mobile-nav').onclick = () => {
+      document.getElementById('sidebar').classList.toggle('mobile-open');
+    };
+
+    /* ===== Command Palette (⌘K) ===== */
+    const paletteBg = document.getElementById('palette-backdrop');
+    const paletteInput = document.getElementById('palette-input');
+    const paletteList = document.getElementById('palette-list');
+    const PALETTE_ITEMS = [
+      ...Object.entries(SCREEN_TITLES).map(([id, label]) => ({ label: 'Mở xưởng: ' + label, tag: id, run: () => switchScreen(id) })),
+      { label: 'Chuyển giao diện Sáng (Studio)', tag: 'theme', run: () => applyTheme('light') },
+      { label: 'Chuyển giao diện Tối (Obsidian)', tag: 'theme', run: () => applyTheme('dark') },
+      { label: 'Chạy kiểm tra hệ thống reels doctor', tag: 'cli', run: () => { switchScreen('settings'); runDoctor(); } },
+    ];
+
+    function renderPalette(q) {
+      const needle = (q || '').trim().toLowerCase();
+      const hits = PALETTE_ITEMS.filter((it) => !needle || (it.label + ' ' + it.tag).toLowerCase().includes(needle));
+      paletteList.innerHTML = '';
+      for (const it of hits) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'palette-item';
+        const left = document.createElement('span');
+        left.textContent = it.label;
+        const right = document.createElement('span');
+        right.className = 'badge';
+        right.textContent = it.tag;
+        btn.appendChild(left);
+        btn.appendChild(right);
+        btn.onclick = () => { closePalette(); it.run(); };
+        paletteList.appendChild(btn);
+      }
+    }
+    function openPalette() {
+      paletteBg.classList.add('open');
+      paletteInput.value = '';
+      renderPalette('');
+      paletteInput.focus();
+    }
+    function closePalette() { paletteBg.classList.remove('open'); }
+    document.getElementById('btn-open-palette').onclick = openPalette;
+    paletteBg.onclick = (e) => { if (e.target === paletteBg) closePalette(); };
+    paletteInput.oninput = () => renderPalette(paletteInput.value);
+
+    /* ===== Backend Action Helper ===== */
+    async function callAction(action, params) {
+      const res = await fetch('/api/action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify({ action, params }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error?.message || ('HTTP ' + res.status));
+      }
+      await loadState();
+      return data;
+    }
+
+    /* ===== Home Idea Composer ===== */
+    let homeAspect = '9:16';
+    document.querySelectorAll('#home-aspect-seg .seg-btn').forEach((b) => {
+      b.onclick = () => {
+        document.querySelectorAll('#home-aspect-seg .seg-btn').forEach((x) => x.classList.remove('is-active'));
+        b.classList.add('is-active');
+        homeAspect = b.getAttribute('data-val');
+      };
+    });
+    document.querySelectorAll('.idea-chip').forEach((chip) => {
+      chip.onclick = () => {
+        document.getElementById('home-idea').value = chip.getAttribute('data-idea');
+      };
+    });
+    document.getElementById('btn-home-sb').onclick = () => {
+      const idea = document.getElementById('home-idea').value.trim();
+      if (idea) document.getElementById('sb-topic').value = idea;
+      document.getElementById('sb-aspect').value = homeAspect;
+      switchScreen('director');
+      document.getElementById('btn-run-sb').click();
+    };
+    document.getElementById('btn-home-script').onclick = () => {
+      const idea = document.getElementById('home-idea').value.trim();
+      if (idea) document.getElementById('qa-text').value = idea;
+      switchScreen('scriptqa');
+      document.getElementById('btn-run-qa').click();
+    };
+
+    /* ===== NLE Player, Safe-Zone, Timeline & Pin Scrubber ===== */
     function updateTimeUi() {
       const cur = player.currentTime || 0;
       const dur = player.duration || 0;
       timecodeEl.textContent = fmtTime(cur) + ' / ' + fmtTime(dur);
+      document.getElementById('track-v1-dur').textContent = fmtTime(dur);
       progressEl.style.width = dur > 0 ? Math.min(100, (cur / dur) * 100) + '%' : '0%';
-      if (document.activeElement !== timeInput) {
-        timeInput.value = cur.toFixed(1);
-      }
+      if (document.activeElement !== timeInput) timeInput.value = cur.toFixed(1);
     }
-
     player.addEventListener('timeupdate', updateTimeUi);
-    player.addEventListener('loadedmetadata', () => {
-      updateTimeUi();
-      renderPinMarkers();
-    });
+    player.addEventListener('loadedmetadata', () => { updateTimeUi(); renderPinMarkers(); });
 
     document.getElementById('btn-play').onclick = () => {
       if (player.paused) player.play().catch(() => {});
       else player.pause();
     };
-    document.getElementById('btn-back').onclick = () => {
-      player.currentTime = Math.max(0, (player.currentTime || 0) - 1);
-    };
-    document.getElementById('btn-fwd').onclick = () => {
-      player.currentTime = Math.min(player.duration || 9999, (player.currentTime || 0) + 1);
-    };
+    document.getElementById('btn-back').onclick = () => { player.currentTime = Math.max(0, (player.currentTime || 0) - 1); };
+    document.getElementById('btn-fwd').onclick = () => { player.currentTime = Math.min(player.duration || 9999, (player.currentTime || 0) + 1); };
     document.getElementById('btn-speed').onclick = (e) => {
       speedIdx = (speedIdx + 1) % SPEEDS.length;
       player.playbackRate = SPEEDS[speedIdx];
@@ -841,17 +2170,29 @@
       timeInput.value = (player.currentTime || 0).toFixed(1);
       textInput.focus();
     };
-
-    pinRail.addEventListener('click', (e) => {
-      if (e.target.classList.contains('pin-marker')) return;
-      const rect = pinRail.getBoundingClientRect();
-      const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    function seekLane(el, ev) {
+      const rect = el.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
       if (player.duration > 0) player.currentTime = ratio * player.duration;
-    });
+    }
+    pinRail.addEventListener('click', (e) => { if (!e.target.classList.contains('pin-marker')) seekLane(pinRail, e); });
+    document.getElementById('track-v1').addEventListener('click', (e) => seekLane(e.currentTarget, e));
+    document.getElementById('track-a1').addEventListener('click', (e) => seekLane(e.currentTarget, e));
 
     document.addEventListener('keydown', (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        if (paletteBg.classList.contains('open')) closePalette();
+        else openPalette();
+        return;
+      }
+      if (e.key === 'Escape' && paletteBg.classList.contains('open')) {
+        closePalette();
+        return;
+      }
       const tag = (e.target && e.target.tagName) || '';
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (document.getElementById('screen-review').hidden) return;
       if (e.code === 'Space') {
         e.preventDefault();
         if (player.paused) player.play().catch(() => {});
@@ -867,13 +2208,6 @@
         textInput.focus();
       }
     });
-
-    document.getElementById('theme-toggle').onclick = () => {
-      const root = document.documentElement;
-      const isDark = root.classList.toggle('dark');
-      root.classList.toggle('force-light', !isDark);
-      document.getElementById('theme-label').textContent = isDark ? 'Sáng' : 'Tối';
-    };
 
     document.getElementById('tab-video').onclick = () => {
       document.getElementById('tab-video').classList.add('is-active');
@@ -894,10 +2228,7 @@
         btn.classList.add('is-active');
         const mode = btn.getAttribute('data-sz');
         const ov = document.getElementById('safe-overlay');
-        if (mode === 'off') {
-          ov.classList.remove('visible');
-          return;
-        }
+        if (mode === 'off') { ov.classList.remove('visible'); return; }
         const z = SAFE_ZONES[mode];
         document.getElementById('sz-top').style.height = (z.top * 100).toFixed(1) + '%';
         document.getElementById('sz-bottom').style.height = (z.bottom * 100).toFixed(1) + '%';
@@ -915,20 +2246,29 @@
       };
     });
 
-    document.getElementById('btn-copy-fix').onclick = (e) => {
+    document.getElementById('btn-copy-fix').onclick = () => {
       const prompt = 'Đọc nhận xét mới nhất trên Reels Studio, sửa lại timeline theo từng mốc giây, render lại chuẩn -14 LUFS và chạy check QC giúp anh.';
-      navigator.clipboard?.writeText(prompt).then(() => {
-        const el = e.currentTarget;
-        const old = el.textContent;
-        el.textContent = 'Đã copy lệnh /fix';
-        setTimeout(() => { el.textContent = old; }, 1600);
-      }).catch(() => {});
+      navigator.clipboard?.writeText(prompt).then(() => showToast('Đã copy lệnh /fix cho Agent')).catch(() => showToast('Không truy cập được clipboard'));
     };
 
+    document.getElementById('btn-run-qc').onclick = async () => {
+      if (!activeVideoName) { showToast('Chưa có video để kiểm định'); return; }
+      try {
+        showToast('Đang chạy kiểm định QC...');
+        const { result } = await callAction('check', { file: activeVideoName, lufs: -14 });
+        document.getElementById('qc-summary').textContent =
+          'Verdict: ' + String(result.verdict || 'ready').toUpperCase() + ' · ' + (result.findings?.length || 0) + ' cảnh báo · ' + (result.metrics?.integrated_lufs ?? '-14') + ' LUFS';
+        showToast('QC hoàn tất: ' + String(result.verdict || 'ready').toUpperCase());
+      } catch (e) {
+        showToast('Lỗi QC: ' + e.message);
+      }
+    };
+
+    /* ===== Renderers ===== */
     function renderPinMarkers() {
       pinRail.querySelectorAll('.pin-marker').forEach((m) => m.remove());
       const dur = player.duration || 0;
-      document.getElementById('pin-count-label').textContent = cachedComments.length + ' mốc';
+      document.getElementById('pin-count-label').textContent = '(' + cachedComments.length + ')';
       if (dur <= 0) return;
       for (const c of cachedComments) {
         const dot = document.createElement('button');
@@ -936,10 +2276,7 @@
         dot.className = 'pin-marker' + (c.resolved ? ' resolved' : '');
         dot.style.left = Math.max(2, Math.min(98, (Number(c.time_sec || 0) / dur) * 100)) + '%';
         dot.title = fmtTime(Number(c.time_sec || 0)) + ' · ' + c.text;
-        dot.onclick = (ev) => {
-          ev.stopPropagation();
-          player.currentTime = Number(c.time_sec || 0);
-        };
+        dot.onclick = (ev) => { ev.stopPropagation(); player.currentTime = Number(c.time_sec || 0); };
         pinRail.appendChild(dot);
       }
     }
@@ -954,27 +2291,33 @@
         const dot = document.createElement('span');
         dot.className = 'gate-dot';
         pill.appendChild(dot);
-        pill.appendChild(document.createTextNode('Gate ' + k + ' · ' + g.status.toUpperCase()));
+        pill.appendChild(document.createTextNode(k + ' · ' + g.status.toUpperCase()));
         box.appendChild(pill);
       }
     }
 
     function selectVideo(name) {
       activeVideoName = name;
-      player.src = '/api/media/' + encodeURIComponent(name) + (token ? '?token=' + encodeURIComponent(token) : '');
+      player.src = mediaUrl(name);
       player.hidden = false;
       document.getElementById('empty-video').hidden = true;
+      document.getElementById('track-v1-name').textContent = name;
       document.querySelectorAll('.media-pick').forEach((b) => {
-        b.classList.toggle('is-active', b.getAttribute('data-name') === name);
+        b.classList.toggle('btn-soft', b.getAttribute('data-name') === name);
       });
     }
 
     function renderMedia(media) {
+      cachedMedia = media;
+      document.getElementById('kpi-files').textContent = String(media.length);
+      document.getElementById('nav-media-count').textContent = String(media.length);
+
       const videos = media.filter((m) => /\.(mp4|mov|webm)$/i.test(m.name));
+      const audioVideos = media.filter((m) => /\.(mp4|mov|webm|wav|mp3)$/i.test(m.name));
       const sheet = media.find((m) => /contact-sheet\.jpe?g$/i.test(m.name));
+
       const switcher = document.getElementById('media-switcher');
       switcher.innerHTML = '';
-
       if (videos.length > 1) {
         switcher.hidden = false;
         for (const v of videos) {
@@ -991,13 +2334,8 @@
       }
 
       if (videos.length) {
-        const preferred =
-          videos.find((v) => v.name === activeVideoName) ||
-          videos.find((v) => /^final\./i.test(v.name)) ||
-          videos[0];
-        if (preferred.name !== activeVideoName || player.hidden) {
-          selectVideo(preferred.name);
-        }
+        const preferred = videos.find((v) => v.name === activeVideoName) || videos.find((v) => /^final\./i.test(v.name)) || videos[0];
+        if (preferred.name !== activeVideoName || player.hidden) selectVideo(preferred.name);
       } else {
         player.hidden = true;
         document.getElementById('empty-video').hidden = false;
@@ -1008,118 +2346,277 @@
       sheetWrap.innerHTML = '';
       if (sheet) {
         const img = document.createElement('img');
-        img.id = 'contact-sheet';
         img.className = 'sheet-img';
         img.alt = 'Lưới kiểm định 12 khung hình';
-        img.src = '/api/media/' + encodeURIComponent(sheet.name) + (token ? '?token=' + encodeURIComponent(token) : '');
+        img.src = mediaUrl(sheet.name);
         sheetWrap.appendChild(img);
         emptySheet.hidden = true;
       } else {
         emptySheet.hidden = false;
+      }
+
+      // Populate Overview & Library tables + selects
+      const ovBody = document.getElementById('overview-files-body');
+      const libBody = document.getElementById('library-table-body');
+      ovBody.innerHTML = '';
+      libBody.innerHTML = '';
+      if (!media.length) {
+        ovBody.innerHTML = '<tr><td colspan="3" class="card-sub">Chưa có tệp nào trong thư mục dự án.</td></tr>';
+        libBody.innerHTML = '<tr><td colspan="4" class="card-sub">Thư viện đang trống.</td></tr>';
+      } else {
+        for (const m of media.slice(0, 6)) {
+          const tr = document.createElement('tr');
+          const td1 = document.createElement('td'); td1.textContent = m.name;
+          const td2 = document.createElement('td'); td2.textContent = fmtBytes(m.size_bytes);
+          const td3 = document.createElement('td');
+          if (/\.(mp4|mov|webm)$/i.test(m.name)) {
+            const b = document.createElement('button');
+            b.type = 'button'; b.className = 'btn btn-sm'; b.textContent = 'Mở duyệt';
+            b.onclick = () => { selectVideo(m.name); switchScreen('review'); };
+            td3.appendChild(b);
+          } else {
+            const a = document.createElement('a');
+            a.className = 'btn btn-sm'; a.href = mediaUrl(m.name); a.target = '_blank'; a.textContent = 'Xem tệp';
+            td3.appendChild(a);
+          }
+          tr.append(td1, td2, td3);
+          ovBody.appendChild(tr);
+        }
+        for (const m of media) {
+          const tr = document.createElement('tr');
+          const ext = m.name.split('.').pop().toUpperCase();
+          const td1 = document.createElement('td'); td1.textContent = m.name;
+          const td2 = document.createElement('td'); td2.innerHTML = '<span class="badge">' + ext + '</span>';
+          const td3 = document.createElement('td'); td3.textContent = fmtBytes(m.size_bytes);
+          const td4 = document.createElement('td');
+          const acts = document.createElement('div'); acts.className = 'row';
+          if (/\.(mp4|mov|webm)$/i.test(m.name)) {
+            const b = document.createElement('button');
+            b.type = 'button'; b.className = 'btn btn-sm btn-soft'; b.textContent = 'Duyệt NLE';
+            b.onclick = () => { selectVideo(m.name); switchScreen('review'); };
+            acts.appendChild(b);
+          }
+          const dl = document.createElement('a');
+          dl.className = 'btn btn-sm'; dl.href = mediaUrl(m.name); dl.download = m.name; dl.textContent = 'Tải về';
+          acts.appendChild(dl);
+          td4.appendChild(acts);
+          tr.append(td1, td2, td3, td4);
+          libBody.appendChild(tr);
+        }
+      }
+
+      // Fill file dropdowns for Podcast & Audio Lab
+      for (const [selId, list] of [['pod-file', videos], ['post-file', audioVideos]]) {
+        const sel = document.getElementById(selId);
+        const prev = sel.value;
+        sel.innerHTML = '';
+        if (!list.length) {
+          const opt = document.createElement('option'); opt.value = ''; opt.textContent = 'Chưa có tệp phù hợp';
+          sel.appendChild(opt);
+        } else {
+          for (const item of list) {
+            const opt = document.createElement('option'); opt.value = item.name; opt.textContent = item.name + ' (' + fmtBytes(item.size_bytes) + ')';
+            sel.appendChild(opt);
+          }
+          if (list.some((x) => x.name === prev)) sel.value = prev;
+        }
       }
     }
 
     function renderComments(comments) {
       cachedComments = comments;
       const openCount = comments.filter((c) => !c.resolved).length;
-      document.getElementById('m-open').textContent = String(openCount);
+      document.getElementById('kpi-open').textContent = String(openCount);
+      document.getElementById('nav-open-count').textContent = String(openCount);
       renderPinMarkers();
 
       const list = document.getElementById('comments-list');
       list.innerHTML = '';
-      const filtered = comments.filter((c) => {
-        if (activeFilter === 'open') return !c.resolved;
-        if (activeFilter === 'resolved') return !!c.resolved;
-        return true;
-      });
-
+      const filtered = comments.filter((c) => activeFilter === 'open' ? !c.resolved : activeFilter === 'resolved' ? !!c.resolved : true);
       if (!filtered.length) {
         const empty = document.createElement('div');
         empty.className = 'state-banner';
-        empty.textContent = comments.length
-          ? 'Không có nhận xét nào trong bộ lọc này.'
-          : 'Chưa có nhận xét nào. Bấm P để ghim mốc giây đầu tiên.';
+        empty.textContent = comments.length ? 'Không có nhận xét trong bộ lọc này.' : 'Chưa có nhận xét nào. Bấm phím P khi xem video để ghim mốc đầu tiên.';
         list.appendChild(empty);
         return;
       }
-
       for (const c of filtered) {
         const row = document.createElement('div');
-        row.className = 'comment-row' + (c.resolved ? ' resolved' : '');
-
-        const body = document.createElement('div');
-        body.className = 'comment-body';
-
-        const meta = document.createElement('div');
-        meta.className = 'comment-meta';
-
+        row.className = 'comment-item' + (c.resolved ? ' resolved' : '');
+        const left = document.createElement('div'); left.style.minWidth = '0';
+        const top = document.createElement('div'); top.className = 'row';
         const chip = document.createElement('button');
-        chip.type = 'button';
-        chip.className = 'time-chip';
-        chip.textContent = fmtTime(Number(c.time_sec || 0));
-        chip.onclick = () => {
-          player.currentTime = Number(c.time_sec || 0);
-        };
-
-        const cid = document.createElement('span');
-        cid.className = 'comment-id';
-        cid.textContent = '#' + c.id;
-
-        meta.appendChild(chip);
-        meta.appendChild(cid);
-
-        const textEl = document.createElement('div');
-        textEl.className = 'comment-text';
-        textEl.textContent = c.text;
-
-        body.appendChild(meta);
-        body.appendChild(textEl);
+        chip.type = 'button'; chip.className = 'time-chip'; chip.textContent = fmtTime(Number(c.time_sec || 0));
+        chip.onclick = () => { player.currentTime = Number(c.time_sec || 0); };
+        const cid = document.createElement('span'); cid.className = 'card-sub'; cid.textContent = '#' + c.id;
+        top.append(chip, cid);
+        const txt = document.createElement('div'); txt.className = 'comment-txt'; txt.textContent = c.text;
+        left.append(top, txt);
 
         const toggle = document.createElement('button');
-        toggle.type = 'button';
-        toggle.className = 'btn btn-sm';
-        toggle.textContent = c.resolved ? 'Mở lại' : 'Xong';
+        toggle.type = 'button'; toggle.className = 'btn btn-sm'; toggle.textContent = c.resolved ? 'Mở lại' : 'Xong';
         toggle.onclick = async () => {
           await fetch('/api/comments/' + encodeURIComponent(c.id), {
             method: 'PATCH',
-            headers: { 'Content-Type': 'application/json', ...headers },
+            headers: { 'Content-Type': 'application/json', ...authHeaders },
             body: JSON.stringify({ resolved: !c.resolved }),
           });
           loadState();
         };
-
-        row.appendChild(body);
-        row.appendChild(toggle);
+        row.append(left, toggle);
         list.appendChild(row);
       }
     }
 
+    function renderJobs(jobs) {
+      const box = document.getElementById('jobs-list');
+      box.innerHTML = '';
+      if (!jobs || !jobs.length) {
+        box.innerHTML = '<div class="state-banner">Chưa có tác vụ nào chạy trong phiên này. Hãy thử tạo SFX, kiểm kịch bản hoặc lọc giọng.</div>';
+        return;
+      }
+      for (const j of jobs.slice(0, 6)) {
+        const item = document.createElement('div');
+        item.className = 'comment-item';
+        const left = document.createElement('div');
+        const head = document.createElement('div'); head.className = 'row';
+        const name = document.createElement('strong'); name.textContent = j.action;
+        const badge = document.createElement('span');
+        badge.className = 'badge ' + (j.status === 'done' ? 'badge-success' : j.status === 'error' ? 'badge-danger' : 'badge-info');
+        badge.textContent = j.status;
+        head.append(name, badge);
+        const sum = document.createElement('div'); sum.className = 'card-sub'; sum.textContent = j.summary || '';
+        left.append(head, sum);
+        item.appendChild(left);
+        if (j.output_file) {
+          const btn = document.createElement('button');
+          btn.type = 'button'; btn.className = 'btn btn-sm'; btn.textContent = j.output_file.endsWith('.wav') ? 'Nghe' : 'Xem';
+          btn.onclick = () => {
+            if (j.output_file.endsWith('.wav')) {
+              switchScreen('audiolab');
+              showAudioPreview(j.output_file);
+            } else {
+              selectVideo(j.output_file);
+              switchScreen('review');
+            }
+          };
+          item.appendChild(btn);
+        }
+        box.appendChild(item);
+      }
+    }
+
+    /* ===== Load State & Info ===== */
     async function loadState() {
       const banner = document.getElementById('status-banner');
       try {
-        const res = await fetch('/api/state', { headers });
+        const res = await fetch('/api/state', { headers: authHeaders });
         const data = await res.json();
         if (!res.ok || !data.ok) {
-          banner.className = 'state-banner state-error';
+          banner.className = 'state-banner is-err';
           banner.hidden = false;
           banner.textContent = 'Lỗi ' + (data.error?.code || res.status) + ': ' + (data.error?.message || 'Thiếu hoặc sai token phiên.');
           return;
         }
         banner.hidden = true;
         document.getElementById('project-path').textContent = data.project || '';
-        document.getElementById('m-files').textContent = String((data.media || []).length);
+        document.getElementById('kpi-project-name').textContent = data.project_name || 'Local Project';
         renderGates(data.gates || {});
         renderMedia(data.media || []);
         renderComments(data.comments || []);
-        document.getElementById('qc-summary').textContent =
-          (data.media?.length || 0) + ' tệp · 0 Watermark · Loopback 127.0.0.1';
+        renderJobs(data.jobs || []);
+        document.getElementById('qc-summary').textContent = (data.media?.length || 0) + ' tệp · 0 Watermark · Local 127.0.0.1';
       } catch {
-        banner.className = 'state-banner state-error';
+        banner.className = 'state-banner is-err';
         banner.hidden = false;
-        banner.textContent = 'Không kết nối được Studio API cục bộ (chế độ xem giao diện tĩnh).';
+        banner.textContent = 'Không kết nối được Studio API cục bộ.';
       }
     }
 
+    async function loadInfo() {
+      try {
+        const res = await fetch('/api/info', { headers: authHeaders });
+        const data = await res.json();
+        if (!res.ok || !data.ok) return;
+
+        // Plugins
+        const plugins = data.plugins || [];
+        document.getElementById('kpi-plugins').textContent = String(plugins.length || 15);
+        const ptb = document.getElementById('plugins-table-body');
+        ptb.innerHTML = '';
+        for (const p of plugins) {
+          const tr = document.createElement('tr');
+          tr.innerHTML = '<td><strong>' + p.name + '</strong></td><td><span class="badge badge-success">v' + p.version + '</span></td><td><code>' + (p.commands || []).join(', ') + '</code></td>';
+          ptb.appendChild(tr);
+        }
+
+        // Doctor badges
+        renderDoctor(data.doctor);
+
+        // Concepts
+        const concepts = data.concepts || [];
+        const cSel = document.getElementById('concept-select');
+        const cGrid = document.getElementById('concepts-grid');
+        cSel.innerHTML = '';
+        cGrid.innerHTML = '';
+        for (const c of concepts) {
+          const opt = document.createElement('option');
+          opt.value = c.id; opt.textContent = c.id + ' (' + c.name + ')';
+          cSel.appendChild(opt);
+
+          const tile = document.createElement('button');
+          tile.type = 'button';
+          tile.className = 'studio-tile' + (c.id === selectedConcept ? ' is-selected' : '');
+          tile.innerHTML = '<span class="badge badge-primary">' + c.id + '</span><span class="tile-title">' + c.name + '</span><span class="tile-desc">' + (c.best_for || c.description || '') + '</span>';
+          tile.onclick = () => {
+            selectedConcept = c.id;
+            cSel.value = c.id;
+            cGrid.querySelectorAll('.studio-tile').forEach((t) => t.classList.remove('is-selected'));
+            tile.classList.add('is-selected');
+          };
+          cGrid.appendChild(tile);
+        }
+        if (concepts.length) cSel.value = selectedConcept;
+
+        // Providers
+        const provBox = document.getElementById('providers-list');
+        provBox.innerHTML = '';
+        for (const pr of [...(data.image_providers || []), ...(data.video_providers || [])]) {
+          const sp = document.createElement('span');
+          sp.className = 'badge ' + (pr.configured ? 'badge-success' : '');
+          sp.textContent = pr.id + (pr.free_no_key ? ' (0 key)' : '');
+          provBox.appendChild(sp);
+        }
+      } catch {}
+    }
+
+    function renderDoctor(doc) {
+      const box = document.getElementById('doctor-badges');
+      box.innerHTML = '';
+      if (!doc || !doc.tools) {
+        box.innerHTML = '<span class="card-sub">Bấm Chạy reels doctor lại để kiểm tra công cụ.</span>';
+        return;
+      }
+      for (const [k, v] of Object.entries(doc.tools)) {
+        const sp = document.createElement('span');
+        sp.className = 'badge ' + (v.available ? 'badge-success' : 'badge-warning');
+        sp.textContent = k + ': ' + (v.available ? 'OK' : 'chưa cài');
+        box.appendChild(sp);
+      }
+    }
+
+    async function runDoctor() {
+      try {
+        const { result } = await callAction('doctor', {});
+        renderDoctor(result);
+        showToast('Kiểm tra hệ thống hoàn tất');
+      } catch (e) { showToast('Lỗi doctor: ' + e.message); }
+    }
+    document.getElementById('btn-run-doctor').onclick = runDoctor;
+    document.getElementById('btn-refresh-state').onclick = () => { loadState(); showToast('Đã làm mới dữ liệu'); };
+    document.getElementById('btn-lib-reload').onclick = () => { loadState(); showToast('Đã tải lại thư viện'); };
+
+    /* ===== Comments Submit ===== */
     document.getElementById('comment-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const timeVal = Number(timeInput.value || player.currentTime || 0);
@@ -1127,14 +2624,186 @@
       if (!text) return;
       await fetch('/api/comments', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...headers },
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
         body: JSON.stringify({ time_sec: timeVal, text }),
       });
       textInput.value = '';
+      showToast('Đã ghim nhận xét tại ' + fmtTime(timeVal));
       loadState();
     });
 
+    /* ===== Concept Scaffold Action ===== */
+    document.getElementById('btn-run-concept').onclick = async (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      try {
+        const { result } = await callAction('concept-scaffold', {
+          concept: document.getElementById('concept-select').value,
+          topic: document.getElementById('concept-topic').value,
+          episode: document.getElementById('concept-episode').value,
+          lang: document.getElementById('concept-lang').value,
+        });
+        const box = document.getElementById('concept-result');
+        box.hidden = false;
+        box.textContent = 'Đã khởi tạo thành công tại: ' + (result.out_dir || 'studio-out/') + ' (gồm scene.html, script.txt, timeline-template.json)';
+        showToast('Đã khởi tạo khung Concept!');
+      } catch (err) {
+        showToast('Lỗi: ' + err.message);
+      } finally { btn.disabled = false; }
+    };
+
+    /* ===== Podcast 2-Face Action ===== */
+    document.getElementById('pod-title').addEventListener('input', (e) => {
+      document.getElementById('pod-preview-hook').textContent = e.target.value.trim() || 'BÍ MẬT GIỮ CHÂN NGƯỜI XEM';
+    });
+    document.getElementById('btn-run-podcast').onclick = async (e) => {
+      const file = document.getElementById('pod-file').value;
+      if (!file) { showToast('Cần chọn 1 tệp video nguồn'); return; }
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      try {
+        showToast('Đang cắt dọc 9:16 bằng FFmpeg...');
+        const { job } = await callAction('split-podcast', {
+          file,
+          start: document.getElementById('pod-start').value,
+          end: document.getElementById('pod-end').value,
+          layout: document.getElementById('pod-layout').value,
+          style: document.getElementById('pod-style').value,
+          title: document.getElementById('pod-title').value,
+        });
+        const box = document.getElementById('podcast-result');
+        box.hidden = false;
+        box.textContent = 'Xuất xong: ' + job.output_file + ' · Mở ngay ở Duyệt & Sửa NLE!';
+        showToast('Đã cắt xong ' + job.output_file);
+        if (job.output_file) selectVideo(job.output_file);
+      } catch (err) {
+        showToast('Lỗi cắt podcast: ' + err.message);
+      } finally { btn.disabled = false; }
+    };
+
+    /* ===== Storyboard Action ===== */
+    document.getElementById('btn-run-sb').onclick = async (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      try {
+        const { result } = await callAction('storyboard', {
+          topic: document.getElementById('sb-topic').value,
+          scenes: document.getElementById('sb-scenes').value,
+          aspect: document.getElementById('sb-aspect').value,
+          lang: 'vi',
+        });
+        const grid = document.getElementById('sb-scenes-grid');
+        grid.innerHTML = '';
+        const scenes = result.storyboard_data?.scenes || [];
+        document.getElementById('sb-meta').textContent = scenes.length + ' cảnh · ' + (result.aspect || '9:16');
+        for (const sc of scenes) {
+          const card = document.createElement('div');
+          card.className = 'scene-card';
+          card.innerHTML =
+            '<div class="row" style="justify-content:space-between;"><strong>Cảnh ' + sc.scene + ' · ' + (sc.role || '') + '</strong><span class="badge">' + (sc.duration_sec || 4) + 's · SFX: ' + (sc.sfx || 'whoosh') + '</span></div>' +
+            '<div style="font-size:13px;"><strong>Lời thoại:</strong> ' + (sc.voiceover || sc.caption || '') + '</div>' +
+            '<div class="card-sub"><strong>Prompt hình:</strong> ' + (sc.visual_prompt || '') + '</div>';
+          grid.appendChild(card);
+        }
+        showToast('Đã lập Storyboard ' + scenes.length + ' cảnh!');
+      } catch (err) {
+        showToast('Lỗi Storyboard: ' + err.message);
+      } finally { btn.disabled = false; }
+    };
+
+    /* ===== Audio Lab & Postprod Actions ===== */
+    function showAudioPreview(filename) {
+      const box = document.getElementById('audio-preview-box');
+      document.getElementById('audio-preview-label').textContent = 'Đang phát: ' + filename;
+      const ap = document.getElementById('audio-preview-player');
+      ap.src = mediaUrl(filename);
+      box.hidden = false;
+      ap.play().catch(() => {});
+    }
+
+    async function runPost(action, extra) {
+      const file = document.getElementById('post-file').value;
+      if (!file) { showToast('Chưa có tệp nguồn trong dự án'); return; }
+      const box = document.getElementById('postprod-result');
+      box.hidden = false;
+      box.textContent = 'Đang xử lý ' + action + ' trên ' + file + '...';
+      try {
+        const { job } = await callAction(action, { file, ...extra });
+        box.textContent = 'Hoàn tất: ' + job.output_file + ' (' + job.summary + ')';
+        showToast('Xong: ' + job.output_file);
+        if (job.output_file && job.output_file.endsWith('.wav')) showAudioPreview(job.output_file);
+      } catch (err) {
+        box.textContent = 'Lỗi: ' + err.message;
+        showToast('Lỗi ' + action + ': ' + err.message);
+      }
+    }
+    document.getElementById('btn-cut-silence').onclick = () => runPost('cut-silence', { noise: -35, min_silence: 0.45 });
+    document.getElementById('btn-audio-enhance').onclick = () => runPost('audio-enhance', {
+      preset: document.getElementById('post-preset').value,
+      lufs: Number(document.getElementById('post-lufs').value || -14),
+    });
+    document.getElementById('btn-mobile-copy').onclick = () => runPost('mobile-copy', { max_mb: 20, max_width: 720 });
+
+    document.getElementById('btn-synth-bed').onclick = async (e) => {
+      const btn = e.currentTarget; btn.disabled = true;
+      try {
+        const { job } = await callAction('synth-bed', {
+          bpm: document.getElementById('dsp-bpm').value,
+          key: document.getElementById('dsp-key').value,
+          duration: document.getElementById('dsp-dur').value,
+        });
+        showAudioPreview(job.output_file);
+        showToast('Đã tạo nhạc nền ' + job.output_file);
+      } catch (err) { showToast('Lỗi DSP: ' + err.message); }
+      finally { btn.disabled = false; }
+    };
+
+    document.querySelectorAll('[data-sfx]').forEach((b) => {
+      b.onclick = async () => {
+        const name = b.getAttribute('data-sfx');
+        try {
+          const { job } = await callAction('synth-sfx', { name, duration: 0.6 });
+          showAudioPreview(job.output_file);
+          showToast('Đã tạo SFX ' + name);
+        } catch (err) { showToast('Lỗi SFX: ' + err.message); }
+      };
+    });
+
+    /* ===== Vietnamese Script QA Action ===== */
+    document.getElementById('btn-run-qa').onclick = async () => {
+      try {
+        const { result } = await callAction('vi-script', {
+          text: document.getElementById('qa-text').value,
+          target_sec: Number(document.getElementById('qa-target').value || 20),
+          lang: 'vi',
+        });
+        const ring = document.getElementById('qa-score-ring');
+        ring.textContent = String(result.score);
+        ring.className = 'score-ring ' + (result.verdict === 'ready' ? 'is-ok' : 'is-warn');
+        document.getElementById('qa-verdict-title').textContent = result.verdict === 'ready' ? 'Đạt chuẩn sẵn sàng thu âm' : 'Cần tinh gọn thêm';
+        const badge = document.getElementById('qa-verdict-badge');
+        badge.className = 'badge ' + (result.verdict === 'ready' ? 'badge-success' : 'badge-warning');
+        badge.textContent = String(result.verdict).toUpperCase();
+        document.getElementById('qa-metrics-line').textContent =
+          result.word_count + ' từ · Hook ' + result.hook_word_count + ' từ · Ước tính ' + result.estimated_sec + 's (mục tiêu ' + result.target_sec + 's)';
+
+        const det = document.getElementById('qa-details');
+        det.innerHTML = '';
+        for (const s of (result.suggestions || [])) {
+          const d = document.createElement('div');
+          d.className = 'state-banner';
+          d.textContent = s;
+          det.appendChild(d);
+        }
+        showToast('Điểm kịch bản: ' + result.score + '/100');
+      } catch (err) {
+        showToast('Lỗi chấm kịch bản: ' + err.message);
+      }
+    };
+
+    /* ===== Boot ===== */
     loadState();
+    loadInfo();
   </script>
 </body>
 </html>
