@@ -4,9 +4,12 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { ReelsStudioError, ERROR_CODES } from '../core/errors.mjs';
 import { ensureContainedNonSymlink, ensureDirSafe, safeWriteText } from '../core/paths.mjs';
 import { getReviewStatus } from './quality.mjs';
+
+const STUDIO_HTML_PATH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../web/studio.html');
 
 const STUDIO_BIND_HOST = '127.0.0.1';
 const STUDIO_DEFAULT_PORT = 7717;
@@ -127,175 +130,7 @@ function listProjectMedia(projectDir) {
 }
 
 function renderStudioHtml(port) {
-  return `<!doctype html>
-<html lang="vi">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Reels Studio v2 Local Review Studio</title>
-  <style>
-    :root { --bg: #0b1220; --card: #111827; --border: #1f2937; --fg: #f8fafc; --muted: #94a3b8; --accent: #2563eb; --ok: #0f766e; --warn: #b45309; --err: #b91c1c; }
-    * { box-sizing: border-box; }
-    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--fg); }
-    .bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
-    .grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; padding: 16px; max-width: 1280px; margin: 0 auto; }
-    @media (max-width: 768px) { .grid { grid-template-columns: 1fr; } }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
-    .badges { display: flex; flex-wrap: wrap; gap: 6px; }
-    .badge { display: inline-block; padding: 4px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #1e293b; color: #e2e8f0; }
-    .badge.stamped { background: var(--ok); color: #ecfeff; }
-    .badge.stale, .badge.invalid { background: var(--err); color: #fef2f2; }
-    .badge.pending { background: #334155; color: #cbd5e1; }
-    video { width: 100%; max-height: 560px; border-radius: 8px; background: #020617; }
-    img.sheet { width: 100%; border-radius: 8px; margin-top: 10px; border: 1px solid var(--border); }
-    form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-    input, button { padding: 8px 10px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: var(--fg); }
-    input[type="text"] { flex: 1 1 200px; }
-    input[type="number"] { width: 96px; }
-    button { background: var(--accent); border-color: var(--accent); cursor: pointer; font-weight: 600; }
-    button.sec { background: #1e293b; border-color: #334155; }
-    .comment { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border); }
-    .comment.resolved { opacity: 0.55; text-decoration: line-through; }
-    .state-banner { padding: 10px 12px; border-radius: 8px; margin-bottom: 10px; font-size: 14px; }
-    .state-loading { background: #1e293b; color: #93c5fd; }
-    .state-empty { background: #172554; color: #bfdbfe; }
-    .state-error { background: #450a0a; color: #fecaca; border: 1px solid #b91c1c; }
-    .muted { color: var(--muted); font-size: 13px; }
-  </style>
-</head>
-<body>
-  <header class="bar" data-testid="studio-gate-bar">
-    <strong>Reels Studio v2 Studio · 127.0.0.1:${port}</strong>
-    <div id="gates" class="badges"><span class="badge">Loading gates...</span></div>
-  </header>
-  <main class="grid">
-    <section class="card" data-testid="studio-video-player">
-      <div id="status-banner" class="state-banner state-loading">Loading — Đang nạp dữ liệu dự án...</div>
-      <video id="player" controls playsinline hidden></video>
-      <div id="empty-video" class="state-banner state-empty" hidden>Chưa có video trong dự án. Hãy chạy <code>reels-studio compose</code> hoặc <code>reels-studio split-podcast</code>.</div>
-      <div id="qc-panel" data-testid="studio-qc-panel" style="margin-top:12px;">
-        <strong>QC Panel:</strong> <span id="qc-summary" class="muted">Đang kiểm tra trạng thái...</span>
-      </div>
-      <img id="contact-sheet" class="sheet" alt="12-Frame QC Contact Sheet" hidden />
-    </section>
-    <section class="card">
-      <h2 style="margin-top:0;">Nhận Xét Theo Mốc Giây</h2>
-      <form id="comment-form" data-testid="studio-comment-form">
-        <input id="time-input" type="number" step="0.1" min="0" value="0" aria-label="Mốc giây" />
-        <input id="text-input" type="text" placeholder="Ghi chú sửa cảnh..." aria-label="Nội dung nhận xét" required />
-        <button type="submit">Ghim nhận xét</button>
-      </form>
-      <div id="comments-list" style="margin-top:12px;"></div>
-    </section>
-  </main>
-  <script>
-    const token = new URLSearchParams(location.search).get('token') || '';
-    const headers = token ? { 'Authorization': 'Bearer ' + token } : {};
-
-    async function loadState() {
-      const banner = document.getElementById('status-banner');
-      try {
-        const res = await fetch('/api/state', { headers });
-        const data = await res.json();
-        if (!res.ok || !data.ok) {
-          banner.className = 'state-banner state-error';
-          banner.textContent = 'Error — ' + (data.error?.code || res.status) + ': ' + (data.error?.message || 'Auth failed');
-          return;
-        }
-        banner.hidden = true;
-        renderGates(data.gates || {});
-        renderMedia(data.media || []);
-        renderComments(data.comments || []);
-        document.getElementById('qc-summary').textContent =
-          'Media: ' + (data.media?.length || 0) + ' file(s) · Zero Watermark · Local 127.0.0.1';
-      } catch (e) {
-        banner.className = 'state-banner state-error';
-        banner.textContent = 'Error — Không kết nối được Studio API.';
-      }
-    }
-
-    function renderGates(gates) {
-      const box = document.getElementById('gates');
-      box.innerHTML = '';
-      for (const k of ['A', 'B0', 'B', 'C']) {
-        const g = gates[k] || { status: 'pending' };
-        const span = document.createElement('span');
-        span.className = 'badge ' + g.status;
-        span.textContent = 'Gate ' + k + ': ' + g.status.toUpperCase();
-        box.appendChild(span);
-      }
-    }
-
-    function renderMedia(media) {
-      const player = document.getElementById('player');
-      const empty = document.getElementById('empty-video');
-      const sheet = document.getElementById('contact-sheet');
-      const mp4 = media.find((m) => /\\.(mp4|mov|webm)$/i.test(m.name));
-      const jpg = media.find((m) => /contact-sheet\\.jpe?g$/i.test(m.name));
-      if (mp4) {
-        player.src = '/api/media/' + encodeURIComponent(mp4.name) + (token ? '?token=' + encodeURIComponent(token) : '');
-        player.hidden = false;
-        empty.hidden = true;
-      } else {
-        player.hidden = true;
-        empty.hidden = false;
-      }
-      if (jpg) {
-        sheet.src = '/api/media/' + encodeURIComponent(jpg.name) + (token ? '?token=' + encodeURIComponent(token) : '');
-        sheet.hidden = false;
-      }
-    }
-
-    function renderComments(comments) {
-      const list = document.getElementById('comments-list');
-      list.innerHTML = '';
-      if (!comments.length) {
-        list.innerHTML = '<p class="muted">Chưa có nhận xét nào.</p>';
-        return;
-      }
-      for (const c of comments) {
-        const row = document.createElement('div');
-        row.className = 'comment' + (c.resolved ? ' resolved' : '');
-        const info = document.createElement('span');
-        info.textContent = '#' + c.id + ' [' + Number(c.time_sec).toFixed(1) + 's] ' + c.text;
-        const btn = document.createElement('button');
-        btn.className = 'sec';
-        btn.textContent = c.resolved ? 'Mở lại' : 'Xong';
-        btn.onclick = async () => {
-          await fetch('/api/comments/' + encodeURIComponent(c.id), {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json', ...headers },
-            body: JSON.stringify({ resolved: !c.resolved }),
-          });
-          loadState();
-        };
-        row.appendChild(info);
-        row.appendChild(btn);
-        list.appendChild(row);
-      }
-    }
-
-    document.getElementById('comment-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const player = document.getElementById('player');
-      const timeVal = Number(document.getElementById('time-input').value || player.currentTime || 0);
-      const textInput = document.getElementById('text-input');
-      const text = textInput.value.trim();
-      if (!text) return;
-      await fetch('/api/comments', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...headers },
-        body: JSON.stringify({ time_sec: timeVal, text }),
-      });
-      textInput.value = '';
-      loadState();
-    });
-
-    loadState();
-  </script>
-</body>
-</html>
-`;
+  return fs.readFileSync(STUDIO_HTML_PATH, 'utf8').replaceAll('__STUDIO_PORT__', String(port));
 }
 
 export async function createStudioServer({ projectDir, port = STUDIO_DEFAULT_PORT, token } = {}) {

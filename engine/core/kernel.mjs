@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { loadConfig } from './config.mjs';
 import { ReelsStudioError, ERROR_CODES } from './errors.mjs';
 
-export const VERSION = '2.1.0';
+export const VERSION = '2.2.0';
 export const ZERO_PAYWALL = true;
 export const ZERO_WATERMARK = true;
 
@@ -25,6 +25,9 @@ const BUILTIN_MODULE_FILES = [
   '../modules/ai-gen.mjs',
   '../modules/concepts.mjs',
   '../modules/capcut.mjs',
+  '../modules/postprod.mjs',
+  '../modules/script-qa.mjs',
+  '../modules/batch.mjs',
 ];
 
 const BOOLEAN_FLAGS = new Set([
@@ -233,7 +236,17 @@ export async function createKernel(options = {}) {
           { hint: `Run "reels-studio --help" to list available commands.` },
         );
       }
-      return cmd.run({ kernel, args, flags, extra });
+      const run = async (subCmd, subArgs = [], subFlags = null, subExtra = {}) => {
+        if (subFlags === null && Array.isArray(subArgs)) {
+          const parsed = parseCliArgs(subArgs);
+          return kernel.runCommand(subCmd, parsed.positionals, parsed.flags, {
+            rawArgv: [subCmd, ...subArgs],
+            ...subExtra,
+          });
+        }
+        return kernel.runCommand(subCmd, subArgs, subFlags || {}, subExtra);
+      };
+      return cmd.run({ kernel, args, flags, extra, run });
     },
   };
 

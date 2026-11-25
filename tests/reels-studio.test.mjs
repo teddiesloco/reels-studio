@@ -128,12 +128,12 @@ describe('AC-01: Plugin Kernel, Doctor, Fault Isolation & MCP Stdio', () => {
     }
   });
 
-  test('plugins ls lists all 12 modules and supports disable/enable; kernel isolates broken plugin', async () => {
+  test('plugins ls lists all 15 modules and supports disable/enable; kernel isolates broken plugin', async () => {
     const ls = runCli(['plugins', 'ls', '--json']);
     assert.equal(ls.status, 0);
     assert.equal(ls.json.ok, true);
     assert.equal(ls.json.zero_paywall, true);
-    assert.equal(ls.json.plugins.length, 12);
+    assert.equal(ls.json.plugins.length, 15);
     assert.ok(ls.json.plugins.every((p) => p.status === 'active'));
 
     const dis = runCli(['plugins', 'disable', 'scenes', '--json']);
@@ -232,6 +232,9 @@ describe('AC-01: Plugin Kernel, Doctor, Fault Isolation & MCP Stdio', () => {
       'reels_studio_auto_edit',
       'reels_studio_storyboard',
       'reels_studio_capcut_export',
+      'reels_studio_cut_silence',
+      'reels_studio_vi_script',
+      'reels_studio_batch',
     ]) {
       assert.ok(toolNames.includes(expected), `Missing MCP tool ${expected}`);
     }
@@ -242,7 +245,7 @@ describe('AC-01: Plugin Kernel, Doctor, Fault Isolation & MCP Stdio', () => {
 
     assert.ok(byId.get(5).result.resources.some((r) => r.uri === 'reels-studio://skill/SKILL.md'));
     const skillText = byId.get(6).result.contents[0].text;
-    assert.ok(skillText.includes('Reels Studio v2.1'));
+    assert.ok(/Reels Studio v2\.\d+/.test(skillText));
 
     const parseErr = lines.find((m) => m.error?.code === -32700);
     assert.ok(parseErr, 'Expected JSON-RPC -32700 parse error');
@@ -1483,5 +1486,229 @@ describe('v2.1 Modules: AI-Gen Hub, 8 Viral Concepts & Auto-Edit, CapCut Desktop
     const owRes = runCli(['capcut', 'export', '--plan', trapPlan, '--out', owDir]);
     assert.equal(owRes.status, 2);
     assert.equal(owRes.json.error.code, 'E-reels-studio-005');
+  });
+});
+
+describe('v2.2 Modules: Post-Prod (cut-silence, audio-enhance, mobile-copy), Script QA (vi-script) & Bounded Batch Runner', () => {
+  test('version is 2.2.0 and cut-silence removes dead air cleanly, preserves continuous speech & blocks source overwrite', () => {
+    const ver = runCli(['--version']);
+    assert.equal(ver.status, 0);
+    assert.equal(ver.json.version, '2.2.0');
+
+    // Synthetic 3.6s video: 1.0s tone + 1.6s silence + 1.0s tone (small 320x240 for fast encode)
+    const deadAirVid = path.join(WORK_DIR, 'dead-air.mp4');
+    runFfmpeg([
+      '-f', 'lavfi', '-i', 'testsrc2=size=320x240:duration=3.6:rate=24',
+      '-f', 'lavfi', '-i', 'sine=frequency=340:sample_rate=48000:duration=1.0',
+      '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo:d=1.6',
+      '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=1.0',
+      '-filter_complex', '[1:a]aformat=channel_layouts=stereo,volume=-10dB[a1];[2:a]aformat=channel_layouts=stereo[a2];[3:a]aformat=channel_layouts=stereo,volume=-10dB[a3];[a1][a2][a3]concat=n=3:v=0:a=1[aout]',
+      '-map', '0:v', '-map', '[aout]',
+      '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p',
+      '-c:a', 'aac', '-ar', '48000', '-ac', '2',
+      deadAirVid,
+    ]);
+
+    const cutOut = path.join(WORK_DIR, 'dead-air-clean.mp4');
+    const cutRes = runCli(['cut-silence', deadAirVid, '--out', cutOut, '--noise-db', '-32', '--min-silence', '0.45', '--pad', '0.12']);
+    assert.equal(cutRes.status, 0, cutRes.stdout);
+    assert.equal(cutRes.json.ok, true);
+    assert.equal(cutRes.json.command, 'cut-silence');
+    assert.equal(cutRes.json.watermark, false);
+    assert.equal(cutRes.json.kept_segments_count, 2);
+    assert.ok(cutRes.json.removed_sec >= 0.9, `Expected >= 0.9s silence removed, got ${cutRes.json.removed_sec}`);
+    assert.ok(cutRes.json.trimmed_sec < cutRes.json.original_sec);
+    assert.ok(fs.existsSync(cutOut) && fs.existsSync(cutRes.json.provenance));
+
+    // Continuous audio clip (no silence) -> removed_sec === 0
+    const noSilOut = path.join(WORK_DIR, 'no-silence-copy.mp4');
+    const noSilRes = runCli(['cut-silence', path.join(WORK_DIR, 'clip1.mp4'), '--out', noSilOut]);
+    assert.equal(noSilRes.status, 0, noSilRes.stdout);
+    assert.equal(noSilRes.json.removed_sec, 0);
+    assert.equal(noSilRes.json.kept_segments_count, 1);
+
+    // Source overwrite protection -> E-reels-studio-005
+    const owRes = runCli(['cut-silence', deadAirVid, '--out', deadAirVid]);
+    assert.equal(owRes.status, 2);
+    assert.equal(owRes.json.error.code, 'E-reels-studio-005');
+  });
+
+  test('audio-enhance applies offline voice chain + 2-pass loudnorm on WAV & MP4 (preserving video) and mobile-copy scales under budget', async () => {
+    const rawWav = path.join(WORK_DIR, 'voice.wav');
+    const enhWav = path.join(WORK_DIR, 'voice-enhanced.wav');
+    const rWav = runCli(['audio-enhance', rawWav, '--out', enhWav, '--preset', 'podcast', '--lufs', '-14']);
+    assert.equal(rWav.status, 0, rWav.stdout);
+    assert.equal(rWav.json.preset, 'podcast');
+    assert.equal(rWav.json.preserved_video, false);
+    assert.equal(rWav.json.loudnorm.applied, true);
+    assert.equal(rWav.json.watermark, false);
+    assert.ok(fs.existsSync(enhWav) && fs.existsSync(rWav.json.provenance));
+
+    const measured = await measureLoudness(enhWav);
+    assert.equal(measured.silent, false);
+    assert.ok(measured.input_i > -17.0 && measured.input_i < -11.0, `Expected ~ -14 LUFS, got ${measured.input_i}`);
+
+    // Video input preserves video stream (-c:v copy) while enhancing audio
+    const srcClip = path.join(WORK_DIR, 'clip1.mp4');
+    const enhMp4 = path.join(WORK_DIR, 'clip1-enhanced.mp4');
+    const rVid = runCli(['audio-enhance', srcClip, '--out', enhMp4, '--preset', 'bright', '--lufs', '-14']);
+    assert.equal(rVid.status, 0, rVid.stdout);
+    assert.equal(rVid.json.preserved_video, true);
+    assert.equal(rVid.json.preset, 'bright');
+    const vidProbe = ffprobeJson(enhMp4);
+    assert.ok(vidProbe.streams.some((s) => s.codec_type === 'video'));
+    assert.ok(vidProbe.streams.some((s) => s.codec_type === 'audio'));
+
+    // Invalid preset & invalid LUFS -> E-reels-studio-003; source overwrite -> E-reels-studio-005
+    const badPreset = runCli(['audio-enhance', rawWav, '--out', path.join(WORK_DIR, 'bad-pre.wav'), '--preset', 'heavy-metal']);
+    assert.equal(badPreset.status, 2);
+    assert.equal(badPreset.json.error.code, 'E-reels-studio-003');
+
+    const badLufs = runCli(['audio-enhance', rawWav, '--out', path.join(WORK_DIR, 'bad-lufs.wav'), '--lufs', '-3']);
+    assert.equal(badLufs.status, 2);
+    assert.equal(badLufs.json.error.code, 'E-reels-studio-003');
+
+    const owEnh = runCli(['audio-enhance', rawWav, '--out', rawWav]);
+    assert.equal(owEnh.status, 2);
+    assert.equal(owEnh.json.error.code, 'E-reels-studio-005');
+
+    // mobile-copy scales 1080x1920 down cleanly to even <= 720 width and stays under --max-mb
+    const bigVid = path.join(WORK_DIR, 'composed.mp4');
+    const mobOut = path.join(WORK_DIR, 'zalo-mobile.mp4');
+    const rMob = runCli(['mobile-copy', bigVid, '--out', mobOut, '--max-mb', '5', '--max-width', '720']);
+    assert.equal(rMob.status, 0, rMob.stdout);
+    assert.equal(rMob.json.watermark, false);
+    assert.equal(rMob.json.within_budget, true);
+    assert.ok(rMob.json.width <= 720 && rMob.json.width % 2 === 0);
+    assert.ok(rMob.json.height % 2 === 0);
+    assert.ok(fs.statSync(mobOut).size <= 5 * 1024 * 1024);
+    assert.ok(fs.existsSync(rMob.json.provenance));
+
+    const owMob = runCli(['mobile-copy', bigVid, '--out', bigVid]);
+    assert.equal(owMob.status, 2);
+    assert.equal(owMob.json.error.code, 'E-reels-studio-005');
+  });
+
+  test('vi-script scores clean Vietnamese scripts as ready and flags long hooks, long captions, fillers & risky claims', () => {
+    const cleanText = [
+      'Đừng tốn 3 giờ dựng video nữa.',
+      'Bạn chỉ cần một quy trình rõ ràng để làm nhanh hơn.',
+      'Bước một là cắt khoảng lặng thừa ngay từ đầu.',
+      'Bước hai là chuẩn hóa âm thanh đều mức trừ mười bốn LUFS.',
+      'Bước ba là chèn phụ đề gọn dễ đọc trên màn hình dọc.',
+      'Lưu video này lại để dùng cho tập tiếp theo nhé.',
+    ].join(' ');
+    const rOk = runCli(['vi-script', 'validate', '--text', cleanText, '--target-sec', '25', '--wpm', '155', '--lang', 'vi']);
+    assert.equal(rOk.status, 0, rOk.stdout);
+    assert.equal(rOk.json.verdict, 'ready');
+    assert.ok(rOk.json.score >= 75, `Expected score >= 75, got ${rOk.json.score}`);
+    assert.equal(rOk.json.filler_hits.length, 0);
+    assert.equal(rOk.json.risky_claim_hits.length, 0);
+    assert.equal(rOk.json.long_sentences.length, 0);
+    assert.ok(rOk.json.hook_word_count <= 8);
+
+    // Flawed script loaded via @file
+    const badScriptPath = path.join(WORK_DIR, 'flawed-vi-script.txt');
+    fs.writeFileSync(
+      badScriptPath,
+      [
+        'À ừm thực ra thì hôm nay mình chia sẻ một cách rất dài dòng để bắt đầu video này.',
+        'Kiểu như phương pháp này cam kết 100% giúp bạn chắc chắn giàu và trị dứt điểm mọi vấn đề trong cuộc sống hàng ngày mà không cần nỗ lực gì thêm cả.',
+      ].join('\n'),
+    );
+    const rBad = runCli(['vi-script', '--text', `@${badScriptPath}`, '--target-sec', '30', '--lang', 'vi']);
+    assert.equal(rBad.status, 0, rBad.stdout);
+    assert.equal(rBad.json.verdict, 'revise');
+    assert.ok(rBad.json.score < 75, `Expected score < 75, got ${rBad.json.score}`);
+    assert.ok(rBad.json.hook_word_count > 8);
+    assert.ok(rBad.json.long_sentences.length >= 1);
+    assert.ok(rBad.json.filler_hits.length >= 3);
+    assert.ok(rBad.json.risky_claim_hits.length >= 3);
+    assert.ok(rBad.json.suggestions.length >= 3);
+
+    // Empty text rejected with E-reels-studio-003
+    const rEmpty = runCli(['vi-script', '--text', '   ']);
+    assert.equal(rEmpty.status, 2);
+    assert.equal(rEmpty.json.error.code, 'E-reels-studio-003');
+  });
+
+  test('batch validates manifests, supports --dry-run, runs bounded concurrency without crashing on partial failures & allows remote v2.2 subcommands', () => {
+    const sfxOut = path.join(WORK_DIR, 'batch-pop.wav');
+    const mixedManifest = path.join(WORK_DIR, 'batch-mixed.json');
+    fs.writeFileSync(
+      mixedManifest,
+      JSON.stringify({
+        jobs: [
+          { id: 'j1', command: 'vi-script', args: ['--text', 'Hook gọn năm từ thôi. Nội dung rõ ràng dễ hiểu.', '--target-sec', '5'] },
+          { id: 'j2', command: 'concept', args: ['ls'] },
+          { id: 'j3', command: 'synth', args: ['sfx', '--name', 'pop', '--out', sfxOut, '--duration', '0.3'] },
+          { id: 'j4-fail', command: 'vi-script', args: ['--text', '   '] },
+        ],
+      }),
+    );
+
+    // Dry-run validates without executing
+    const dry = runCli(['batch', '--manifest', mixedManifest, '--concurrency', '2', '--dry-run']);
+    assert.equal(dry.status, 0, dry.stdout);
+    assert.equal(dry.json.dry_run, true);
+    assert.equal(dry.json.total, 4);
+    assert.equal(dry.json.concurrency, 2);
+    assert.ok(!fs.existsSync(sfxOut), 'dry-run must not execute jobs');
+
+    // Live run with partial failure: completes all 4 jobs without crashing
+    const live = runCli(['batch', '--manifest', mixedManifest, '--concurrency', '2']);
+    assert.equal(live.status, 0, live.stdout);
+    assert.equal(live.json.ok, false);
+    assert.equal(live.json.total, 4);
+    assert.equal(live.json.ok_count, 3);
+    assert.equal(live.json.failed_count, 1);
+    assert.equal(live.json.results.length, 4);
+    assert.equal(live.json.results[0].ok, true);
+    assert.equal(live.json.results[2].ok, true);
+    assert.ok(fs.existsSync(sfxOut));
+    assert.equal(live.json.results[3].id, 'j4-fail');
+    assert.equal(live.json.results[3].ok, false);
+    assert.equal(live.json.results[3].output_or_error.code, 'E-reels-studio-003');
+
+    // Full-success manifest -> ok: true
+    const okManifest = path.join(WORK_DIR, 'batch-ok.json');
+    fs.writeFileSync(
+      okManifest,
+      JSON.stringify({
+        jobs: [
+          { id: 'ok1', command: 'concept', args: ['ls'] },
+          { id: 'ok2', command: 'vi-script', args: ['--text', 'Hook siêu gọn. Nhịp đều rõ.', '--target-sec', '3'] },
+        ],
+      }),
+    );
+    const liveOk = runCli(['batch', '--manifest', okManifest, '--concurrency', '2']);
+    assert.equal(liveOk.status, 0, liveOk.stdout);
+    assert.equal(liveOk.json.ok, true);
+    assert.equal(liveOk.json.ok_count, 2);
+    assert.equal(liveOk.json.failed_count, 0);
+
+    // Invalid manifest guards (disallowed command, empty jobs, concurrency out of 1..4) -> E-reels-studio-003
+    const badCmdManifest = path.join(WORK_DIR, 'batch-bad-cmd.json');
+    fs.writeFileSync(badCmdManifest, JSON.stringify({ jobs: [{ id: 'x', command: 'keys', args: ['ls'] }] }));
+    assert.equal(runCli(['batch', '--manifest', badCmdManifest]).json.error.code, 'E-reels-studio-003');
+
+    const emptyManifest = path.join(WORK_DIR, 'batch-empty.json');
+    fs.writeFileSync(emptyManifest, JSON.stringify({ jobs: [] }));
+    assert.equal(runCli(['batch', '--manifest', emptyManifest]).json.error.code, 'E-reels-studio-003');
+
+    assert.equal(runCli(['batch', '--manifest', okManifest, '--concurrency', '5']).json.error.code, 'E-reels-studio-003');
+    assert.equal(runCli(['batch', '--manifest', okManifest, '--concurrency', '0']).json.error.code, 'E-reels-studio-003');
+
+    // Remote dry-run accepts all 5 new v2.2 allowlisted subcommands
+    for (const remoteCmd of [
+      'cut-silence in.mp4 --out clean.mp4',
+      'audio-enhance in.wav --out clean.wav --preset podcast',
+      'mobile-copy in.mp4 --out zalo.mp4 --max-mb 15',
+      'vi-script --text "Hook ngắn gọn."',
+      'batch --manifest batch.json --concurrency 2 --dry-run',
+    ]) {
+      const rem = runCli(['remote', '--host', 'vps-cloud', '--cmd', remoteCmd, '--dry-run']);
+      assert.equal(rem.status, 0, `Expected remote allowlist to accept "${remoteCmd}", got: ${rem.stdout}`);
+    }
   });
 });

@@ -1,6 +1,6 @@
-# Sổ Tay Đạo Diễn AI-Native — Reels Studio v2.1 (MIT)
+# Sổ Tay Đạo Diễn AI-Native — Reels Studio v2.2 (MIT)
 
-> **Nguyên tắc vàng của Reels Studio:** Đại ca / người dùng **đóng vai Đạo diễn** (chốt ý tưởng, chọn nhịp, duyệt thành phẩm bằng mắt) — còn **Claude Code, Codex, Antigravity hay DSH đóng vai Ê-kíp dựng phim** (tự chạy lệnh, tự dựng nhạc, tự cắt nhịp, tự kiểm định QC và tự sửa theo comment). **Không ai phải tự nhớ hay copy-paste lệnh FFmpeg.**
+> **Nguyên tắc vàng của Reels Studio:** Bạn **đóng vai Đạo diễn** (chốt ý tưởng, chọn nhịp, duyệt thành phẩm bằng mắt) — còn **Claude Code, Codex, Antigravity hay DSH đóng vai Ê-kíp dựng phim** (tự kiểm kịch bản Việt, cắt khoảng lặng, lọc giọng phòng thu, dựng nhạc DSP, cắt nhịp, kiểm định QC và tự sửa theo comment). **Không ai phải tự nhớ hay copy-paste lệnh FFmpeg.**
 
 ---
 
@@ -9,22 +9,23 @@
 Thay vì nói chung chung *"làm cho anh cái video hay hay"*, chỉ cần nói rõ **4 gạch đầu dòng** (mất 15 giây):
 
 ```text
-1. Nguồn đầu vào: [thư mục ảnh/clip / file podcast.mp4 / link YouTube / hoặc chỉ 1 chủ đề]
+1. Nguồn đầu vào: [thư mục ảnh/clip / file talk.mp4 / podcast.mp4 / link YouTube / hoặc chỉ 1 chủ đề]
 2. Concept & Tỷ lệ: [1 trong 8 concept — vd: podcast-2face, receipt-story, text-reel-6s] · [9:16 hoặc 16:9]
 3. Mục tiêu cảm xúc (Sends/Reach): [1 câu khiến người xem muốn gửi ngay cho bạn bè]
-4. Đầu ra mong muốn: [MP4 hoàn chỉnh -14 LUFS + lưới 12 khung + xuất thêm dự án CapCut nếu cần]
+4. Đầu ra mong muốn: [MP4 -14 LUFS + bản gọn mobile <20 MB gửi Zalo + lưới 12 khung + dự án CapCut]
 ```
 
 ### Mẫu câu lệnh tiếng Việt copy dùng ngay với Claude Code / Codex / Antigravity
 
 | Nhu cầu thực tế | Chỉ cần nhắn thẳng cho Agent | Agent sẽ tự chạy ngầm |
 |---|---|---|
-| **1. Dựng nhanh từ thư mục raw (0 API key)** | *"Dùng `reels-studio` auto-edit thư mục `./raw-clips` theo concept `illustrated-explainer`, tiêu đề `'3 BƯỚC GỌN'`, xuất kèm dự án CapCut và mở lưới 12 khung cho anh xem."* | `reels auto-edit ./raw-clips --concept illustrated-explainer --title "3 BƯỚC GỌN" --capcut` |
-| **2. Cắt Podcast dài thành 3 Shorts 2 mặt** | *"Dùng `reels-studio` phân tích `podcast.mp4`, tìm 3 đoạn viral nhất 30–50 giây, cắt dọc 9:16 chia 2 mặt trên/dưới kèm phụ đề Hormozi khe giữa và kiểm tra QC."* | `inspect` → `transcribe` → `viral-score` → `split-podcast` → `check` → `deliver` |
-| **3. Làm video AI từ con số 0 (đa model)** | *"Dùng `reels-studio` lập storyboard 5 cảnh chủ đề 'AI Agent bán hàng', tạo ảnh minh họa bằng Pollinations miễn phí (hoặc `gpt-image-2`), ghép giọng Việt + nhạc nền DSP offline."* | `storyboard` → `image create` → `tts` → `synth bed` → `mix` → `compose` |
-| **4. Làm Reel chữ 6–8 giây kéo Sends/Reach** | *"Dùng `reels-studio` dựng khung concept `receipt-story` (Hóa đơn 1 ngày của chủ shop) hoặc `dictionary-series` tập #01, xuất cảnh HTML chuẩn vùng an toàn TikTok/Reels."* | `concept scaffold` → `safe-zones` → `render` → `compose` → `deliver` |
-| **5. Sửa vòng lặp (`/fix`) bằng Local Studio** | *"Mở Studio cho dự án `./work/ep01` để anh xem và ghim comment. Anh ghim xong thì em đọc comment và sửa lại bản mới."* | `reels studio --project ./work/ep01` → đọc pin qua MCP/JSON → sửa & xuất lại |
-| **6. Đẩy render nặng lên Cloud VPS** | *"Đẩy file `podcast-2h.mp4` lên `vps-cloud` chạy `split-podcast` cho nhẹ MacBook rồi kéo thành phẩm về `./out`."* | `reels remote --host vps-cloud --upload ... --pull ...` |
+| **1. Hậu kỳ video nói (cắt im lặng + lọc giọng + gửi Zalo)** | *"Dùng `reels-studio` cắt sạch khoảng lặng của `talk.mp4`, lọc giọng preset `podcast` chuẩn `-14 LUFS`, rồi xuất thêm bản gọn dưới 20 MB để anh gửi Zalo."* | `cut-silence` → `audio-enhance` → `mobile-copy` → `check` |
+| **2. Kiểm kịch bản tiếng Việt trước khi quay/thu** | *"Kiểm kịch bản trong `script.txt` cho video 45 giây bằng `reels vi-script`, báo điểm, câu phụ đề nào bị dài và từ khóa rủi ro quảng cáo."* | `reels vi-script --text @script.txt --target-sec 45` |
+| **3. Dựng nhanh từ thư mục raw (0 API key + CapCut)** | *"Dùng `reels-studio` auto-edit thư mục `./raw-clips` theo concept `illustrated-explainer`, tiêu đề `'3 BƯỚC GỌN'`, xuất kèm dự án CapCut và lưới 12 khung."* | `reels auto-edit ./raw-clips --concept illustrated-explainer --capcut` |
+| **4. Cắt Podcast dài thành 3 Shorts 2 mặt** | *"Phân tích `podcast.mp4`, tìm 3 đoạn viral nhất 30–50 giây, cắt dọc 9:16 chia 2 mặt trên/dưới kèm phụ đề Hormozi khe giữa và kiểm QC."* | `inspect` → `transcribe` → `viral-score` → `split-podcast` → `check` |
+| **5. Chạy lô nhiều clip an toàn cho laptop 8 GB RAM** | *"Chạy lô toàn bộ 6 clip trong `batch.json` giới hạn 2 luồng song song để máy không nóng, tổng hợp kết quả từng clip."* | `reels batch --manifest batch.json --concurrency 2` |
+| **6. Sửa vòng lặp (`/fix`) bằng Local Studio v2.2** | *"Mở Studio cho dự án `./work/ep01` để anh xem kèm lưới Safe-Zone TikTok và ghim comment. Anh ghim xong thì em tự sửa bản mới."* | `reels studio --project ./work/ep01` → đọc pin → sửa & xuất lại |
+| **7. Đẩy render nặng lên Cloud VPS** | *"Đẩy file `podcast-2h.mp4` lên `vps-cloud` chạy `split-podcast` cho nhẹ MacBook rồi kéo thành phẩm về `./out`."* | `reels remote --host vps-cloud --upload ... --pull ...` |
 
 ---
 
@@ -32,51 +33,53 @@ Thay vì nói chung chung *"làm cho anh cái video hay hay"*, chỉ cần nói 
 
 ```mermaid
 flowchart LR
-  B1["1. Brief & Concept<br/>Chọn 1 trong 8 concept<br/>Khóa hook <= 8 chữ"] --> B2["2. Tài nguyên & Nhịp<br/>Raw / B-roll / AI đa model<br/>Giọng đọc + Nhạc DSP"]
-  B2 --> B3["3. Dựng Bản Nháp<br/>auto-edit / compose<br/>hoặc split-podcast"]
-  B3 --> B4["4. Kiểm Định & Studio<br/>check QC + lưới 12 khung<br/>Ghim comment /fix"]
-  B4 --> B5["5. Chốt & Phát Hành<br/>review stamp SHA-256<br/>deliver -14 LUFS / CapCut"]
+  B1["1. Kịch Bản & Concept<br/>vi-script chấm điểm Việt<br/>Chọn 1 trong 8 concept"] --> B2["2. Tài Nguyên & Hậu Kỳ<br/>cut-silence · audio-enhance<br/>B-roll / AI đa model / DSP"]
+  B2 --> B3["3. Dựng Bản Nháp<br/>auto-edit / compose<br/>split-podcast / batch"]
+  B3 --> B4["4. Duyệt Studio v2.2<br/>Safe-Zone HUD · 12 khung<br/>Phím P ghim /fix"]
+  B4 --> B5["5. Chốt & Phát Hành<br/>review stamp SHA-256<br/>-14 LUFS · mobile-copy · CapCut"]
 ```
 
 ### Luật Đạo Diễn Bắt Buộc Để Video Đẹp & Dễ Viral
 1. **Khung đầu 0–2 giây (Hook bằng chữ):** Tối đa **≤ 8 chữ**, đặt ở nửa trên khung hình, đọc rõ ngay cả khi người xem tắt tiếng.
-2. **Thiết kế để được GỬI (`Sends/Reach`):** Mỗi video phải có đúng 1 câu/1 cảnh khiến người xem bật cười hoặc giật mình nghĩ tới 1 người bạn cụ thể để bấm Share/DM (ví dụ: *Hóa đơn 1 ngày*, *3 cấp độ trả lời khách lúc 11h đêm*, *Từ điển chủ shop*).
-3. **Tôn trọng vùng an toàn 9:16 (`safe-zones`):** Không bao giờ để phụ đề hoặc chữ chính đè vào vùng nút phải (`160px`), vùng caption đáy (`380px`) hay thanh trên (`150px`) của TikTok/Reels/Shorts. Riêng Podcast 2 mặt, phụ đề luôn neo đúng **khe giữa `y = 960`** để không che mắt/miệng của cả 2 người nói.
-4. **Chuẩn âm thanh phát sóng (`-14 LUFS`):** Mọi bản xuất đều đi qua 2-pass linear loudnorm (`-14 LUFS`, true peak `-1.5 dBTP`). Nhạc nền tự động hạ âm lượng (`sidechaincompress` ducking) khi có giọng nói.
-5. **Không bao giờ bỏ qua mắt người & lưới 12 khung:** Trước khi đăng, luôn xem lưới 12 khung `contact-sheet.jpg` hoặc mở Local Studio (`127.0.0.1:7717`) để rà nhanh bố cục, dấu tiếng Việt và độ nét.
+2. **Kiểm kịch bản tiếng Việt trước khi thu (`vi-script`):** Tự động rà nhịp tốc độ đọc (`~2.8 từ/giây`), cảnh báo câu phụ đề quá 18 từ, từ đệm (*"à ừm"*) và từ cam kết tuyệt đối dễ bị bóp tương tác (*"100% cam kết"*, *"chữa khỏi"*).
+3. **Thiết kế để được GỬI (`Sends/Reach`):** Mỗi video có đúng 1 câu/1 cảnh khiến người xem nhớ ngay tới 1 người bạn cụ thể để bấm Share/DM.
+4. **Tôn trọng vùng an toàn 9:16 (`safe-zones` + Safe-Zone HUD trên Studio):** Không để chữ đè vào nút phải (`160px`), caption đáy (`380px`) hay thanh trên (`150px`) của TikTok/Reels/Shorts. Riêng Podcast 2 mặt, phụ đề neo đúng **khe giữa `y = 960`**.
+5. **Âm thanh phòng thu (`-14 LUFS`):** Mọi bản xuất đi qua 2-pass linear loudnorm (`-14 LUFS`, true peak `-1.5 dBTP`). Giọng nói mộc có thể nâng cấp ngay bằng `audio-enhance --preset podcast`.
 
 ---
 
-## 3. Vòng Lặp Sửa Nhanh (`/fix`) Với Local Studio
+## 3. Vòng Lặp Sửa Nhanh (`/fix`) Trên Local Studio v2.2
 
-1. Mở giao diện duyệt cục bộ (chỉ nghe trên `127.0.0.1`, có token chống truy cập ngoài):
+Local Studio v2.2 được thiết kế theo chuẩn [DESIGN.md](../DESIGN.md) (`VibeDesign-Harness`, giao diện Midnight tối mặc định + nút chuyển Sáng, chỉ nghe trên `127.0.0.1` kèm token):
+
+1. Mở Studio:
    ```bash
    reels studio --project ./work/ep01 --port 7717
    ```
-2. Mở link kèm `?token=...` mà terminal in ra trên trình duyệt.
-3. Xem video, dừng ở đúng giây cần chỉnh và ghim nhận xét cụ thể (ví dụ: `00:03.5 — Rút ngắn hook xuống 5 chữ`, `00:08.0 — Chèn SFX whoosh mạnh hơn`).
-4. Quay lại khung chat Claude Code / Codex / Antigravity và nhắn:
-   > *"Đọc comment mới trên Studio của `./work/ep01`, sửa lại timeline, xuất bản mới và chạy `check` QC giúp anh."*
-5. Agent tự đọc nhận xét, sửa đúng điểm, render lại và đóng dấu `review stamp` gắn SHA-256 của tệp mới.
+2. Mở link kèm `?token=...` trên trình duyệt. Dùng trực tiếp các tiện ích đạo diễn mới:
+   - **Bật/tắt lưới Safe-Zone 9:16** ngay trên video (`TikTok` / `Reels` / `Shorts`) để soi chữ có bị che nút hay không.
+   - **Phím tắt nhanh:** `Space` (Phát/Dừng), `←` / `→` (Nhảy ±1 giây), **`P`** (Tạm dừng và nhảy ngay vào ô ghim nhận xét đúng mốc giây đó).
+   - **Thanh Pin Scrubber:** Click thẳng vào các chấm mốc nhận xét để tua tức thì, chuyển tab xem **Lưới 12 khung**, hoặc bấm **Copy lệnh /fix cho Agent**.
+3. Dán lệnh `/fix` vào Claude Code / Codex / Antigravity để Agent tự đọc nhận xét, sửa đúng mốc giây, render lại và đóng dấu `review stamp` SHA-256 mới.
 
 ---
 
 ## 4. Chế Độ Hybrid Cho MacBook 8 GB RAM + Cloud VPS
 
-- **Chạy cục bộ trên MacBook:** Nhàn rỗi **`0 MB` RAM** (không chạy nền), `SKILL.md` chỉ **`3,3 KB`** (~850 token). Clip ngắn dưới 2 phút, tạo nhạc DSP, cắt podcast ngắn, xuất CapCut đều chạy ngay trên máy trong vài giây.
-- **Đẩy tải sang VPS (`vps-cloud`):** Với video podcast dài 1–2 giờ, lô 10 clip liên tục hoặc gỡ băng nặng, dùng `reels remote --host vps-cloud` để VPS xử lý rồi tự kéo MP4 thành phẩm về máy.
+- **Chạy cục bộ trên MacBook:** Nhàn rỗi **`0 MB` RAM**, `SKILL.md` dưới **`4 KB`**. Lệnh `batch` khóa mặc định `--concurrency 2` (tối đa `4`) để không nghẽn RAM khi dựng hàng loạt.
+- **Đẩy tải sang VPS (`vps-cloud`):** Với podcast dài 1–2 giờ hoặc lô 10 clip nặng, dùng `reels remote --host vps-cloud` để VPS xử lý rồi tự kéo MP4 về máy.
 
 ---
 
-## 5. Cấu Hình Đa Model AI (Không Khóa Cứng 1 Nhà Cung Cấp)
+## 5. Cấu Hình Đa Model AI & An Toàn Khóa API
 
 | Tác vụ | Chế độ miễn phí 0 API key | Chế độ BYOK / Gateway đa model |
 |---|---|---|
-| **Tạo ảnh AI (`image`)** | `pollinations` (chạy ngay) | `openai-compat` (`gpt-image-2` / local gateway), `gemini`, `fal`, `openrouter` |
-| **Tạo video AI (`video-ai`)** | Dùng ảnh + Ken Burns + HTML/GSAP | `veo`, `fal`, `openrouter`, `openai-compat` |
-| **Kho B-roll (`broll`)** | `wikimedia` (CC0/CC-BY, có `credits.json`) | `pexels`, `pixabay` (key miễn phí) |
-| **Giọng đọc (`tts`)** | `edge-tts` (tiếng Việt cực mượt), `say`, `espeak-ng`, `vieneu` | Mở rộng adapter qua registry |
-| **Nhạc nền & SFX (`synth`)** | **100% DSP Offline** (nhạc theo BPM + 7 SFX one-shot) | Chèn file nhạc/SFX riêng trong `mix.json` |
+| **Hậu kỳ & Kiểm kịch bản** | `cut-silence`, `audio-enhance`, `mobile-copy`, `vi-script`, `batch` (100% offline) | Dùng chung trong pipeline AI |
+| **Tạo ảnh AI (`image`)** | `pollinations` (chạy ngay) | `openai-compat`, `gemini`, `fal`, `openrouter` |
+| **Tạo video AI (`video-ai`)** | Ảnh + Ken Burns + HTML/GSAP | `veo`, `fal`, `openrouter`, `openai-compat` |
+| **Kho B-roll (`broll`)** | `wikimedia` (CC0/CC-BY + `credits.json`) | `pexels`, `pixabay` |
+| **Giọng đọc & Nhạc nền** | `edge-tts`, `say`, `espeak-ng`, `vieneu` + **100% DSP Offline** | Tùy chọn file riêng trong `mix.json` |
 
 > **An toàn khóa API:** Tuyệt đối không dán API key vào khung chat hay dòng lệnh trực tiếp. Lưu bảo mật cục bộ quyền `0600` bằng:
 > ```bash

@@ -1,17 +1,19 @@
-# Reels Studio v2.1 (MIT)
+# Reels Studio v2.2 (MIT)
 
 **Xưởng dựng video AI mã nguồn mở dành riêng cho AI Coding Agents — Claude Code, Codex, Antigravity (Orca AGY) và DeepSeek Harness.**
 
-Chạy thuần **Node.js >= 20 ESM + FFmpeg** · **12 mô-đun Plugin** · **0 dependency npm ngoài** · **0 MB RAM nhàn rỗi** · **0 watermark** · **0 paywall** · **0 telemetry**.
+Chạy thuần **Node.js >= 20 ESM + FFmpeg** · **15 mô-đun Plugin** · **15 công cụ MCP `stdio`** · **0 dependency npm ngoài** · **0 MB RAM nhàn rỗi** · **0 watermark** · **0 paywall** · **0 telemetry**.
 
-> **Đừng ngồi kéo thả timeline thủ công nữa.** Bạn đóng vai **Đạo diễn** (chốt ý tưởng, ghim nhận xét trên Local Studio); AI Agent tự chạy toàn bộ khâu nạp liệu, viết storyboard, tạo ảnh/video đa model, tổng hợp nhạc nền DSP offline, cắt dọc 2 mặt podcast, chuẩn hóa 2-pass `-14 LUFS`, kiểm định QC và xuất cả dự án CapCut Desktop.
+> **Đừng ngồi kéo thả timeline thủ công nữa.** Bạn đóng vai **Đạo diễn** (chốt ý tưởng, duyệt bằng mắt trên Local Studio có lưới Safe-Zone 9:16 và thanh Pin Scrubber); AI Agent tự chạy toàn bộ khâu kiểm kịch bản tiếng Việt, cắt khoảng lặng, lọc giọng phòng thu, lập storyboard, tạo ảnh/video đa model, tổng hợp nhạc nền DSP offline, cắt dọc 2 mặt podcast, chạy lô an toàn RAM, chuẩn hóa 2-pass `-14 LUFS`, xuất bản gọn gửi Zalo/Telegram và xuất dự án CapCut Desktop.
 
 ---
 
-## Tài Liệu & Trải Nghiệm Nhanh
+## Tài Liệu, Giao Diện & Design System
 
-- **Sổ Tay Đạo Diễn AI-Native (tiếng Việt, có mẫu prompt copy ngay):** [docs/DIRECTING.md](docs/DIRECTING.md)
-- **Trang Showcase & Hướng Dẫn Tương Tác (mở trực tiếp trên trình duyệt):** [docs/showcase.html](docs/showcase.html)
+- **Sổ Tay Đạo Diễn AI-Native (có mẫu prompt copy ngay):** [docs/DIRECTING.md](docs/DIRECTING.md)
+- **Trang Showcase & Trình Mô Phỏng 9:16 Tương Tác:** [docs/showcase.html](docs/showcase.html)
+- **Hệ Thống Thiết Kế Chuẩn `VibeDesign-Harness`:** [DESIGN.md](DESIGN.md) & [docs/design-thesis.html](docs/design-thesis.html)
+- **Giao Diện Duyệt Cục Bộ (Local Studio `127.0.0.1:7717`):** [engine/web/studio.html](engine/web/studio.html)
 - **Công Thức Thực Chiến Từng Lệnh (Playbook):** [skills/reels-studio/PLAYBOOK.md](skills/reels-studio/PLAYBOOK.md)
 - **Gói Skill Siêu Nhẹ Cho 4 Agent (`< 4 KB`):** [skills/reels-studio/SKILL.md](skills/reels-studio/SKILL.md)
 
@@ -30,21 +32,34 @@ git clone <repo-url> reels-studio && cd reels-studio
 ```
 Script tự động:
 1. Gắn 2 lệnh toàn cục `reels-studio` và lệnh tắt **`reels`** vào `~/.local/bin/`.
-2. Cài gói Skill siêu nhẹ (`~3,4 KB`) đồng bộ vào **Claude Code**, **Codex**, **Antigravity** và **DSH**.
+2. Cài gói Skill siêu nhẹ (`< 4 KB`) đồng bộ vào **Claude Code**, **Codex**, **Antigravity** và **DSH**.
 3. Chạy `reels doctor` kiểm tra toàn bộ công cụ trên máy.
 
-*(Tùy chọn gắn thêm máy chủ MCP JSON-RPC 2.0 `stdio` vào tất cả agent:)*
+*(Tùy chọn gắn thêm máy chủ MCP JSON-RPC 2.0 `stdio` — 15 công cụ — vào tất cả agent:)*
 ```bash
 reels mcp register --host all
 ```
 
 ---
 
-## 2. Cách Dùng Ngay (Không Cần Nhớ Lệnh)
+## 2. 5 Lộ Trình Thực Chiến Ngay (Dùng Lệnh Tắt `reels` Hoặc Nhắn Tự Nhiên Cho Agent)
 
-Sau khi cài Skill, chỉ cần mở **Claude Code / Codex / Antigravity / DSH** và ra lệnh bằng tiếng Việt (hoặc chạy trực tiếp bằng lệnh tắt `reels`):
+### Lộ trình 1 — Hậu Kỳ Video Nói Trong 1 Nhịp (v2.2: Cắt Im Lặng + Lọc Giọng + Kiểm Kịch Bản + Bản Gọn Mobile)
+```bash
+# Kiểm kịch bản tiếng Việt trước khi thu (điểm 0-100, kiểm hook <= 8 từ, câu dài, từ rủi ro)
+reels vi-script --text @script.txt --target-sec 45
 
-### Lộ trình 1 — Auto-Edit 1 lệnh từ thư mục ảnh/clip raw (0 API key + xuất CapCut)
+# Cắt sạch khoảng lặng thừa, giữ nhịp tự nhiên
+reels cut-silence talk.mp4 --out ./work/tight.mp4 --noise -35 --min-silence 0.45 --pad 0.08
+
+# Lọc giọng phòng thu (highpass + compressor + EQ + 2-pass -14 LUFS, giữ nguyên stream video)
+reels audio-enhance ./work/tight.mp4 --out ./work/clean.mp4 --preset podcast --lufs -14
+
+# Xuất bản gọn <= 20 MB (+faststart) gửi ngay qua Zalo/Telegram/AirDrop
+reels mobile-copy ./work/clean.mp4 --out ./work/preview-zalo.mp4 --max-mb 20 --max-width 720
+```
+
+### Lộ trình 2 — Auto-Edit 1 Lệnh Từ Thư Mục Raw (0 API Key + Xuất CapCut)
 ```bash
 reels auto-edit ./raw-clips \
   --out ./work/ep01 \
@@ -52,9 +67,9 @@ reels auto-edit ./raw-clips \
   --title "3 BƯỚC TỰ ĐỘNG HÓA" \
   --bpm 116 --duration 12 --aspect 9:16 --capcut
 ```
-Tự động sinh nhạc nền DSP + SFX `whoosh`/`pop` → cắt nhịp Ken Burns → gắn hook → render 2-pass `-14 LUFS` → xuất lưới 12 khung `contact-sheet.jpg` → chạy kiểm định QC `check` → xuất kèm dự án CapCut Desktop (`draft_content.json`).
+Tự sinh nhạc nền DSP + SFX `whoosh`/`pop` → cắt nhịp Ken Burns → gắn hook → render 2-pass `-14 LUFS` → lưới 12 khung `contact-sheet.jpg` → kiểm định QC `check` → xuất kèm dự án CapCut Desktop (`draft_content.json`).
 
-### Lộ trình 2 — Cắt Podcast 16:9 thành Shorts 9:16 chia 2 mặt người
+### Lộ trình 3 — Cắt Podcast 16:9 Thành Shorts 9:16 Chia 2 Mặt Người
 ```bash
 reels transcribe podcast.mp4 --out ./work/stt --srt-in podcast.srt
 reels viral-score ./work/stt/transcript.json --top 3 --min-sec 20 --max-sec 55 --out ./work/picks.json
@@ -64,27 +79,23 @@ reels split-podcast podcast.mp4 --start 12 --end 48 --layout split-2face \
 reels check ./work/short-01.mp4 --size 1080x1920 --lufs -14
 ```
 
-### Lộ trình 3 — Tạo Video AI Đa Model + 8 Concept Viral
+### Lộ trình 4 — Tạo Video AI Đa Model + 8 Concept Viral + Chạy Lô An Toàn RAM
 ```bash
-# Xem 8 concept tối ưu Sends/Reach và khởi tạo sẵn khung HTML/SRT/Timeline
 reels concept ls
 reels concept scaffold receipt-story --topic "Hóa đơn 1 ngày của chủ shop" --out ./work/receipt --lang vi
-
-# Lập Storyboard + Character Sheet đồng bộ nhân vật
 reels storyboard --topic "AI Agent tự dựng video" --out ./work/sb --scenes 5 --lang vi
+reels image create --prompt "Editorial studio desk, warm rim light" --out ./work/plate-01.png --provider pollinations --aspect 9:16 --dry-run
 
-# Tạo ảnh/video AI đa model (Pollinations miễn phí 0 key, hoặc OpenAI-compat / Gemini / Veo / Fal / OpenRouter)
-reels image ls
-reels image create --prompt "Editorial studio desk, cinematic lighting" --out ./work/plate-01.png --provider pollinations --aspect 9:16 --dry-run
-reels video-ai ls
+# Chạy lô nhiều tác vụ song song giới hạn 1..4 luồng (mặc định 2, bảo vệ laptop 8 GB RAM)
+reels batch --manifest ./work/batch.json --concurrency 2
 ```
 
-### Lộ trình 4 — Duyệt & Sửa Nhanh Bằng Local Studio + Đẩy Tải Cloud VPS
+### Lộ trình 5 — Duyệt Trên Local Studio v2.2 (Safe-Zone HUD + Pin Scrubber) & Đẩy Tải VPS
 ```bash
-# Mở Studio cục bộ (127.0.0.1:7717, có token) để xem video & ghim comment theo mốc giây
+# Mở Studio cục bộ (127.0.0.1:7717, có token, lưới Safe-Zone TikTok/Reels/Shorts, phím tắt Space/←/→/P)
 reels studio --project ./work/ep01 --port 7717
 
-# Đẩy tác vụ render nặng sang máy chủ VPS cho laptop 8 GB RAM luôn mát nhẹ
+# Đẩy tác vụ render nặng sang VPS cho laptop luôn mát nhẹ
 reels remote --host vps-cloud --upload ./raw-podcast.mp4 \
   --remote-workdir reels-studio-jobs/ep01 \
   --cmd "split-podcast raw-podcast.mp4 --out short.mp4 --layout split-2face" \
@@ -108,13 +119,13 @@ reels remote --host vps-cloud --upload ./raw-podcast.mp4 \
 
 ---
 
-## 4. Kiến Trúc 12 Mô-Đun Plugin Kernel (0 Dependency Ngoài)
+## 4. Kiến Trúc 15 Mô-Đun Plugin Kernel (0 Dependency Ngoài)
 
 ```mermaid
 flowchart TD
-  CLI["CLI (reels / reels-studio --json) & MCP Server (stdio)"] --> KERNEL["Plugin Kernel (engine/core/kernel.mjs)"]
-  KERNEL --> M1["env · hosts<br/>doctor, setup, keys, skills, mcp, remote VPS"]
-  KERNEL --> M2["media · speech · audio<br/>fetch, inspect, broll, redact, tts, stt, viral-score, synth DSP, mix"]
+  CLI["CLI (reels / reels-studio --json) & MCP Server (15 tools, stdio)"] --> KERNEL["Plugin Kernel (engine/core/kernel.mjs)"]
+  KERNEL --> M1["env · hosts · batch<br/>doctor, setup, keys, skills, mcp, remote VPS, bounded batch"]
+  KERNEL --> M2["media · speech · audio · postprod · script-qa<br/>fetch, inspect, broll, redact, tts, stt, viral-score, synth DSP, mix, cut-silence, audio-enhance, mobile-copy, vi-script"]
   KERNEL --> M3["ai-gen · concepts · capcut<br/>image/video đa model, storyboard, 8 concepts, auto-edit, CapCut export"]
   KERNEL --> M4["video · scenes · quality · workbench<br/>compose 2-pass LUFS, split-podcast, render Chrome, safe-zones, check, review SHA-256, deliver, Studio 127.0.0.1"]
 ```
@@ -123,10 +134,13 @@ flowchart TD
 bin/reels-studio.mjs      Cửa vào CLI (1 dòng JSON gọn, exit 0/1/2)
 scripts/install.sh        Cài đặt 1 chạm cho Mac/Linux + 4 AI Agents
 engine/core/              errors, exec (shell:false), paths (publishTransaction), config, kernel, mcp-server
-engine/modules/           12 mô-đun: env, hosts, media, speech, audio, video, scenes, quality, workbench, ai-gen, concepts, capcut
+engine/modules/           15 mô-đun: env, hosts, media, speech, audio, video, scenes, quality, workbench,
+                          ai-gen, concepts, capcut, postprod, script-qa, batch
+engine/web/               tokens.css & studio.html (Local Studio v2.2 chuẩn VibeDesign-Harness)
 skills/reels-studio/      SKILL.md (< 4 KB) & PLAYBOOK.md
-docs/                     DIRECTING.md (Sổ tay đạo diễn), showcase.html (Trang giới thiệu tương tác)
-tests/                    22 bài kiểm thử thực tế (FFmpeg/DSP/Studio/MCP/CapCut) + 4-Mutant Gate
+docs/                     DIRECTING.md, showcase.html (Mô phỏng 9:16), design-thesis.html
+DESIGN.md                 Đặc tả hệ thống thiết kế 2-Layer Spatial Material
+tests/                    26 bài kiểm thử thực tế (FFmpeg/DSP/Postprod/Batch/Studio/MCP/CapCut) + 4-Mutant Gate
 ```
 
 ---
@@ -134,7 +148,7 @@ tests/                    22 bài kiểm thử thực tế (FFmpeg/DSP/Studio/MC
 ## 5. Kiểm Thử & Giấy Phép
 
 ```bash
-npm test              # 22/22 bài kiểm thử thực tế (~16 giây, 0 dependency ngoài)
+npm test              # 26/26 bài kiểm thử thực tế (~22 giây, 0 dependency ngoài)
 npm run test:mutants  # Cổng kiểm định 4 đột biến độc lập (4/4 assertion kills)
 ```
 

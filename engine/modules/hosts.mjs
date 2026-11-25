@@ -47,7 +47,13 @@ const REMOTE_ALLOWED_SUBCOMMANDS = new Set([
   'viral-score',
   'render',
   'safe-zones',
+  'cut-silence',
+  'audio-enhance',
+  'mobile-copy',
+  'vi-script',
+  'batch',
 ]);
+export const ALLOWED_REMOTE_SUBCOMMANDS = REMOTE_ALLOWED_SUBCOMMANDS;
 
 const REMOTE_METACHAR_RE = /[;&|$`><()\r\n\\]/;
 const PLAN_PATH_KEYS = new Set([
@@ -66,6 +72,7 @@ const PLAN_PATH_KEYS = new Set([
   'boxes',
   'input',
   'out',
+  'manifest',
 ]);
 const SSH_AUTH_OR_NET_ERR_RE = /(permission denied\s*\(|permission denied,\s*please try again|host key verification failed|connection refused|connection timed out|could not resolve hostname|no route to host|network is unreachable)/i;
 const FS_DISK_ERR_RE = /(no space left on device|read-only file system|disk quota exceeded|input\/output error|i\/o error|\beio\b|enospc|erofs|eacces|errno 5|errno 13|errno 28|errno 30|not a directory|is a directory|permission denied)/i;
@@ -679,6 +686,70 @@ function buildBuiltinMcpTools(kernel) {
         return kernel.runCommand('capcut', ['export'], flags);
       },
     },
+    {
+      name: 'reels_studio_cut_silence',
+      description: 'Jump-cut dead-air silences from a video via FFmpeg silencedetect with padding & provenance',
+      inputSchema: {
+        type: 'object',
+        required: ['video', 'out'],
+        properties: {
+          video: { type: 'string' },
+          out: { type: 'string' },
+          noise_db: { type: 'number' },
+          min_silence: { type: 'number' },
+          pad: { type: 'number' },
+        },
+      },
+      handler: (args = {}) => {
+        const flags = { out: args.out };
+        if (args.noise_db !== undefined) flags['noise-db'] = String(args.noise_db);
+        if (args.min_silence !== undefined) flags['min-silence'] = String(args.min_silence);
+        if (args.pad !== undefined) flags.pad = String(args.pad);
+        return kernel.runCommand('cut-silence', [args.video], flags);
+      },
+    },
+    {
+      name: 'reels_studio_vi_script',
+      description: 'Validate Vietnamese or English short-form video scripts (pacing, hook, caption wrap, fillers, risky claims)',
+      inputSchema: {
+        type: 'object',
+        required: ['text'],
+        properties: {
+          text: { type: 'string', description: 'Direct script text or @path/to/script.txt' },
+          target_sec: { type: 'number' },
+          wpm: { type: 'number' },
+          max_hook_words: { type: 'number' },
+          lang: { type: 'string' },
+        },
+      },
+      handler: (args = {}) => {
+        const flags = { text: args.text };
+        if (args.target_sec !== undefined) flags['target-sec'] = String(args.target_sec);
+        if (args.wpm !== undefined) flags.wpm = String(args.wpm);
+        if (args.max_hook_words !== undefined) flags['max-hook-words'] = String(args.max_hook_words);
+        if (args.lang) flags.lang = args.lang;
+        return kernel.runCommand('vi-script', ['validate'], flags);
+      },
+    },
+    {
+      name: 'reels_studio_batch',
+      description: 'Run a bounded-concurrency batch manifest of allowlisted Reels Studio jobs',
+      inputSchema: {
+        type: 'object',
+        required: ['manifest'],
+        properties: {
+          manifest: { type: 'string' },
+          concurrency: { type: 'number' },
+          dry_run: { type: 'boolean' },
+        },
+      },
+      handler: (args = {}) => {
+        const flags = { manifest: args.manifest };
+        if (args.concurrency !== undefined) flags.concurrency = String(args.concurrency);
+        if (args.dry_run) flags['dry-run'] = true;
+        return kernel.runCommand('batch', [], flags);
+      },
+    },
   ];
 }
 
@@ -830,14 +901,16 @@ export default {
         const cmdTokens = tokenizeRemoteCmd(flags.cmd ? String(flags.cmd) : '');
 
         const cmdSub = cmdTokens[0];
-        const isPlanSubcmd = cmdSub === 'compose' || cmdSub === 'mix';
+        const isPlanSubcmd = cmdSub === 'compose' || cmdSub === 'mix' || cmdSub === 'batch';
         const referencedPlanNames = new Set();
         for (let i = 1; i < cmdTokens.length; i++) {
           const t = cmdTokens[i];
-          if (t === '--plan' && cmdTokens[i + 1]) {
+          if ((t === '--plan' || t === '--manifest') && cmdTokens[i + 1]) {
             referencedPlanNames.add(path.basename(cmdTokens[i + 1]));
           } else if (t.startsWith('--plan=')) {
             referencedPlanNames.add(path.basename(t.slice('--plan='.length)));
+          } else if (t.startsWith('--manifest=')) {
+            referencedPlanNames.add(path.basename(t.slice('--manifest='.length)));
           }
         }
 

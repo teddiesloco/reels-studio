@@ -1,71 +1,94 @@
-# Reels Studio v2.1 Production Playbook (MIT)
+# Reels Studio v2.2 Production Playbook (MIT)
 
-Concise end-to-end recipes for AI coding agents (Claude Code, Codex, Antigravity, DSH).
+Concise end-to-end recipes for AI coding agents (Claude Code, Codex, Antigravity, DSH) across all 15 active modules.
 
-## Recipe 1: 1-Command Auto-Edit + CapCut Desktop Export (0 API Keys)
+## Recipe 1: Fast Talking-Head Post-Production (Cut Silence -> Voice Enhance -> Mobile Copy)
+```bash
+# 1. Validate Vietnamese script before recording (hook <= 8 words, caption length, claim guard)
+reels vi-script --text @script.txt --target-sec 45
+
+# 2. Trim dead air cleanly without re-recording
+reels cut-silence ./raw-talk.mp4 --out ./work/tight.mp4 --noise -35 --min-silence 0.45 --pad 0.08
+
+# 3. Studio voice chain (highpass + compressor + EQ + 2-pass linear -14 LUFS, preserves video stream)
+reels audio-enhance ./work/tight.mp4 --out ./work/clean.mp4 --preset podcast --lufs -14
+
+# 4. Export lightweight <20 MB mobile copy for Zalo/Telegram/AirDrop preview
+reels mobile-copy ./work/clean.mp4 --out ./work/preview-zalo.mp4 --max-mb 20 --max-width 720
+```
+
+## Recipe 2: 1-Command Auto-Edit + CapCut Desktop Export (0 API Keys)
 ```bash
 # List all 8 viral concepts (podcast-2face, text-reel-6s, dictionary-series, receipt-story, three-levels, tiny-text-zoom, motion-comic, illustrated-explainer)
-reels-studio concept ls
+reels concept ls
 
 # Run full local edit on a folder of raw clips/images: DSP bed+SFX -> compose (-14 LUFS) -> deliver (12-frame contact sheet) -> QC -> CapCut draft
-reels-studio auto-edit ./raw-clips \
+reels auto-edit ./raw-clips \
   --out ./work/auto-ep01 \
   --concept illustrated-explainer \
   --title "3 STEPS TO SHIP FASTER" \
   --bpm 116 --duration 12 --aspect 9:16 --capcut
 
 # Or scaffold a concept HTML/SRT/timeline workspace first
-reels-studio concept scaffold dictionary-series --topic "Vibe Coding" --out ./work/dict-01 --episode 1 --lang vi
+reels concept scaffold dictionary-series --topic "Vibe Coding" --out ./work/dict-01 --episode 1 --lang vi
 ```
 
-## Recipe 2: Multi-Model AI Storyboard + Image/Video Hub
+## Recipe 3: Bounded-Concurrency Batch Pipeline (RAM-Safe for 8 GB Laptops)
+```bash
+# Preview job queue without running FFmpeg
+reels batch --manifest ./work/batch.json --concurrency 2 --dry-run
+
+# Execute manifest with bounded concurrency (1..4, default 2) and per-job error isolation
+reels batch --manifest ./work/batch.json --concurrency 2
+```
+
+## Recipe 4: Multi-Model AI Storyboard + Image/Video Hub
 ```bash
 # 1. Generate deterministic storyboard.json + character-sheet.json
-reels-studio storyboard --topic "AI Video Crew" --out ./work/sb --scenes 5 --aspect 9:16 --lang vi
+reels storyboard --topic "AI Video Crew" --out ./work/sb --scenes 5 --aspect 9:16 --lang vi
 
 # 2. Check available swappable providers (pollinations = free 0-key; openai-compat/gemini/fal/openrouter = BYOK)
-reels-studio image ls
-reels-studio video-ai ls
+reels image ls
+reels video-ai ls
 
 # 3. Preview request cleanly with --dry-run, then generate plates
-reels-studio image create --prompt "Editorial studio shot, cyan rim light" --out ./work/plate-01.png --provider pollinations --aspect 9:16 --dry-run
-reels-studio video-ai create --prompt "Smooth dolly reveal of desk studio" --out ./work/shot-01.mp4 --provider veo --duration 5 --dry-run
+reels image create --prompt "Editorial studio shot, warm rim light" --out ./work/plate-01.png --provider pollinations --aspect 9:16 --dry-run
+reels video-ai create --prompt "Smooth dolly reveal of desk studio" --out ./work/shot-01.mp4 --provider veo --duration 5 --dry-run
 ```
 
-## Recipe 3: Podcast 2-Face Viral Shorts (16:9 -> 9:16)
+## Recipe 5: Podcast 2-Face Viral Shorts (16:9 -> 9:16)
 ```bash
-reels-studio inspect podcast.mp4 --out-dir ./work/qc
-reels-studio transcribe podcast.mp4 --out ./work/stt --srt-in podcast.srt
-reels-studio viral-score ./work/stt/transcript.json --top 3 --min-sec 15 --max-sec 60 --out ./work/picks.json
+reels inspect podcast.mp4 --out-dir ./work/qc
+reels transcribe podcast.mp4 --out ./work/stt --srt-in podcast.srt
+reels viral-score ./work/stt/transcript.json --top 3 --min-sec 15 --max-sec 60 --out ./work/picks.json
 
-reels-studio split-podcast podcast.mp4 \
+reels split-podcast podcast.mp4 \
   --out ./work/short-01.mp4 --start 12 --end 45 --layout split-2face \
   --subs ./work/stt/transcript.srt --style hormozi --highlight "secret,mistake,free" \
   --title "3 MISTAKES KILLING RETENTION"
 
-reels-studio check ./work/short-01.mp4 --size 1080x1920 --fps 30 --lufs -14
-reels-studio deliver ./work/short-01.mp4 --out ./work/final-01.mp4
+reels check ./work/short-01.mp4 --size 1080x1920 --fps 30 --lufs -14
+reels deliver ./work/short-01.mp4 --out ./work/final-01.mp4
 ```
 
-## Recipe 4: B-Roll + Offline DSP Synth Reels + CapCut Export
+## Recipe 6: B-Roll + Offline DSP Synth Reels + Privacy Redaction + Local Studio + VPS Offload
 ```bash
-reels-studio broll "tokyo night street" --source wikimedia --limit 4 --download ./work/broll
-reels-studio synth bed --out ./work/bed.wav --duration 20 --bpm 116 --seed reel-tokyo --key Am
-reels-studio synth sfx --name whoosh --out ./work/whoosh.wav --duration 0.6
-reels-studio mix --plan ./work/mix.json --out ./work/master.wav
-reels-studio compose --plan ./work/timeline.json --out ./work/reel.mp4 --aspect 9:16
-reels-studio capcut export --plan ./work/timeline.json --out ./work/capcut-draft --name "TokyoReel"
-```
+reels broll "tokyo night street" --source wikimedia --limit 4 --download ./work/broll
+reels synth bed --out ./work/bed.wav --duration 20 --bpm 116 --seed reel-tokyo --key Am
+reels synth sfx --name whoosh --out ./work/whoosh.wav --duration 0.6
+reels mix --plan ./work/mix.json --out ./work/master.wav
+reels compose --plan ./work/timeline.json --out ./work/reel.mp4 --aspect 9:16
+reels capcut export --plan ./work/timeline.json --out ./work/capcut-draft --name "TokyoReel"
 
-## Recipe 5: Privacy Redaction, SHA-256 Review Gates, Local Studio & VPS Offload
-```bash
-reels-studio redact apply --input ./work/demo.mp4 --regions 40,40,300,120 --out ./work/demo-clean.mp4 --project ./work
-reels-studio redact gate --project ./work --files ./work/demo-clean.mp4
-reels-studio review stamp --project ./work --gate B --author editor --reviewer producer --files ./work/final-01.mp4
-reels-studio studio --project ./work --port 7717
+reels redact apply --input ./work/demo.mp4 --regions 40,40,300,120 --out ./work/demo-clean.mp4 --project ./work
+reels redact gate --project ./work --files ./work/demo-clean.mp4
+reels review stamp --project ./work --gate B --author editor --reviewer producer --files ./work/final-01.mp4
+
+# Open Local Review Studio (127.0.0.1 + token, Safe-Zone 9:16 HUD, Pin Scrubber, Space/Arrows/P shortcuts)
+reels studio --project ./work --port 7717
 
 # Offload heavy renders to Linux VPS
-reels-studio remote --host vps-cloud --upload ./raw-podcast.mp4 \
+reels remote --host vps-cloud --upload ./raw-podcast.mp4 \
   --remote-workdir reels-studio-jobs/ep01 \
   --cmd "split-podcast raw-podcast.mp4 --out short.mp4 --layout split-2face" \
   --pull short.mp4 --pull-dir ./out
