@@ -1,0 +1,22 @@
+{
+  "ok": true,
+  "command": "voice",
+  "provider": "say",
+  "voice": "vi-VN-HoaiMyNeural",
+  "audio_path": "/Users/macbook/Claude/Projects/AgentSea/products/agentcut/demo-out/raw/story_voice.mp3",
+  "srt_path": "/Users/macbook/Claude/Projects/AgentSea/products/agentcut/demo-out/raw/story_voice.srt",
+  "duration_sec": 11.912,
+  "segment_count": 2,
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 3.504,
+      "text": "Chỉ cần thả file thô vào phòng dựng AgentCut."
+    },
+    {
+      "start": 3.504,
+      "end": 11.912,
+      "text": "Hệ thống tự tải B-roll miễn phí, lồng giọng đọc tiếng Việt, gắn phụ đề nổi bật và xuất video dọc chuẩn 9 16."
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "name": "agentcut",
+  "version": "2.0.0",
+  "description": "Open-source modular AI-agent video editing studio (MIT, Node.js ESM, zero runtime dependencies)",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "agentcut": "./bin/agentcut.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test tests/agentcut-v2.test.mjs",
+    "test:mutants": "node tests/mutant-gate.mjs"
+  },
+  "files": [
+    "bin/",
+    "engine/",
+    "skills/",
+    "LICENSE",
+    "README.md"
+  ],
+  "keywords": [
+    "video-editing",
+    "ffmpeg",
+    "mcp",
+    "ai-agents",
+    "podcast",
+    "shorts",
+    "subtitles",
+    "dsp"
+  ]
+}

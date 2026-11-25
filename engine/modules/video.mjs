@@ -1,0 +1,1099 @@
+// AgentCut v2.0 — Video Module: compose, split-podcast, sub, 2-pass linear loudnorm, ASS subtitles
+
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { AgentCutError, ERROR_CODES } from '../core/errors.mjs';
+import { runCmd } from '../core/exec.mjs';
+import { VERSION, ZERO_PAYWALL, ZERO_WATERMARK } from '../core/kernel.mjs';
+import {
+  guardNotOverwriteSource,
+  safeWriteText,
+  sha256File,
+  withSafeTempDir,
+} from '../core/paths.mjs';
+import { parseSrtOrVtt } from './speech.mjs';
+
+const ASPECT_MAP = Object.freeze({
+  '9:16': { width: 1080, height: 1920 },
+  '16:9': { width: 1920, height: 1080 },
+  '1:1': { width: 1080, height: 1080 },
+});
+
+const SUB_STYLES = new Set(['karaoke', 'hormozi', 'editorial', 'clean']);
+const SUB_POSITIONS = new Set(['bottom_safe', 'center_seam']);
+const PODCAST_LAYOUTS = new Set(['split-2face', 'active-speaker', 'single-center']);
+const IMAGE_EXT_RE = /\.(png|jpg|jpeg|webp|bmp)$/i;
+
+export async function probeMedia(filePath) {
+  const abs = path.resolve(filePath);
+  const res = await runCmd(
+    'ffprobe',
+    ['-v', 'error', '-show_format', '-show_streams', '-of', 'json', abs],
+    { timeoutMs: 20_000, errorCode: ERROR_CODES.SOURCE_INVALID },
+  );
+  let parsed;
+  try {
+    parsed = JSON.parse(res.stdout);
+  } catch {
+    throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Cannot parse ffprobe output for ${filePath}`);
+  }
+  const streams = Array.isArray(parsed.streams) ? parsed.streams : [];
+  const videoStream = streams.find((s) => s.codec_type === 'video') || null;
+  const audioStream = streams.find((s) => s.codec_type === 'audio') || null;
+  const formatDur = Number.parseFloat(parsed.format?.duration || '0') || 0;
+  const videoDur = Number.parseFloat(videoStream?.duration || String(formatDur)) || formatDur;
+  const audioDur = audioStream ? (Number.parseFloat(audioStream.duration || String(formatDur)) || formatDur) : 0;
+
+  let fps = null;
+  const rateStr = videoStream?.avg_frame_rate || videoStream?.r_frame_rate;
+  if (rateStr && rateStr.includes('/')) {
+    const [n, d] = rateStr.split('/').map(Number);
+    if (Number.isFinite(n) && Number.isFinite(d) && d > 0) fps = Number((n / d).toFixed(3));
+  }
+
+  return {
+    file: abs,
+    duration: formatDur || videoDur || audioDur,
+    videoDuration: videoDur,
+    audioDuration: audioDur,
+    videoStream,
+    audioStream,
+    width: videoStream ? Number(videoStream.width) : null,
+    height: videoStream ? Number(videoStream.height) : null,
+    fps,
+    format: parsed.format || {},
+  };
+}
+
+export async function measureLoudness(filePath, opts = {}) {
+  const { targetLufs = -14, truePeak = -1.5, lra = 11 } = opts;
+  const res = await runCmd(
+    'ffmpeg',
+    [
+      '-hide_banner', '-nostats',
+      '-i', path.resolve(filePath),
+      '-af', `loudnorm=I=${targetLufs}:TP=${truePeak}:LRA=${lra}:print_format=json`,
+      '-f', 'null', '-',
+    ],
+    { timeoutMs: 90_000, allowFail: true },
+  );
+  const matches = [...String(res.stderr || '').matchAll(/\{[\s\S]*?"input_i"[\s\S]*?\}/g)];
+  if (!matches.length) {
+    return { silent: true, input_i: null, input_tp: null, input_lra: null, input_thresh: null, target_offset: null };
+  }
+  try {
+    const raw = JSON.parse(matches[matches.length - 1][0]);
+    const parsedI = Number.parseFloat(raw.input_i);
+    const parsedTp = Number.parseFloat(raw.input_tp);
+    const parsedLra = Number.parseFloat(raw.input_lra);
+    const parsedThresh = Number.parseFloat(raw.input_thresh);
+    const parsedOffset = Number.parseFloat(raw.target_offset);
+    const silent = !Number.isFinite(parsedI) || !Number.isFinite(parsedTp) || !Number.isFinite(parsedThresh);
+    return {
+      silent,
+      input_i: silent ? null : parsedI,
+      input_tp: silent ? null : parsedTp,
+      input_lra: Number.isFinite(parsedLra) ? parsedLra : 0,
+      input_thresh: silent ? null : parsedThresh,
+      target_offset: Number.isFinite(parsedOffset) ? parsedOffset : 0,
+    };
+  } catch {
+    return { silent: true, input_i: null, input_tp: null, input_lra: null, input_thresh: null, target_offset: null };
+  }
+}
+
+export function buildLinearLoudnormFilter(measured, opts = {}) {
+  const { targetLufs = -14, truePeak = -1.5, lra = 11 } = opts;
+  if (!measured || measured.silent || !Number.isFinite(measured.input_i)) {
+    return null;
+  }
+  return [
+    `loudnorm=I=${targetLufs}`,
+    `TP=${truePeak}`,
+    `LRA=${lra}`,
+    `measured_I=${measured.input_i}`,
+    `measured_TP=${measured.input_tp}`,
+    `measured_LRA=${measured.input_lra}`,
+    `measured_thresh=${measured.input_thresh}`,
+    `offset=${measured.target_offset}`,
+    `linear=true`,
+    `print_format=summary`,
+  ].join(':');
+}
+
+function formatAssTime(sec) {
+  const s = Math.max(0, Number(sec) || 0);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const wholeSec = Math.floor(s % 60);
+  const cs = Math.min(99, Math.round((s - Math.floor(s)) * 100));
+  return `${h}:${String(m).padStart(2, '0')}:${String(wholeSec).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
+}
+
+function escapeAssText(text) {
+  return String(text || '')
+    .replace(/\\/g, '\\\\')
+    .replace(/\{/g, '\\{')
+    .replace(/\}/g, '\\}')
+    .replace(/\r?\n/g, '\\N');
+}
+
+function formatHighlightedWords(text, highlightSet, styleName, durationSec) {
+  const tokens = String(text || '').trim().split(/\s+/).filter(Boolean);
+  if (!tokens.length) return '';
+
+  const totalChars = tokens.reduce((acc, w) => acc + Math.max(1, w.length), 0);
+  const totalCs = Math.max(10, Math.round(durationSec * 100));
+  const accentColor = styleName === 'hormozi' ? '&H0000F0FF&' : '&H0066FF99&';
+
+  return tokens
+    .map((tok) => {
+      const escaped = escapeAssText(tok);
+      const core = tok
+        .replace(/^[\p{P}\p{S}]+/u, '')
+        .replace(/[\p{P}\p{S}]+$/u, '')
+        .toLowerCase();
+      const isHit = core.length > 0 && highlightSet.has(core);
+      const cs = Math.max(5, Math.round((Math.max(1, tok.length) / totalChars) * totalCs));
+
+      if (styleName === 'karaoke') {
+        return isHit
+          ? `{\\kf${cs}\\c${accentColor}\\b1}${escaped}{\\r}`
+          : `{\\kf${cs}}${escaped}`;
+      }
+      if (isHit) {
+        return `{\\c${accentColor}\\b1}${escaped}{\\r}`;
+      }
+      return escaped;
+    })
+    .join(' ');
+}
+
+export function buildAssContent(cues, opts = {}) {
+  const {
+    width = 1080,
+    height = 1920,
+    style = 'karaoke',
+    position = 'bottom_safe',
+    highlightWords = [],
+    title = '',
+    titleDuration = 0,
+  } = opts;
+
+  const styleName = SUB_STYLES.has(style) ? style : 'karaoke';
+  const posName = SUB_POSITIONS.has(position) ? position : 'bottom_safe';
+  const alignment = posName === 'center_seam' ? 5 : 2;
+  const marginV = posName === 'center_seam' ? 0 : Math.round(height * 0.165);
+  const marginH = Math.round(width * 0.08);
+  const fontSize = Math.round(
+    (styleName === 'hormozi' ? 68 : styleName === 'editorial' ? 54 : styleName === 'clean' ? 50 : 60) *
+      (width / 1080),
+  );
+  const outline = styleName === 'hormozi' ? 5 : styleName === 'clean' ? 2 : 3;
+  const shadow = styleName === 'clean' ? 0 : 2;
+  const bold = styleName === 'hormozi' || styleName === 'karaoke' ? -1 : 0;
+  const primaryColor = styleName === 'karaoke' ? '&H0000E5FF&' : '&H00FFFFFF&';
+  const secondaryColor = '&H00FFFFFF&';
+  const backColor = styleName === 'editorial' ? '&H99000000&' : '&H64000000&';
+  const borderStyle = styleName === 'editorial' ? 3 : 1;
+
+  const titleSize = Math.round(52 * (width / 1080));
+  const titleMarginV = Math.round(height * 0.075);
+
+  const highlightSet = new Set(
+    (highlightWords || []).map((w) => String(w).trim().toLowerCase()).filter(Boolean),
+  );
+
+  const header = [
+    '[Script Info]',
+    'ScriptType: v4.00+',
+    `PlayResX: ${width}`,
+    `PlayResY: ${height}`,
+    'WrapStyle: 1',
+    'ScaledBorderAndShadow: yes',
+    '',
+    '[V4+ Styles]',
+    'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
+    `Style: Default,DejaVu Sans,${fontSize},${primaryColor},${secondaryColor},&H00000000&,${backColor},${bold},0,0,0,100,100,0,0,${borderStyle},${outline},${shadow},${alignment},${marginH},${marginH},${marginV},1`,
+    `Style: HookBanner,DejaVu Sans,${titleSize},&H0000F0FF&,&H00FFFFFF&,&H00000000&,&HAA101828&,-1,0,0,0,100,100,0,0,3,4,0,8,${marginH},${marginH},${titleMarginV},1`,
+    '',
+    '[Events]',
+    'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+  ];
+
+  const events = [];
+  if (title && title.trim()) {
+    const endT = titleDuration > 0 ? titleDuration : Math.max(4, cues.length ? cues[cues.length - 1].end : 4);
+    events.push(`Dialogue: 1,${formatAssTime(0)},${formatAssTime(endT)},HookBanner,,0,0,0,,${escapeAssText(title.trim())}`);
+  }
+
+  for (const cue of cues || []) {
+    const start = Number(cue.start) || 0;
+    const end = Number(cue.end) || start + 0.5;
+    if (end <= start) continue;
+    const body = formatHighlightedWords(cue.text, highlightSet, styleName, end - start);
+    events.push(`Dialogue: 0,${formatAssTime(start)},${formatAssTime(end)},Default,,0,0,0,,${body}`);
+  }
+
+  return `${header.join('\n')}\n${events.join('\n')}\n`;
+}
+
+export function escapeFfmpegFilterPath(filePath) {
+  return String(filePath)
+    .replace(/\\/g, '\\\\')
+    .replace(/:/g, '\\:')
+    .replace(/'/g, "\\'")
+    .replace(/\[/g, '\\[')
+    .replace(/\]/g, '\\]')
+    .replace(/,/g, '\\,')
+    .replace(/;/g, '\\;');
+}
+
+export function atomicMoveToOutput(srcTmpFile, destPath) {
+  const absDest = path.resolve(destPath);
+  const dir = path.dirname(absDest);
+
+  try {
+    const st = fs.lstatSync(absDest);
+    if (st.isSymbolicLink()) {
+      throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Refusing to overwrite symlink: ${absDest}`);
+    }
+    if (st.isDirectory()) {
+      throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Output path is a directory: ${absDest}`);
+    }
+    if (st.nlink > 1) {
+      throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Refusing to clobber hardlinked output: ${absDest}`);
+    }
+  } catch (err) {
+    if (err instanceof AgentCutError) throw err;
+    if (err.code !== 'ENOENT') {
+      throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Cannot inspect output path: ${err.message}`);
+    }
+  }
+
+  fs.mkdirSync(dir, { recursive: true });
+  const stagePath = path.join(dir, `.${path.basename(absDest)}.tmp-${process.pid}-${crypto.randomBytes(6).toString('hex')}`);
+  try {
+    fs.copyFileSync(srcTmpFile, stagePath, fs.constants.COPYFILE_EXCL);
+    fs.renameSync(stagePath, absDest);
+    return absDest;
+  } catch (err) {
+    try {
+      fs.rmSync(stagePath, { force: true });
+    } catch {}
+    if (err instanceof AgentCutError) throw err;
+    throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Failed to finalize output "${absDest}": ${err.message}`);
+  }
+}
+
+export function writeProvenance(outPath, { command, sources = [], settings = {} }) {
+  const provPath = `${path.resolve(outPath)}.provenance.json`;
+  const sourceEntries = [];
+  const seen = new Set();
+  for (const s of sources) {
+    if (!s || seen.has(s)) continue;
+    seen.add(s);
+    const abs = path.resolve(s);
+    sourceEntries.push({
+      path: abs,
+      sha256: fs.existsSync(abs) && fs.statSync(abs).isFile() ? sha256File(abs) : null,
+    });
+  }
+  const payload = {
+    agentcut_version: VERSION,
+    license: 'MIT',
+    zero_watermark: ZERO_WATERMARK,
+    zero_paywall: ZERO_PAYWALL,
+    created_at: new Date().toISOString(),
+    command,
+    output: path.resolve(outPath),
+    output_sha256: sha256File(outPath),
+    sources: sourceEntries,
+    settings,
+  };
+  safeWriteText(provPath, `${JSON.stringify(payload, null, 2)}\n`);
+  return provPath;
+}
+
+function validateHighlightWords(raw, label) {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) {
+    throw new AgentCutError(
+      ERROR_CODES.INPUT_INVALID,
+      `${label} must be an array of strings (received ${raw === null ? 'null' : typeof raw})`,
+    );
+  }
+  for (let i = 0; i < raw.length; i++) {
+    if (typeof raw[i] !== 'string') {
+      throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `${label}[${i}] must be a string`);
+    }
+  }
+  return raw;
+}
+
+function validateComposePlan(plan, baseDir, flags) {
+  if (!plan || typeof plan !== 'object' || Array.isArray(plan)) {
+    throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'Timeline plan must be a JSON object');
+  }
+
+  // Strictly enforce @zero-watermark = true (BR-agentcut-v2-001)
+  if (plan.watermark !== undefined && plan.watermark !== false && plan.watermark !== null) {
+    throw new AgentCutError(
+      ERROR_CODES.INPUT_INVALID,
+      'Watermarking is permanently disabled in AgentCut v2 (watermark: true is rejected).',
+      { exitCode: 2, hint: 'Remove "watermark" or set it to false.' },
+    );
+  }
+
+  const aspect = String(flags.aspect || plan.aspect || '9:16');
+  const dims = ASPECT_MAP[aspect];
+  if (!dims) {
+    throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `Unsupported aspect ratio: "${aspect}" (use 9:16, 16:9, or 1:1)`);
+  }
+
+  const fps = plan.fps === undefined ? 30 : Number(plan.fps);
+  if (!Number.isFinite(fps) || fps < 1 || fps > 120) {
+    throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'timeline.fps must be a finite number between 1 and 120');
+  }
+
+  if (!Array.isArray(plan.clips) || plan.clips.length === 0) {
+    throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'timeline.clips must be a non-empty array');
+  }
+
+  const clips = plan.clips.map((c, idx) => {
+    if (!c || typeof c !== 'object' || Array.isArray(c)) {
+      throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `clips[${idx}] must be an object`);
+    }
+    if (typeof c.src !== 'string' || !c.src.trim()) {
+      throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `clips[${idx}].src must be a non-empty string`);
+    }
+    const start = c.start === undefined ? 0 : Number(c.start);
+    const end = c.end === undefined ? null : Number(c.end);
+    const duration = c.duration === undefined ? null : Number(c.duration);
+    if (!Number.isFinite(start) || start < 0) {
+      throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `clips[${idx}].start must be a finite number >= 0`);
+    }
+    if (end !== null && (!Number.isFinite(end) || end <= start)) {
+      throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `clips[${idx}].end must be > start`);
+    }
+    if (duration !== null && (!Number.isFinite(duration) || duration <= 0)) {
+      throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `clips[${idx}].duration must be > 0`);
+    }
+    return {
+      src: path.resolve(baseDir, c.src),
+      start,
+      end,
+      duration,
+      ken_burns: Boolean(c.ken_burns),
+    };
+  });
+
+  const topHighlights = validateHighlightWords(plan.highlight_words, 'highlight_words');
+
+  let voiceover = null;
+  if (plan.voiceover !== undefined && plan.voiceover !== null) {
+    if (typeof plan.voiceover === 'string' && plan.voiceover.trim()) {
+      voiceover = { src: path.resolve(baseDir, plan.voiceover), gain_db: 0 };
+    } else if (typeof plan.voiceover === 'object' && typeof plan.voiceover.src === 'string' && plan.voiceover.src.trim()) {
+      const g = plan.voiceover.gain_db === undefined ? 0 : Number(plan.voiceover.gain_db);
+      if (!Number.isFinite(g)) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'voiceover.gain_db must be finite');
+      voiceover = { src: path.resolve(baseDir, plan.voiceover.src), gain_db: g };
+    } else {
+      throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'voiceover must be a path string or { src }');
+    }
+  }
+
+  let music = null;
+  if (plan.music !== undefined && plan.music !== null) {
+    if (typeof plan.music === 'string' && plan.music.trim()) {
+      music = { src: path.resolve(baseDir, plan.music), gain_db: -12 };
+    } else if (typeof plan.music === 'object' && typeof plan.music.src === 'string' && plan.music.src.trim()) {
+      const g = plan.music.gain_db === undefined ? -12 : Number(plan.music.gain_db);
+      if (!Number.isFinite(g)) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'music.gain_db must be finite');
+      music = { src: path.resolve(baseDir, plan.music.src), gain_db: g };
+    } else {
+      throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'music must be a path string or { src }');
+    }
+  }
+
+  let subtitles = null;
+  if (plan.subtitles !== undefined && plan.subtitles !== null) {
+    if (typeof plan.subtitles === 'string' && plan.subtitles.trim()) {
+      subtitles = {
+        src: path.resolve(baseDir, plan.subtitles),
+        style: 'karaoke',
+        position: 'bottom_safe',
+        highlight_words: topHighlights,
+      };
+    } else if (typeof plan.subtitles === 'object' && typeof plan.subtitles.src === 'string' && plan.subtitles.src.trim()) {
+      const st = String(plan.subtitles.style || 'karaoke');
+      const pos = String(plan.subtitles.position || 'bottom_safe');
+      if (!SUB_STYLES.has(st)) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `Unknown subtitle style: "${st}"`);
+      if (!SUB_POSITIONS.has(pos)) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `Unknown subtitle position: "${pos}"`);
+      const subHighlights =
+        plan.subtitles.highlight_words !== undefined
+          ? validateHighlightWords(plan.subtitles.highlight_words, 'subtitles.highlight_words')
+          : topHighlights;
+      subtitles = {
+        src: path.resolve(baseDir, plan.subtitles.src),
+        style: st,
+        position: pos,
+        highlight_words: subHighlights,
+      };
+    } else {
+      throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'subtitles must be a path string or { src, style?, highlight_words? }');
+    }
+  }
+
+  let overlay = null;
+  if (plan.overlay !== undefined && plan.overlay !== null) {
+    if (typeof plan.overlay === 'string' && plan.overlay.trim()) {
+      overlay = { src: path.resolve(baseDir, plan.overlay) };
+    } else if (typeof plan.overlay === 'object' && typeof plan.overlay.src === 'string' && plan.overlay.src.trim()) {
+      overlay = { src: path.resolve(baseDir, plan.overlay.src) };
+    } else {
+      throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'overlay must be a path string or { src }');
+    }
+  }
+
+  const title = flags.concept ? String(flags.concept) : typeof plan.title === 'string' ? plan.title : '';
+
+  return { aspect, width: dims.width, height: dims.height, fps, clips, voiceover, music, subtitles, overlay, title };
+}
+
+export default {
+  name: 'video',
+  version: '2.0.0',
+  provides: ['video'],
+  needs: ['media', 'audio'],
+
+  register(api) {
+    api.registerService('video', {
+      probeMedia,
+      measureLoudness,
+      buildLinearLoudnormFilter,
+      buildAssContent,
+      escapeFfmpegFilterPath,
+      atomicMoveToOutput,
+      writeProvenance,
+    });
+
+    api.registerCommand({
+      name: 'compose',
+      summary: 'Compile timeline.json into a 0-watermark MP4 with 2-pass linear -14 LUFS & provenance',
+      usage: 'agentcut compose --plan <timeline.json> --out <file.mp4> [--aspect 9:16|16:9|1:1] [--concept <text>] [--no-loudnorm]',
+      async run({ flags }) {
+        const planArg = flags.plan ? String(flags.plan) : '';
+        const outArg = flags.out ? String(flags.out) : '';
+        if (!planArg) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--plan <timeline.json> is required');
+        if (!outArg) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--out <file.mp4> is required');
+
+        const absPlan = path.resolve(planArg);
+        if (!fs.existsSync(absPlan) || !fs.statSync(absPlan).isFile()) {
+          throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Timeline plan not found: ${planArg}`);
+        }
+        let rawPlan;
+        try {
+          rawPlan = JSON.parse(fs.readFileSync(absPlan, 'utf8'));
+        } catch {
+          throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'Invalid JSON in timeline plan');
+        }
+
+        const cfg = validateComposePlan(rawPlan, path.dirname(absPlan), flags);
+        const sources = [absPlan];
+        for (const c of cfg.clips) {
+          if (!fs.existsSync(c.src)) throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Clip not found: ${c.src}`);
+          sources.push(c.src);
+        }
+        if (cfg.voiceover) {
+          if (!fs.existsSync(cfg.voiceover.src)) throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Voiceover not found: ${cfg.voiceover.src}`);
+          sources.push(cfg.voiceover.src);
+        }
+        if (cfg.music) {
+          if (!fs.existsSync(cfg.music.src)) throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Music not found: ${cfg.music.src}`);
+          sources.push(cfg.music.src);
+        }
+        if (cfg.subtitles) {
+          if (!fs.existsSync(cfg.subtitles.src)) throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Subtitles not found: ${cfg.subtitles.src}`);
+          sources.push(cfg.subtitles.src);
+        }
+        if (cfg.overlay) {
+          if (!fs.existsSync(cfg.overlay.src)) throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Overlay not found: ${cfg.overlay.src}`);
+          sources.push(cfg.overlay.src);
+        }
+
+        const absOut = guardNotOverwriteSource(outArg, sources);
+        guardNotOverwriteSource(`${absOut}.provenance.json`, sources);
+        const noLoudnorm = Boolean(flags['no-loudnorm']);
+
+        let totalDur = 0;
+        let loudnormInfo = { applied: false, reason: noLoudnorm ? 'disabled_by_flag' : 'not_run' };
+
+        await withSafeTempDir('agentcut-compose', async (tmpDir) => {
+          const segNames = [];
+
+          for (let i = 0; i < cfg.clips.length; i++) {
+            const clip = cfg.clips[i];
+            const segName = `seg-${String(i).padStart(3, '0')}.mp4`;
+            const segPath = path.join(tmpDir, segName);
+            const isImg = IMAGE_EXT_RE.test(clip.src);
+
+            if (isImg) {
+              const dur = clip.duration ?? (clip.end !== null ? clip.end - clip.start : 3);
+              const frames = Math.max(1, Math.round(dur * cfg.fps));
+              const vf = clip.ken_burns
+                ? `scale=${Math.round(cfg.width * 1.15)}:${Math.round(cfg.height * 1.15)}:force_original_aspect_ratio=increase,crop=${Math.round(cfg.width * 1.15)}:${Math.round(cfg.height * 1.15)},zoompan=z='min(zoom+0.0012,1.12)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${frames}:s=${cfg.width}x${cfg.height}:fps=${cfg.fps},format=yuv420p`
+                : `scale=${cfg.width}:${cfg.height}:force_original_aspect_ratio=increase,crop=${cfg.width}:${cfg.height},fps=${cfg.fps},format=yuv420p`;
+
+              await runCmd(
+                'ffmpeg',
+                [
+                  '-y', '-hide_banner', '-loglevel', 'error',
+                  '-loop', '1', '-t', dur.toFixed(3), '-i', clip.src,
+                  '-f', 'lavfi', '-t', dur.toFixed(3), '-i', 'anullsrc=r=48000:cl=stereo',
+                  '-vf', vf,
+                  '-shortest',
+                  '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p',
+                  '-c:a', 'aac', '-ar', '48000', '-ac', '2', '-b:a', '192k',
+                  segPath,
+                ],
+                { timeoutMs: 120_000 },
+              );
+            } else {
+              const info = await probeMedia(clip.src);
+              if (!info.videoStream) {
+                throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Clip has no video stream: ${clip.src}`);
+              }
+              const args = ['-y', '-hide_banner', '-loglevel', 'error'];
+              if (clip.start > 0) args.push('-ss', clip.start.toFixed(3));
+              if (clip.end !== null) {
+                args.push('-t', (clip.end - clip.start).toFixed(3));
+              } else if (clip.duration !== null) {
+                args.push('-t', clip.duration.toFixed(3));
+              }
+              args.push('-i', clip.src);
+
+              const vf = `scale=${cfg.width}:${cfg.height}:force_original_aspect_ratio=increase,crop=${cfg.width}:${cfg.height},fps=${cfg.fps},format=yuv420p`;
+              if (info.audioStream) {
+                args.push(
+                  '-vf', vf,
+                  '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p',
+                  '-c:a', 'aac', '-ar', '48000', '-ac', '2', '-b:a', '192k',
+                  segPath,
+                );
+              } else {
+                const segDur = clip.duration ?? (clip.end !== null ? clip.end - clip.start : info.videoDuration || 3);
+                args.push(
+                  '-f', 'lavfi', '-t', segDur.toFixed(3), '-i', 'anullsrc=r=48000:cl=stereo',
+                  '-map', '0:v:0', '-map', '1:a:0',
+                  '-vf', vf,
+                  '-shortest',
+                  '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p',
+                  '-c:a', 'aac', '-ar', '48000', '-ac', '2', '-b:a', '192k',
+                  segPath,
+                );
+              }
+              await runCmd('ffmpeg', args, { timeoutMs: 180_000 });
+            }
+            segNames.push(segName);
+          }
+
+          // Relative segment paths inside concat.txt (immune to quoting bugs)
+          const concatTxt = path.join(tmpDir, 'concat.txt');
+          fs.writeFileSync(concatTxt, `${segNames.map((n) => `file '${n}'`).join('\n')}\n`, 'utf8');
+
+          const concatMp4 = path.join(tmpDir, 'concat.mp4');
+          await runCmd(
+            'ffmpeg',
+            [
+              '-y', '-hide_banner', '-loglevel', 'error',
+              '-f', 'concat', '-safe', '0', '-i', 'concat.txt',
+              '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p',
+              '-c:a', 'aac', '-ar', '48000', '-ac', '2', '-b:a', '192k',
+              concatMp4,
+            ],
+            { cwd: tmpDir, timeoutMs: 180_000 },
+          );
+
+          // Anchor total_dur strictly to the probed concatenated video track duration
+          const concatInfo = await probeMedia(concatMp4);
+          totalDur = Number((concatInfo.videoDuration || concatInfo.duration || 1).toFixed(3));
+
+          // Build mixed master audio locked strictly to totalDur
+          const rawAudioWav = path.join(tmpDir, 'audio-raw.wav');
+          if (!cfg.voiceover && !cfg.music) {
+            await runCmd(
+              'ffmpeg',
+              [
+                '-y', '-hide_banner', '-loglevel', 'error',
+                '-i', concatMp4,
+                '-af', `aformat=sample_rates=48000:channel_layouts=stereo,apad=whole_dur=${totalDur.toFixed(3)},atrim=0:${totalDur.toFixed(3)},asetpts=PTS-STARTPTS`,
+                '-vn', '-c:a', 'pcm_s16le', rawAudioWav,
+              ],
+              { timeoutMs: 90_000 },
+            );
+          } else {
+            const aInputs = [];
+            const aFilters = [];
+            const mixInputs = [];
+            let idx = 0;
+
+            if (cfg.voiceover) {
+              const vIdx = idx++;
+              aInputs.push('-i', cfg.voiceover.src);
+              const g = cfg.voiceover.gain_db !== 0 ? `,volume=${cfg.voiceover.gain_db}dB` : '';
+              aFilters.push(
+                `[${vIdx}:a]aformat=sample_rates=48000:channel_layouts=stereo${g},apad=whole_dur=${totalDur.toFixed(3)},atrim=0:${totalDur.toFixed(3)},asetpts=PTS-STARTPTS[v_raw]`,
+              );
+              if (cfg.music) {
+                aFilters.push('[v_raw]asplit=2[v_main][v_sc]');
+                mixInputs.push('[v_main]');
+              } else {
+                mixInputs.push('[v_raw]');
+              }
+            } else {
+              // Keep original clip audio underneath music if no separate voiceover
+              const cIdx = idx++;
+              aInputs.push('-i', concatMp4);
+              aFilters.push(
+                `[${cIdx}:a]aformat=sample_rates=48000:channel_layouts=stereo,apad=whole_dur=${totalDur.toFixed(3)},atrim=0:${totalDur.toFixed(3)},asetpts=PTS-STARTPTS[v_raw]`,
+              );
+              aFilters.push('[v_raw]asplit=2[v_main][v_sc]');
+              mixInputs.push('[v_main]');
+            }
+
+            if (cfg.music) {
+              const mIdx = idx++;
+              aInputs.push('-stream_loop', '-1', '-i', cfg.music.src);
+              aFilters.push(
+                `[${mIdx}:a]aformat=sample_rates=48000:channel_layouts=stereo,volume=${cfg.music.gain_db}dB,atrim=0:${totalDur.toFixed(3)},asetpts=PTS-STARTPTS[m_pre]`,
+              );
+              aFilters.push(
+                `[m_pre][v_sc]sidechaincompress=threshold=0.03:ratio=6:attack=25:release=250:makeup=1[m_duck]`,
+              );
+              mixInputs.push('[m_duck]');
+            }
+
+            const fadeDur = Math.min(0.4, totalDur * 0.15);
+            const fadeExpr = fadeDur > 0.05 ? `,afade=t=out:st=${Math.max(0, totalDur - fadeDur).toFixed(3)}:d=${fadeDur.toFixed(3)}` : '';
+            if (mixInputs.length === 1) {
+              aFilters.push(`${mixInputs[0]}alimiter=limit=0.95${fadeExpr}[amix_out]`);
+            } else {
+              aFilters.push(`${mixInputs.join('')}amix=inputs=${mixInputs.length}:duration=first:normalize=0,alimiter=limit=0.95${fadeExpr}[amix_out]`);
+            }
+
+            await runCmd(
+              'ffmpeg',
+              [
+                '-y', '-hide_banner', '-loglevel', 'error',
+                ...aInputs,
+                '-filter_complex', aFilters.join(';'),
+                '-map', '[amix_out]',
+                '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le',
+                rawAudioWav,
+              ],
+              { timeoutMs: 120_000 },
+            );
+          }
+
+          // 2-pass linear loudnorm (BR-agentcut-v2-002)
+          let finalAudioWav = rawAudioWav;
+          if (!noLoudnorm) {
+            const measured = await measureLoudness(rawAudioWav, { targetLufs: -14, truePeak: -1.5, lra: 11 });
+            const lnFilter = buildLinearLoudnormFilter(measured, { targetLufs: -14, truePeak: -1.5, lra: 11 });
+            if (lnFilter) {
+              const normWav = path.join(tmpDir, 'audio-norm.wav');
+              await runCmd(
+                'ffmpeg',
+                [
+                  '-y', '-hide_banner', '-loglevel', 'error',
+                  '-i', rawAudioWav,
+                  '-af', `${lnFilter},atrim=0:${totalDur.toFixed(3)},asetpts=PTS-STARTPTS`,
+                  '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le',
+                  normWav,
+                ],
+                { timeoutMs: 90_000 },
+              );
+              finalAudioWav = normWav;
+              loudnormInfo = { applied: true, linear: true, target_lufs: -14, measured_i: measured.input_i };
+            } else {
+              loudnormInfo = { applied: false, reason: 'silent_audio' };
+            }
+          }
+
+          // Optional ASS subtitles & title banner staged inside safe tmpDir
+          let assPath = null;
+          if (cfg.subtitles || cfg.title) {
+            const cues = cfg.subtitles ? parseSrtOrVtt(fs.readFileSync(cfg.subtitles.src, 'utf8')) : [];
+            const assText = buildAssContent(cues, {
+              width: cfg.width,
+              height: cfg.height,
+              style: cfg.subtitles?.style || 'karaoke',
+              position: cfg.subtitles?.position || 'bottom_safe',
+              highlightWords: cfg.subtitles?.highlight_words || [],
+              title: cfg.title,
+              titleDuration: totalDur,
+            });
+            assPath = path.join(tmpDir, 'subs.ass');
+            fs.writeFileSync(assPath, assText, 'utf8');
+          }
+
+          // Final video + overlay (eof_action=pass) + ASS + finalAudioWav
+          const finalTmpMp4 = path.join(tmpDir, 'final.mp4');
+          const ffArgs = ['-y', '-hide_banner', '-loglevel', 'error', '-i', concatMp4, '-i', finalAudioWav];
+          const vFilters = [];
+          let curV = '0:v';
+
+          if (cfg.overlay) {
+            ffArgs.push('-i', cfg.overlay.src);
+            vFilters.push(`[2:v]scale=${cfg.width}:${cfg.height}:force_original_aspect_ratio=decrease[ovr]`);
+            vFilters.push(`[${curV}][ovr]overlay=0:0:eof_action=pass[v_ovr]`);
+            curV = 'v_ovr';
+          }
+
+          if (assPath) {
+            vFilters.push(`[${curV}]ass=${escapeFfmpegFilterPath(assPath)}[v_sub]`);
+            curV = 'v_sub';
+          }
+
+          if (vFilters.length > 0) {
+            ffArgs.push('-filter_complex', vFilters.join(';'), '-map', `[${curV}]`, '-map', '1:a:0');
+          } else {
+            ffArgs.push('-map', '0:v:0', '-map', '1:a:0');
+          }
+
+          ffArgs.push(
+            '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p',
+            '-c:a', 'aac', '-ar', '48000', '-ac', '2', '-b:a', '192k',
+            '-movflags', '+faststart',
+            '-t', totalDur.toFixed(3),
+            finalTmpMp4,
+          );
+          await runCmd('ffmpeg', ffArgs, { timeoutMs: 180_000 });
+          atomicMoveToOutput(finalTmpMp4, absOut);
+        });
+
+        const provenance = writeProvenance(absOut, {
+          command: 'compose',
+          sources,
+          settings: {
+            aspect: cfg.aspect,
+            width: cfg.width,
+            height: cfg.height,
+            fps: cfg.fps,
+            duration: totalDur,
+            loudnorm: loudnormInfo,
+          },
+        });
+
+        return {
+          out: absOut,
+          provenance,
+          aspect: cfg.aspect,
+          width: cfg.width,
+          height: cfg.height,
+          fps: cfg.fps,
+          duration: totalDur,
+          watermark: false,
+          loudnorm: loudnormInfo,
+        };
+      },
+    });
+
+    api.registerCommand({
+      name: 'split-podcast',
+      summary: 'Split horizontal podcast into vertical 1080x1920 2-face Shorts with center-seam subs & -14 LUFS',
+      usage: 'agentcut split-podcast <video> --out <file.mp4> [--start 0] [--end N] [--layout split-2face|active-speaker|single-center] [--subs <srt>] [--style hormozi] [--highlight <w1,w2>] [--title <text>] [--no-loudnorm]',
+      async run({ args, flags }) {
+        const videoArg = args[0];
+        const outArg = flags.out ? String(flags.out) : '';
+        if (!videoArg) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'Input podcast video is required');
+        if (!outArg) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--out <file.mp4> is required');
+
+        const absVideo = path.resolve(videoArg);
+        if (!fs.existsSync(absVideo) || !fs.statSync(absVideo).isFile()) {
+          throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Podcast video not found: ${videoArg}`);
+        }
+
+        const layout = String(flags.layout || 'split-2face');
+        if (!PODCAST_LAYOUTS.has(layout)) {
+          throw new AgentCutError(
+            ERROR_CODES.INPUT_INVALID,
+            `Invalid --layout "${layout}" (use split-2face, active-speaker, or single-center)`,
+          );
+        }
+
+        const style = String(flags.style || 'hormozi');
+        if (!SUB_STYLES.has(style)) {
+          throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `Invalid --style "${style}"`);
+        }
+
+        const start = flags.start === undefined ? 0 : Number.parseFloat(String(flags.start));
+        const end = flags.end === undefined ? null : Number.parseFloat(String(flags.end));
+        if (!Number.isFinite(start) || start < 0) {
+          throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--start must be a finite number >= 0');
+        }
+        if (end !== null && (!Number.isFinite(end) || end <= start)) {
+          throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--end must be greater than --start');
+        }
+
+        const sources = [absVideo];
+        let subsPath = null;
+        if (flags.subs) {
+          subsPath = path.resolve(String(flags.subs));
+          if (!fs.existsSync(subsPath)) {
+            throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Subtitle file not found: ${flags.subs}`);
+          }
+          sources.push(subsPath);
+        }
+
+        const absOut = guardNotOverwriteSource(outArg, sources);
+        guardNotOverwriteSource(`${absOut}.provenance.json`, sources);
+
+        const info = await probeMedia(absVideo);
+        if (!info.videoStream) {
+          throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Input file has no video stream: ${videoArg}`);
+        }
+
+        const highlightWords = flags.highlight
+          ? String(flags.highlight).split(',').map((w) => w.trim()).filter(Boolean)
+          : [];
+        const title = flags.title ? String(flags.title) : '';
+        const noLoudnorm = Boolean(flags['no-loudnorm']);
+
+        let finalDur = 0;
+        let loudnormInfo = { applied: false, reason: noLoudnorm ? 'disabled_by_flag' : 'not_run' };
+
+        await withSafeTempDir('agentcut-podcast', async (tmpDir) => {
+          // 1. Slice source segment cleanly
+          const clipMp4 = path.join(tmpDir, 'slice.mp4');
+          const sliceArgs = ['-y', '-hide_banner', '-loglevel', 'error'];
+          if (start > 0) sliceArgs.push('-ss', start.toFixed(3));
+          if (end !== null) sliceArgs.push('-t', (end - start).toFixed(3));
+          sliceArgs.push('-i', absVideo);
+
+          if (!info.audioStream) {
+            const estDur = end !== null ? end - start : Math.max(1, info.videoDuration - start);
+            sliceArgs.push(
+              '-f', 'lavfi', '-t', estDur.toFixed(3), '-i', 'anullsrc=r=48000:cl=stereo',
+              '-map', '0:v:0', '-map', '1:a:0', '-shortest',
+            );
+          }
+          sliceArgs.push(
+            '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p',
+            '-c:a', 'aac', '-ar', '48000', '-ac', '2', '-b:a', '192k',
+            clipMp4,
+          );
+          await runCmd('ffmpeg', sliceArgs, { timeoutMs: 180_000 });
+
+          const sliceInfo = await probeMedia(clipMp4);
+          finalDur = Number((sliceInfo.videoDuration || sliceInfo.duration || 1).toFixed(3));
+
+          // 2. Prepare 2-pass linear loudnorm audio
+          const rawWav = path.join(tmpDir, 'audio-raw.wav');
+          await runCmd(
+            'ffmpeg',
+            [
+              '-y', '-hide_banner', '-loglevel', 'error',
+              '-i', clipMp4,
+              '-af', `aformat=sample_rates=48000:channel_layouts=stereo,apad=whole_dur=${finalDur.toFixed(3)},atrim=0:${finalDur.toFixed(3)},asetpts=PTS-STARTPTS`,
+              '-vn', '-c:a', 'pcm_s16le', rawWav,
+            ],
+            { timeoutMs: 90_000 },
+          );
+
+          let audioWav = rawWav;
+          if (!noLoudnorm) {
+            const measured = await measureLoudness(rawWav, { targetLufs: -14, truePeak: -1.5, lra: 11 });
+            const lnFilter = buildLinearLoudnormFilter(measured, { targetLufs: -14, truePeak: -1.5, lra: 11 });
+            if (lnFilter) {
+              const normWav = path.join(tmpDir, 'audio-norm.wav');
+              await runCmd(
+                'ffmpeg',
+                [
+                  '-y', '-hide_banner', '-loglevel', 'error',
+                  '-i', rawWav,
+                  '-af', `${lnFilter},atrim=0:${finalDur.toFixed(3)},asetpts=PTS-STARTPTS`,
+                  '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le',
+                  normWav,
+                ],
+                { timeoutMs: 90_000 },
+              );
+              audioWav = normWav;
+              loudnormInfo = { applied: true, linear: true, target_lufs: -14, measured_i: measured.input_i };
+            } else {
+              loudnormInfo = { applied: false, reason: 'silent_audio' };
+            }
+          }
+
+          // 3. Build layout filter graph (1080x1920)
+          const vFilters = [];
+          let outTag = 'v_layout';
+          if (layout === 'split-2face') {
+            vFilters.push('[0:v]split=2[left_in][right_in]');
+            vFilters.push('[left_in]crop=iw/2:ih:0:0,scale=1080:960:force_original_aspect_ratio=increase,crop=1080:960[top_face]');
+            vFilters.push('[right_in]crop=iw/2:ih:iw/2:0,scale=1080:960:force_original_aspect_ratio=increase,crop=1080:960[bot_face]');
+            vFilters.push('[top_face][bot_face]vstack=inputs=2,drawbox=x=0:y=958:w=1080:h=4:color=white@0.85:t=fill,fps=30,format=yuv420p[v_layout]');
+          } else if (layout === 'active-speaker') {
+            vFilters.push('[0:v]crop=iw/2:ih:0:0,scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30,format=yuv420p[v_layout]');
+          } else {
+            vFilters.push('[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30,format=yuv420p[v_layout]');
+          }
+
+          // 4. Optional center-seam ASS subs + hook title
+          if (subsPath || title) {
+            let cues = subsPath ? parseSrtOrVtt(fs.readFileSync(subsPath, 'utf8')) : [];
+            if (start > 0 && cues.length > 0) {
+              cues = cues
+                .map((c) => ({ ...c, start: Math.max(0, c.start - start), end: c.end - start }))
+                .filter((c) => c.end > 0 && c.start < finalDur);
+            }
+            const assText = buildAssContent(cues, {
+              width: 1080,
+              height: 1920,
+              style,
+              position: layout === 'split-2face' ? 'center_seam' : 'bottom_safe',
+              highlightWords,
+              title,
+              titleDuration: finalDur,
+            });
+            const assPath = path.join(tmpDir, 'podcast.ass');
+            fs.writeFileSync(assPath, assText, 'utf8');
+            vFilters.push(`[${outTag}]ass=${escapeFfmpegFilterPath(assPath)}[v_sub]`);
+            outTag = 'v_sub';
+          }
+
+          const finalTmp = path.join(tmpDir, 'podcast-out.mp4');
+          await runCmd(
+            'ffmpeg',
+            [
+              '-y', '-hide_banner', '-loglevel', 'error',
+              '-i', clipMp4,
+              '-i', audioWav,
+              '-filter_complex', vFilters.join(';'),
+              '-map', `[${outTag}]`,
+              '-map', '1:a:0',
+              '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p',
+              '-c:a', 'aac', '-ar', '48000', '-ac', '2', '-b:a', '192k',
+              '-movflags', '+faststart',
+              '-t', finalDur.toFixed(3),
+              finalTmp,
+            ],
+            { timeoutMs: 180_000 },
+          );
+          atomicMoveToOutput(finalTmp, absOut);
+        });
+
+        const provenance = writeProvenance(absOut, {
+          command: 'split-podcast',
+          sources,
+          settings: { layout, style, start, end, width: 1080, height: 1920, duration: finalDur, loudnorm: loudnormInfo },
+        });
+
+        return {
+          out: absOut,
+          provenance,
+          layout,
+          width: 1080,
+          height: 1920,
+          fps: 30,
+          duration: finalDur,
+          watermark: false,
+          face_tracking: 'fallback',
+          face_tracking_detail: {
+            mode: 'half-frame-crop',
+            top_region: 'left_half_1080x960',
+            bottom_region: 'right_half_1080x960',
+            reason: 'no_face_detector_configured',
+          },
+          loudnorm: loudnormInfo,
+        };
+      },
+    });
+
+    api.registerCommand({
+      name: 'sub',
+      summary: 'Burn styled ASS subtitles (karaoke, hormozi, editorial, clean) onto a video',
+      usage: 'agentcut sub <video> --srt <file> --out <file.mp4> [--style karaoke|hormozi|editorial|clean] [--highlight <w1,w2>] [--position bottom_safe|center_seam] [--title <text>]',
+      async run({ args, flags }) {
+        const videoArg = args[0];
+        const srtArg = flags.srt ? String(flags.srt) : '';
+        const outArg = flags.out ? String(flags.out) : '';
+        if (!videoArg) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'Input video is required');
+        if (!srtArg) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--srt <file> is required');
+        if (!outArg) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--out <file.mp4> is required');
+
+        const absVideo = path.resolve(videoArg);
+        const absSrt = path.resolve(srtArg);
+        if (!fs.existsSync(absVideo)) throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Video not found: ${videoArg}`);
+        if (!fs.existsSync(absSrt)) throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Subtitle file not found: ${srtArg}`);
+
+        const style = String(flags.style || 'karaoke');
+        const position = String(flags.position || 'bottom_safe');
+        if (!SUB_STYLES.has(style)) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `Unknown style "${style}"`);
+        if (!SUB_POSITIONS.has(position)) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `Unknown position "${position}"`);
+
+        const sources = [absVideo, absSrt];
+        const absOut = guardNotOverwriteSource(outArg, sources);
+        guardNotOverwriteSource(`${absOut}.provenance.json`, sources);
+
+        const info = await probeMedia(absVideo);
+        if (!info.videoStream) throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, 'Input file has no video stream');
+
+        const cues = parseSrtOrVtt(fs.readFileSync(absSrt, 'utf8'));
+        const highlightWords = flags.highlight
+          ? String(flags.highlight).split(',').map((w) => w.trim()).filter(Boolean)
+          : [];
+        const title = flags.title ? String(flags.title) : '';
+
+        await withSafeTempDir('agentcut-sub', async (tmpDir) => {
+          const assPath = path.join(tmpDir, 'burn.ass');
+          fs.writeFileSync(
+            assPath,
+            buildAssContent(cues, {
+              width: info.width || 1080,
+              height: info.height || 1920,
+              style,
+              position,
+              highlightWords,
+              title,
+              titleDuration: info.videoDuration,
+            }),
+            'utf8',
+          );
+          const tmpOut = path.join(tmpDir, 'subbed.mp4');
+          await runCmd(
+            'ffmpeg',
+            [
+              '-y', '-hide_banner', '-loglevel', 'error',
+              '-i', absVideo,
+              '-vf', `ass=${escapeFfmpegFilterPath(assPath)}`,
+              '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p',
+              '-c:a', 'copy',
+              '-movflags', '+faststart',
+              tmpOut,
+            ],
+            { timeoutMs: 180_000 },
+          );
+          atomicMoveToOutput(tmpOut, absOut);
+        });
+
+        const provenance = writeProvenance(absOut, {
+          command: 'sub',
+          sources,
+          settings: { style, position, cues_count: cues.length },
+        });
+
+        return {
+          out: absOut,
+          provenance,
+          style,
+          position,
+          cues_count: cues.length,
+          watermark: false,
+        };
+      },
+    });
+  },
+};

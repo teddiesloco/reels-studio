@@ -1,0 +1,19 @@
+{
+  "schema": "agentcut.provenance/1",
+  "version": "0.1.0",
+  "command": "compose",
+  "created_at": "2026-11-25T05:43:55.436657+00:00",
+  "output": "/Users/macbook/Claude/Projects/AgentSea/products/agentcut/demo-out/demo_broll_vietnamese_reel.mp4",
+  "inputs": [
+    "/Users/macbook/Claude/Projects/AgentSea/products/agentcut/demo-out/edit-plan.json",
+    "/Users/macbook/Claude/Projects/AgentSea/products/agentcut/demo-out/broll/broll_01_laptop_workspace_coffee.jpg",
+    "/Users/macbook/Claude/Projects/AgentSea/products/agentcut/demo-out/broll/broll_02_laptop_workspace_coffee.jpg"
+  ],
+  "params": {
+    "aspect": "9:16",
+    "concept": "broll-story",
+    "loudnorm": true,
+    "clip_count": 2
+  },
+  "watermark": false
+}

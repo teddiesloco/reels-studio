@@ -1,0 +1,22 @@
+{
+  "ok": true,
+  "command": "voice",
+  "provider": "say",
+  "voice": "vi-VN-NamMinhNeural",
+  "audio_path": "/Users/macbook/Claude/Projects/AgentSea/products/agentcut/demo-out/raw/podcast_voice.mp3",
+  "srt_path": "/Users/macbook/Claude/Projects/AgentSea/products/agentcut/demo-out/raw/podcast_voice.srt",
+  "duration_sec": 12.904,
+  "segment_count": 2,
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 3.739,
+      "text": "Tại sao 90 phần trăm kênh Shorts không có lượt xem?"
+    },
+    {
+      "start": 3.739,
+      "end": 12.904,
+      "text": "Bí mật cực đơn giản: cắt đúng đoạn podcast 2 người tranh luận, xếp 2 mặt trên dưới và chạy phụ đề karaoke ngay giữa màn hình!"
+    }
+  ]
+}

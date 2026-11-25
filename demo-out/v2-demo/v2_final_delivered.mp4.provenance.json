@@ -1,0 +1,31 @@
+{
+  "agentcut_version": "2.0.0",
+  "license": "MIT",
+  "zero_watermark": true,
+  "zero_paywall": true,
+  "created_at": "2026-11-25T06:41:30.414Z",
+  "command": "deliver",
+  "output": "/Users/macbook/Claude/Projects/AgentSea/products/agentcut/demo-out/v2-demo/v2_final_delivered.mp4",
+  "output_sha256": "48205ea5641946ef3ea5abc82b5d4a00ea96bdf5064031b06a5648748ce0a706",
+  "sources": [
+    {
+      "path": "/Users/macbook/Claude/Projects/AgentSea/products/agentcut/demo-out/v2-demo/v2_podcast_split.mp4",
+      "sha256": "8d8d665977c5f141cab4d35c7b4614478a1a0b725360001389baf0008832ad33"
+    },
+    {
+      "path": "/Users/macbook/Claude/Projects/AgentSea/products/agentcut/demo-out/v2-demo/bed.wav",
+      "sha256": "c54d32d6b7a58a6e181378e1a615a0e1d1365f385aff432774ec9698c126651b"
+    }
+  ],
+  "settings": {
+    "target_lufs": -14,
+    "max_mb": null,
+    "loudnorm": {
+      "applied": true,
+      "linear": true,
+      "target_lufs": -14,
+      "measured_i": -19.96
+    },
+    "contact_sheet": "/Users/macbook/Claude/Projects/AgentSea/products/agentcut/demo-out/v2-demo/v2_contact_sheet.jpg"
+  }
+}

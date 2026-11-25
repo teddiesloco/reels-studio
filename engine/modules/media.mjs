@@ -1,0 +1,787 @@
+// AgentCut v2.0 — Media Module: fetch, inspect, broll, redact
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { getKey } from '../core/config.mjs';
+import { AgentCutError, ERROR_CODES } from '../core/errors.mjs';
+import { runCmd, whichBin } from '../core/exec.mjs';
+import {
+  atomicWriteFile,
+  ensureContainedNonSymlink,
+  guardNotOverwriteSource,
+  redactText,
+  redactUrl,
+  safeWriteText,
+  sha256File,
+} from '../core/paths.mjs';
+
+const HTTP_URL_RE = /^https?:\/\//i;
+const REGION_RE = /^\d+,\d+,\d+,\d+$/;
+
+export async function downloadToFile(url, destPath, opts = {}) {
+  const { timeoutMs = 20_000, headers = {}, fetchImpl = fetch } = opts;
+  const safeUrl = redactUrl(url);
+
+  let resp;
+  try {
+    resp = await fetchImpl(url, {
+      headers: { 'User-Agent': 'AgentCut/2.0 (MIT; open-source)', ...headers },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (err) {
+    throw new AgentCutError(
+      ERROR_CODES.NETWORK_OR_REMOTE,
+      `Network error fetching ${safeUrl}: ${redactText(err?.message || String(err))}`,
+      { exitCode: 1 },
+    );
+  }
+
+  if (!resp || !resp.ok) {
+    const status = resp ? `${resp.status} ${resp.statusText || ''}`.trim() : 'no response';
+    throw new AgentCutError(
+      ERROR_CODES.NETWORK_OR_REMOTE,
+      `HTTP error (${status}) fetching ${safeUrl}`,
+      { exitCode: 1 },
+    );
+  }
+
+  let dataBuf;
+  try {
+    const ab = await resp.arrayBuffer();
+    dataBuf = Buffer.from(ab);
+  } catch (err) {
+    throw new AgentCutError(
+      ERROR_CODES.NETWORK_OR_REMOTE,
+      `Network stream read error for ${safeUrl}: ${redactText(err?.message || String(err))}`,
+      { exitCode: 1 },
+    );
+  }
+
+  try {
+    atomicWriteFile(destPath, dataBuf, { rejectHardlink: true });
+  } catch (err) {
+    if (err instanceof AgentCutError && err.code === ERROR_CODES.PATH_FORBIDDEN) {
+      throw err;
+    }
+    throw new AgentCutError(
+      ERROR_CODES.PATH_FORBIDDEN,
+      `Disk write failed for "${destPath}": ${redactText(err?.message || String(err))}`,
+      { exitCode: 2 },
+    );
+  }
+
+  return { path: path.resolve(destPath), bytes: dataBuf.byteLength, url: safeUrl };
+}
+
+function parseFps(rateStr) {
+  if (!rateStr || typeof rateStr !== 'string') return null;
+  const parts = rateStr.split('/');
+  if (parts.length === 2) {
+    const num = Number(parts[0]);
+    const den = Number(parts[1]);
+    if (Number.isFinite(num) && Number.isFinite(den) && den > 0) {
+      return Number((num / den).toFixed(3));
+    }
+  }
+  const n = Number(rateStr);
+  return Number.isFinite(n) ? n : null;
+}
+
+export function extractLoudnormJson(stderrText) {
+  const matches = [...String(stderrText || '').matchAll(/\{[\s\S]*?"input_i"[\s\S]*?\}/g)];
+  if (!matches.length) return null;
+  try {
+    const raw = JSON.parse(matches[matches.length - 1][0]);
+    const inputI = Number.parseFloat(raw.input_i);
+    const inputTp = Number.parseFloat(raw.input_tp);
+    const inputLra = Number.parseFloat(raw.input_lra);
+    return {
+      integrated_lufs: Number.isFinite(inputI) ? inputI : null,
+      true_peak_dbtp: Number.isFinite(inputTp) ? inputTp : null,
+      lra: Number.isFinite(inputLra) ? inputLra : null,
+      raw,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function parseSilences(stderrText) {
+  const silences = [];
+  let curStart = null;
+  for (const line of String(stderrText || '').split(/\r?\n/)) {
+    const mStart = line.match(/silence_start:\s*([0-9.+-]+)/);
+    if (mStart) {
+      curStart = Number.parseFloat(mStart[1]);
+      continue;
+    }
+    const mEnd = line.match(/silence_end:\s*([0-9.+-]+)\s*\|\s*silence_duration:\s*([0-9.+-]+)/);
+    if (mEnd) {
+      const end = Number.parseFloat(mEnd[1]);
+      const duration = Number.parseFloat(mEnd[2]);
+      silences.push({
+        start: Number((curStart ?? Math.max(0, end - duration)).toFixed(3)),
+        end: Number(end.toFixed(3)),
+        duration: Number(duration.toFixed(3)),
+      });
+      curStart = null;
+    }
+  }
+  return silences;
+}
+
+export function parseScenes(stderrText) {
+  const scenes = [];
+  for (const line of String(stderrText || '').split(/\r?\n/)) {
+    const m = line.match(/pts_time:([0-9.]+)/);
+    if (m) {
+      const t = Number.parseFloat(m[1]);
+      if (Number.isFinite(t)) scenes.push(Number(t.toFixed(3)));
+    }
+  }
+  return scenes;
+}
+
+function parseRegions(rawRegions) {
+  if (typeof rawRegions !== 'string' || !rawRegions.trim()) {
+    throw new AgentCutError(
+      ERROR_CODES.INPUT_INVALID,
+      'Missing --regions (expected x,y,w,h[;x,y,w,h])',
+    );
+  }
+  const chunks = rawRegions.split(';').map((s) => s.trim()).filter(Boolean);
+  if (!chunks.length) {
+    throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'No valid redaction regions supplied');
+  }
+  return chunks.map((chunk) => {
+    if (!REGION_RE.test(chunk)) {
+      throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `Invalid region format "${chunk}" (expected x,y,w,h integers)`);
+    }
+    const [x, y, w, h] = chunk.split(',').map((n) => Number.parseInt(n, 10));
+    if (w <= 0 || h <= 0) {
+      throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `Region width/height must be positive: "${chunk}"`);
+    }
+    return { x, y, w, h };
+  });
+}
+
+function loadRedactionRegistry(projectDir) {
+  const regPath = path.join(path.resolve(projectDir), 'review', 'redaction.json');
+  try {
+    const parsed = JSON.parse(fs.readFileSync(regPath, 'utf8'));
+    if (parsed && typeof parsed === 'object' && parsed.files && typeof parsed.files === 'object') {
+      return { regPath, data: parsed };
+    }
+  } catch {}
+  return { regPath, data: { version: '2.0.0', files: {} } };
+}
+
+function saveRedactionRegistry(projectDir, data) {
+  const absProj = path.resolve(projectDir);
+  const regPath = ensureContainedNonSymlink(path.join('review', 'redaction.json'), absProj);
+  safeWriteText(regPath, `${JSON.stringify(data, null, 2)}\n`, { rootDir: absProj });
+  return regPath;
+}
+
+async function searchWikimedia(query, limit, fetchImpl = fetch) {
+  const params = new URLSearchParams({
+    action: 'query',
+    generator: 'search',
+    gsrnamespace: '6',
+    gsrsearch: `${query} filetype:bitmap|video`,
+    gsrlimit: String(Math.min(Math.max(limit, 1), 20)),
+    prop: 'imageinfo',
+    iiprop: 'url|mime|size|extmetadata',
+    format: 'json',
+  });
+  const url = `https://commons.wikimedia.org/w/api.php?${params.toString()}`;
+  let resp;
+  try {
+    resp = await fetchImpl(url, {
+      headers: { 'User-Agent': 'AgentCut/2.0 (MIT; open-source)' },
+      signal: AbortSignal.timeout(20_000),
+    });
+  } catch (err) {
+    throw new AgentCutError(
+      ERROR_CODES.NETWORK_OR_REMOTE,
+      `Wikimedia query failed: ${redactText(err?.message || String(err))}`,
+      { exitCode: 1 },
+    );
+  }
+  if (!resp.ok) {
+    throw new AgentCutError(ERROR_CODES.NETWORK_OR_REMOTE, `Wikimedia returned HTTP ${resp.status}`, { exitCode: 1 });
+  }
+  const payload = await resp.json();
+  const pages = Object.values(payload?.query?.pages || {});
+  const items = [];
+  for (const page of pages) {
+    const info = page?.imageinfo?.[0];
+    if (!info?.url) continue;
+    const ext = info.extmetadata || {};
+    items.push({
+      source: 'wikimedia',
+      title: page.title || 'Wikimedia asset',
+      url: redactUrl(info.url),
+      raw_url: info.url,
+      mime: info.mime || 'application/octet-stream',
+      width: info.width || null,
+      height: info.height || null,
+      author: String(ext.Artist?.value || 'Wikimedia Commons Contributor').replace(/<[^>]+>/g, '').trim(),
+      license: String(ext.LicenseShortName?.value || 'CC / Public Domain').replace(/<[^>]+>/g, '').trim(),
+    });
+  }
+  return items.slice(0, limit);
+}
+
+async function searchPexels(query, limit, orientation, apiKey, fetchImpl = fetch) {
+  const params = new URLSearchParams({
+    query,
+    per_page: String(Math.min(Math.max(limit, 1), 20)),
+  });
+  if (orientation) params.set('orientation', orientation);
+  const url = `https://api.pexels.com/videos/search?${params.toString()}`;
+  let resp;
+  try {
+    resp = await fetchImpl(url, {
+      headers: { Authorization: apiKey, 'User-Agent': 'AgentCut/2.0 (MIT)' },
+      signal: AbortSignal.timeout(20_000),
+    });
+  } catch (err) {
+    throw new AgentCutError(ERROR_CODES.NETWORK_OR_REMOTE, `Pexels request failed: ${redactText(err?.message || '')}`);
+  }
+  if (!resp.ok) {
+    throw new AgentCutError(ERROR_CODES.NETWORK_OR_REMOTE, `Pexels HTTP ${resp.status}`);
+  }
+  const data = await resp.json();
+  return (data.videos || []).slice(0, limit).map((v) => {
+    const file = (v.video_files || []).sort((a, b) => (b.width || 0) - (a.width || 0))[0];
+    return {
+      source: 'pexels',
+      title: `pexels-${v.id}`,
+      url: redactUrl(file?.link || v.url || ''),
+      raw_url: file?.link || '',
+      mime: file?.file_type || 'video/mp4',
+      width: file?.width || v.width || null,
+      height: file?.height || v.height || null,
+      author: v.user?.name || 'Pexels Creator',
+      license: 'Pexels License',
+    };
+  }).filter((i) => i.raw_url);
+}
+
+async function searchPixabay(query, limit, apiKey, fetchImpl = fetch) {
+  const params = new URLSearchParams({
+    key: apiKey,
+    q: query,
+    per_page: String(Math.min(Math.max(limit, 3), 20)),
+  });
+  const url = `https://pixabay.com/api/videos/?${params.toString()}`;
+  let resp;
+  try {
+    resp = await fetchImpl(url, {
+      headers: { 'User-Agent': 'AgentCut/2.0 (MIT)' },
+      signal: AbortSignal.timeout(20_000),
+    });
+  } catch (err) {
+    throw new AgentCutError(ERROR_CODES.NETWORK_OR_REMOTE, `Pixabay request failed: ${redactText(err?.message || '')}`);
+  }
+  if (!resp.ok) {
+    throw new AgentCutError(ERROR_CODES.NETWORK_OR_REMOTE, `Pixabay HTTP ${resp.status}`);
+  }
+  const data = await resp.json();
+  return (data.hits || []).slice(0, limit).map((h) => {
+    const file = h.videos?.medium || h.videos?.small || h.videos?.large;
+    return {
+      source: 'pixabay',
+      title: `pixabay-${h.id}`,
+      url: redactUrl(file?.url || ''),
+      raw_url: file?.url || '',
+      mime: 'video/mp4',
+      width: file?.width || null,
+      height: file?.height || null,
+      author: h.user || 'Pixabay Creator',
+      license: 'Pixabay License',
+    };
+  }).filter((i) => i.raw_url);
+}
+
+export default {
+  name: 'media',
+  version: '2.0.0',
+  provides: ['media'],
+  needs: ['env'],
+
+  register(api) {
+    api.registerService('media', { downloadToFile, extractLoudnormJson, parseSilences, parseScenes });
+
+    api.registerCommand({
+      name: 'fetch',
+      summary: 'Ingest local file, local folder, or HTTP(S) URL into a normalized workspace',
+      usage: 'agentcut fetch <source> --out <dir> [--frames 3]',
+      async run({ args, flags }) {
+        const source = args[0];
+        if (!source) {
+          throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'Source path or URL is required');
+        }
+        const outDir = flags.out ? path.resolve(String(flags.out)) : null;
+        if (!outDir) {
+          throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--out <dir> is required');
+        }
+        const framesCount = Number.parseInt(String(flags.frames ?? '3'), 10);
+        if (!Number.isFinite(framesCount) || framesCount < 0 || framesCount > 30) {
+          throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--frames must be an integer between 0 and 30');
+        }
+
+        fs.mkdirSync(outDir, { recursive: true });
+
+        if (HTTP_URL_RE.test(source)) {
+          let parsedUrl;
+          try {
+            parsedUrl = new URL(source);
+          } catch {
+            throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Malformed URL: ${redactText(source)}`);
+          }
+          const safeUrl = redactUrl(parsedUrl.toString());
+          const mediaDir = path.join(outDir, 'media');
+          fs.mkdirSync(mediaDir, { recursive: true });
+
+          const ytdlp = whichBin(['yt-dlp']);
+          let downloaded = null;
+          if (ytdlp && !/\.(mp4|mov|webm|mp3|wav|jpg|jpeg|png|txt|json|srt)(\?|$)/i.test(parsedUrl.pathname)) {
+            const template = path.join(mediaDir, 'source.%(ext)s');
+            await runCmd(ytdlp, ['--no-playlist', '-o', template, source], {
+              timeoutMs: 90_000,
+              timeoutCode: ERROR_CODES.NETWORK_OR_REMOTE,
+              errorCode: ERROR_CODES.NETWORK_OR_REMOTE,
+            });
+            const found = fs.readdirSync(mediaDir).filter((f) => f.startsWith('source.'));
+            downloaded = found.length ? path.join(mediaDir, found[0]) : null;
+          } else {
+            const rawLeaf = path.basename(parsedUrl.pathname) || 'source.bin';
+            const cleanLeaf = rawLeaf.replace(/[^A-Za-z0-9._-]/g, '_') || 'source.bin';
+            const dest = ensureContainedNonSymlink(path.join('media', cleanLeaf), outDir);
+            const dl = await downloadToFile(source, dest, { timeoutMs: 60_000 });
+            downloaded = dl.path;
+          }
+
+          const meta = {
+            source_type: 'url',
+            source_url: safeUrl,
+            fetched_at: new Date().toISOString(),
+            media: downloaded,
+            frames: [],
+          };
+          const metaPath = safeWriteText(path.join(outDir, 'meta.json'), `${JSON.stringify(meta, null, 2)}\n`, {
+            rootDir: outDir,
+          });
+          return { out: outDir, meta: metaPath, media: downloaded, source_url: safeUrl };
+        }
+
+        const absSrc = path.resolve(source);
+        if (!fs.existsSync(absSrc)) {
+          throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Source not found: ${source}`);
+        }
+        const st = fs.statSync(absSrc);
+
+        if (st.isDirectory()) {
+          const files = fs
+            .readdirSync(absSrc, { withFileTypes: true })
+            .filter((d) => d.isFile())
+            .map((d) => {
+              const p = path.join(absSrc, d.name);
+              const fst = fs.statSync(p);
+              return { name: d.name, path: p, size_bytes: fst.size };
+            });
+          const meta = {
+            source_type: 'folder',
+            source_dir: absSrc,
+            fetched_at: new Date().toISOString(),
+            files,
+          };
+          const metaPath = safeWriteText(path.join(outDir, 'meta.json'), `${JSON.stringify(meta, null, 2)}\n`, {
+            rootDir: outDir,
+          });
+          return { out: outDir, meta: metaPath, files_count: files.length, files };
+        }
+
+        // Local single file: copy into out/media without touching source
+        const mediaDir = path.join(outDir, 'media');
+        fs.mkdirSync(mediaDir, { recursive: true });
+        const destFile = path.join(mediaDir, path.basename(absSrc));
+        guardNotOverwriteSource(destFile, [absSrc]);
+        const buf = fs.readFileSync(absSrc);
+        atomicWriteFile(destFile, buf, { rootDir: outDir, rejectHardlink: true });
+
+        const frames = [];
+        if (framesCount > 0 && /\.(mp4|mov|mkv|webm|avi)$/i.test(absSrc)) {
+          const framesDir = path.join(outDir, 'frames');
+          fs.mkdirSync(framesDir, { recursive: true });
+          const pattern = path.join(framesDir, 'frame-%02d.jpg');
+          const probe = await runCmd(
+            'ffprobe',
+            ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', destFile],
+            { allowFail: true, timeoutMs: 15_000 },
+          );
+          const dur = Number.parseFloat(probe.stdout) || 3;
+          const fpsRate = (framesCount / Math.max(dur, 0.5)).toFixed(4);
+          const res = await runCmd(
+            'ffmpeg',
+            ['-y', '-hide_banner', '-loglevel', 'error', '-i', destFile, '-vf', `fps=${fpsRate}`, '-vframes', String(framesCount), pattern],
+            { allowFail: true, timeoutMs: 30_000 },
+          );
+          if (res.ok) {
+            for (const f of fs.readdirSync(framesDir).sort()) {
+              frames.push(path.join(framesDir, f));
+            }
+          }
+        }
+
+        const meta = {
+          source_type: 'file',
+          source_path: absSrc,
+          source_sha256: sha256File(absSrc),
+          fetched_at: new Date().toISOString(),
+          media: destFile,
+          frames,
+        };
+        const metaPath = safeWriteText(path.join(outDir, 'meta.json'), `${JSON.stringify(meta, null, 2)}\n`, {
+          rootDir: outDir,
+        });
+        return { out: outDir, meta: metaPath, media: destFile, frames };
+      },
+    });
+
+    api.registerCommand({
+      name: 'inspect',
+      summary: 'Probe streams, integrated LUFS, silences, scene cuts, and optional contact sheet',
+      usage: 'agentcut inspect <file> [--out-dir <dir>] [--no-sheet]',
+      async run({ args, flags }) {
+        const input = args[0];
+        if (!input) {
+          throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'Input media file is required');
+        }
+        const absIn = path.resolve(input);
+        if (!fs.existsSync(absIn) || !fs.statSync(absIn).isFile()) {
+          throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Media file not found: ${input}`);
+        }
+
+        const probeRes = await runCmd(
+          'ffprobe',
+          ['-v', 'error', '-show_format', '-show_streams', '-of', 'json', absIn],
+          { timeoutMs: 20_000, errorCode: ERROR_CODES.SOURCE_INVALID },
+        );
+        let parsed;
+        try {
+          parsed = JSON.parse(probeRes.stdout);
+        } catch {
+          throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Unreadable media metadata for ${input}`);
+        }
+
+        const streams = Array.isArray(parsed.streams) ? parsed.streams : [];
+        const vStream = streams.find((s) => s.codec_type === 'video') || null;
+        const aStream = streams.find((s) => s.codec_type === 'audio') || null;
+        if (!vStream && !aStream) {
+          throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `No valid audio or video streams in ${input}`);
+        }
+
+        const duration = Number.parseFloat(parsed.format?.duration || vStream?.duration || aStream?.duration || '0') || 0;
+
+        let loudness = null;
+        let silences = [];
+        if (aStream) {
+          const lnRes = await runCmd(
+            'ffmpeg',
+            ['-hide_banner', '-nostats', '-i', absIn, '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11:print_format=json', '-f', 'null', '-'],
+            { timeoutMs: 60_000, allowFail: true },
+          );
+          loudness = extractLoudnormJson(lnRes.stderr);
+
+          const silRes = await runCmd(
+            'ffmpeg',
+            ['-hide_banner', '-nostats', '-i', absIn, '-af', 'silencedetect=noise=-35dB:d=0.6', '-f', 'null', '-'],
+            { timeoutMs: 60_000, allowFail: true },
+          );
+          silences = parseSilences(silRes.stderr);
+        }
+
+        let scenes = [];
+        let contactSheet = null;
+        if (vStream) {
+          const scRes = await runCmd(
+            'ffmpeg',
+            ['-hide_banner', '-nostats', '-i', absIn, '-vf', "select='gt(scene,0.35)',showinfo", '-f', 'null', '-'],
+            { timeoutMs: 60_000, allowFail: true },
+          );
+          scenes = parseScenes(scRes.stderr);
+
+          if (!flags['no-sheet'] && flags['out-dir']) {
+            const outDir = path.resolve(String(flags['out-dir']));
+            fs.mkdirSync(outDir, { recursive: true });
+            const sheetPath = path.join(outDir, 'contact-sheet.jpg');
+            guardNotOverwriteSource(sheetPath, [absIn]);
+            const fpsRate = (12 / Math.max(duration, 0.5)).toFixed(4);
+            const shRes = await runCmd(
+              'ffmpeg',
+              [
+                '-y', '-hide_banner', '-loglevel', 'error',
+                '-i', absIn,
+                '-vf', `fps=${fpsRate},scale=320:-1,tile=4x3`,
+                '-frames:v', '1',
+                sheetPath,
+              ],
+              { timeoutMs: 45_000, allowFail: true },
+            );
+            if (shRes.ok && fs.existsSync(sheetPath)) {
+              contactSheet = sheetPath;
+            }
+          }
+        }
+
+        return {
+          file: absIn,
+          duration: Number(duration.toFixed(3)),
+          video: vStream
+            ? {
+                codec: vStream.codec_name,
+                width: Number(vStream.width),
+                height: Number(vStream.height),
+                fps: parseFps(vStream.avg_frame_rate || vStream.r_frame_rate),
+                duration: Number.parseFloat(vStream.duration || String(duration)) || duration,
+              }
+            : null,
+          audio: aStream
+            ? {
+                codec: aStream.codec_name,
+                sample_rate: Number(aStream.sample_rate) || null,
+                channels: Number(aStream.channels) || null,
+                duration: Number.parseFloat(aStream.duration || String(duration)) || duration,
+              }
+            : null,
+          loudness,
+          silences,
+          scenes,
+          contact_sheet: contactSheet,
+        };
+      },
+    });
+
+    api.registerCommand({
+      name: 'broll',
+      summary: 'Search and download free stock B-roll (Wikimedia 0-key, optional Pexels/Pixabay) with credits.json',
+      usage: 'agentcut broll <query> [--source all|wikimedia|pexels|pixabay] [--orientation portrait|landscape|square] [--limit 5] [--download <dir>]',
+      async run({ args, flags }) {
+        const query = args.join(' ').trim();
+        if (!query) {
+          throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'Search query is required');
+        }
+        const source = String(flags.source || 'all');
+        if (!['all', 'wikimedia', 'pexels', 'pixabay'].includes(source)) {
+          throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `Unsupported --source "${source}"`);
+        }
+        const limit = Number.parseInt(String(flags.limit ?? '5'), 10);
+        if (!Number.isFinite(limit) || limit < 1 || limit > 25) {
+          throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--limit must be between 1 and 25');
+        }
+        const orientation = flags.orientation ? String(flags.orientation) : undefined;
+
+        const items = [];
+        if (source === 'all' || source === 'wikimedia') {
+          const wiki = await searchWikimedia(query, limit);
+          items.push(...wiki);
+        }
+        if (source === 'all' || source === 'pexels') {
+          const pexKey = getKey('PEXELS_API_KEY');
+          if (pexKey) {
+            items.push(...(await searchPexels(query, limit, orientation, pexKey)));
+          } else if (source === 'pexels') {
+            throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'PEXELS_API_KEY not configured', {
+              hint: 'Set it via AGENTCUT_KEY_VALUE=... agentcut keys set PEXELS_API_KEY, or use --source wikimedia (0 API key).',
+            });
+          }
+        }
+        if (source === 'all' || source === 'pixabay') {
+          const pixKey = getKey('PIXABAY_API_KEY');
+          if (pixKey) {
+            items.push(...(await searchPixabay(query, limit, pixKey)));
+          } else if (source === 'pixabay') {
+            throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'PIXABAY_API_KEY not configured', {
+              hint: 'Set it via AGENTCUT_KEY_VALUE=... agentcut keys set PIXABAY_API_KEY, or use --source wikimedia (0 API key).',
+            });
+          }
+        }
+
+        const trimmed = items.slice(0, limit);
+        const downloaded = [];
+        let creditsPath = null;
+
+        if (flags.download) {
+          const dlDir = path.resolve(String(flags.download));
+          fs.mkdirSync(dlDir, { recursive: true });
+          for (let i = 0; i < trimmed.length; i++) {
+            const item = trimmed[i];
+            const ext = item.mime.includes('mp4')
+              ? '.mp4'
+              : item.mime.includes('png')
+                ? '.png'
+                : item.mime.includes('webp')
+                  ? '.webp'
+                  : '.jpg';
+            const fname = `broll-${String(i + 1).padStart(2, '0')}${ext}`;
+            const dest = ensureContainedNonSymlink(fname, dlDir);
+            const res = await downloadToFile(item.raw_url, dest);
+            downloaded.push({
+              file: res.path,
+              bytes: res.bytes,
+              source: item.source,
+              author: item.author,
+              license: item.license,
+              url: redactUrl(item.raw_url),
+            });
+          }
+          creditsPath = safeWriteText(
+            path.join(dlDir, 'credits.json'),
+            `${JSON.stringify({ query, generated_at: new Date().toISOString(), items: downloaded }, null, 2)}\n`,
+            { rootDir: dlDir },
+          );
+        }
+
+        const safeItems = trimmed.map(({ raw_url, ...rest }) => ({
+          ...rest,
+          url: redactUrl(raw_url || rest.url),
+        }));
+
+        return {
+          query,
+          source,
+          count: safeItems.length,
+          items: safeItems,
+          downloaded,
+          credits: creditsPath,
+        };
+      },
+    });
+
+    api.registerCommand({
+      name: 'redact',
+      summary: 'Blur sensitive regions (apply) and enforce privacy gate (mark-clean | gate)',
+      usage: 'agentcut redact [apply --input <f> --regions x,y,w,h --out <f> | mark-clean --project <dir> --files f1,f2 | gate --project <dir> --files f1,f2]',
+      async run({ args, flags }) {
+        const action = args[0];
+        if (action === 'apply') {
+          const input = flags.input ? String(flags.input) : args[1];
+          const out = flags.out ? String(flags.out) : '';
+          if (!input) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--input <media> is required');
+          if (!out) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--out <file> is required');
+
+          const absIn = path.resolve(input);
+          if (!fs.existsSync(absIn) || !fs.statSync(absIn).isFile()) {
+            throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Input file not found: ${input}`);
+          }
+          const absOut = guardNotOverwriteSource(out, [absIn]);
+          const regions = parseRegions(String(flags.regions || ''));
+
+          const filterParts = [];
+          let currentBase = '0:v';
+          regions.forEach((r, idx) => {
+            const blurTag = `blur${idx}`;
+            const nextBase = idx === regions.length - 1 ? 'vout' : `base${idx}`;
+            filterParts.push(`[${currentBase}]split=2[main${idx}][crop${idx}]`);
+            filterParts.push(`[crop${idx}]crop=${r.w}:${r.h}:${r.x}:${r.y},boxblur=12:2[${blurTag}]`);
+            filterParts.push(`[main${idx}][${blurTag}]overlay=${r.x}:${r.y}[${nextBase}]`);
+            currentBase = nextBase;
+          });
+
+          fs.mkdirSync(path.dirname(absOut), { recursive: true });
+          const isImage = /\.(png|jpg|jpeg|webp|bmp)$/i.test(absOut);
+          const ffArgs = [
+            '-y', '-hide_banner', '-loglevel', 'error',
+            '-i', absIn,
+            '-filter_complex', filterParts.join(';'),
+            '-map', '[vout]',
+          ];
+          if (isImage) {
+            ffArgs.push('-frames:v', '1', absOut);
+          } else {
+            ffArgs.push('-map', '0:a?', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'copy', '-movflags', '+faststart', absOut);
+          }
+
+          await runCmd('ffmpeg', ffArgs, { timeoutMs: 120_000, errorCode: ERROR_CODES.RENDER_FAILED });
+          const digest = sha256File(absOut);
+
+          if (flags.project) {
+            const { data } = loadRedactionRegistry(String(flags.project));
+            data.files[absOut] = { status: 'redacted', sha256: digest, regions, updated_at: new Date().toISOString() };
+            saveRedactionRegistry(String(flags.project), data);
+          }
+
+          return { action: 'apply', input: absIn, out: absOut, regions, sha256: digest };
+        }
+
+        if (action === 'mark-clean') {
+          const project = flags.project ? String(flags.project) : '';
+          const rawFiles = flags.files ? String(flags.files) : '';
+          if (!project || !rawFiles) {
+            throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--project <dir> and --files <f1,f2> are required');
+          }
+          const absProj = path.resolve(project);
+          const { data } = loadRedactionRegistry(absProj);
+          const recorded = [];
+          for (const raw of rawFiles.split(',').map((s) => s.trim()).filter(Boolean)) {
+            const absFile = path.isAbsolute(raw) ? raw : path.resolve(absProj, raw);
+            if (!fs.existsSync(absFile)) {
+              throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `File not found: ${raw}`);
+            }
+            const digest = sha256File(absFile);
+            data.files[absFile] = { status: 'clean', sha256: digest, updated_at: new Date().toISOString() };
+            recorded.push({ path: absFile, status: 'clean', sha256: digest });
+          }
+          const regPath = saveRedactionRegistry(absProj, data);
+          return { action: 'mark-clean', registry: regPath, recorded };
+        }
+
+        if (action === 'gate') {
+          const project = flags.project ? String(flags.project) : '';
+          const rawFiles = flags.files ? String(flags.files) : '';
+          if (!project || !rawFiles) {
+            throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--project <dir> and --files <f1,f2> are required');
+          }
+          const absProj = path.resolve(project);
+          const { data } = loadRedactionRegistry(absProj);
+          const checked = [];
+          const failed = [];
+          for (const raw of rawFiles.split(',').map((s) => s.trim()).filter(Boolean)) {
+            const absFile = path.isAbsolute(raw) ? raw : path.resolve(absProj, raw);
+            if (!fs.existsSync(absFile)) {
+              throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `File not found: ${raw}`);
+            }
+            const digest = sha256File(absFile);
+            const entry = data.files[absFile];
+            if (!entry || entry.sha256 !== digest) {
+              failed.push({ path: absFile, reason: entry ? 'sha256_changed' : 'unreviewed' });
+            } else {
+              checked.push({ path: absFile, status: entry.status, sha256: digest });
+            }
+          }
+          if (failed.length > 0) {
+            throw new AgentCutError(
+              ERROR_CODES.INPUT_INVALID,
+              `Redaction gate failed for ${failed.length} file(s)`,
+              {
+                exitCode: 2,
+                hint: 'Blur sensitive regions with `agentcut redact apply --project <dir>` or confirm with `agentcut redact mark-clean`.',
+                detail: { failed },
+              },
+            );
+          }
+          return { action: 'gate', passed: true, checked };
+        }
+
+        throw new AgentCutError(
+          ERROR_CODES.INPUT_INVALID,
+          `Unknown redact subcommand: "${action || ''}"`,
+          { hint: 'Use one of: apply, mark-clean, gate.' },
+        );
+      },
+    });
+  },
+};

@@ -1,0 +1,17 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Arial,72,&H0000E5FF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,6,3,5,72,72,0,1
+Style: HookTitle,Arial,54,&H00FFFFFF,&H00FFFFFF,&H00000000,&HCC0F172A,-1,0,0,0,100,100,0,0,3,10,0,8,56,56,74,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 2,0:00:00.00,0:00:12.84,HookTitle,,0,0,0,,BI MAT PODCAST VIRAL
+Dialogue: 1,0:00:00.00,0:00:03.74,Default,,0,0,0,,{\kf34}Tại {\kf34}sao {\kf34\c&H0022EEFF&}90{\r} {\kf34}phần {\kf34}trăm {\kf34}kênh {\kf34}Shorts {\kf34}không {\kf34}có {\kf34}lượt {\kf34}xem?
+Dialogue: 1,0:00:03.74,0:00:12.84,Default,,0,0,0,,{\kf33\c&H0022EEFF&}Bí{\r} {\kf33}mật {\kf33}cực {\kf33}đơn {\kf33}giản: {\kf33}cắt {\kf33}đúng {\kf33}đoạn {\kf33\c&H0022EEFF&}podcast{\r} {\kf33}2 {\kf33}người {\kf33}tranh {\kf33}luận, {\kf33}xếp {\kf33}2 {\kf33}mặt {\kf33}trên {\kf33}dưới {\kf33}và {\kf33}chạy {\kf33}phụ {\kf33}đề {\kf33\c&H0022EEFF&}karaoke{\r} {\kf33}ngay {\kf33}giữa {\kf33}màn {\kf33}hình!

@@ -1,0 +1,693 @@
+// AgentCut v2.0 — Hosts Module: skills, mcp (serve & register), remote (SSH/SCP)
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { ensureHomeDir, getAgentCutHome } from '../core/config.mjs';
+import { AgentCutError, ERROR_CODES } from '../core/errors.mjs';
+import { runCmd } from '../core/exec.mjs';
+import { REPO_ROOT, VERSION } from '../core/kernel.mjs';
+import { startStdioMcpServer } from '../core/mcp-server.mjs';
+import {
+  atomicWriteFile,
+  ensureContainedNonSymlink,
+  guardNotOverwriteSource,
+  redactText,
+  safeWriteText,
+  shellQuotePosix,
+  validateRemotePath,
+  validateSshHost,
+} from '../core/paths.mjs';
+
+const SKILL_MAX_BYTES = 4096;
+const SKILL_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+const SKILL_SOURCE_DIR = path.join(REPO_ROOT, 'skills', 'agentcut');
+
+const SKILL_TARGETS = Object.freeze({
+  claude: ['.claude/skills/agentcut'],
+  codex: ['.codex/skills/agentcut'],
+  antigravity: ['.agents/skills/agentcut', '.gemini/skills/agentcut'],
+  dsh: ['.dsh/skills/agentcut'],
+});
+
+const REMOTE_ALLOWED_SUBCOMMANDS = new Set([
+  'doctor',
+  'inspect',
+  'synth',
+  'mix',
+  'compose',
+  'split-podcast',
+  'sub',
+  'check',
+  'deliver',
+  'transcribe',
+  'viral-score',
+  'render',
+  'safe-zones',
+]);
+
+const REMOTE_METACHAR_RE = /[;&|$`><()\r\n\\]/;
+
+function resolveSkillDestinations(target, baseHome) {
+  const root = path.resolve(baseHome || os.homedir());
+  const keys = target === 'all' ? Object.keys(SKILL_TARGETS) : [target];
+  const dests = [];
+  for (const k of keys) {
+    const rels = SKILL_TARGETS[k];
+    if (!rels) {
+      throw new AgentCutError(
+        ERROR_CODES.INPUT_INVALID,
+        `Unknown skill target: "${k}"`,
+        { hint: 'Valid targets: claude, codex, antigravity, dsh, all.' },
+      );
+    }
+    for (const rel of rels) {
+      dests.push({ host: k, rel, dir: path.join(root, rel) });
+    }
+  }
+  return { root, dests };
+}
+
+function loadSkillPackFiles(srcDir) {
+  const skillPath = path.join(srcDir, 'SKILL.md');
+  if (!fs.existsSync(skillPath)) {
+    throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `SKILL.md not found in ${srcDir}`);
+  }
+  const skillBuf = fs.readFileSync(skillPath);
+  if (skillBuf.byteLength > SKILL_MAX_BYTES) {
+    throw new AgentCutError(
+      ERROR_CODES.INPUT_INVALID,
+      `SKILL.md exceeds ${SKILL_MAX_BYTES}-byte limit (${skillBuf.byteLength} bytes)`,
+    );
+  }
+  const files = [{ name: 'SKILL.md', buf: skillBuf }];
+  const playbookPath = path.join(srcDir, 'PLAYBOOK.md');
+  if (fs.existsSync(playbookPath)) {
+    files.push({ name: 'PLAYBOOK.md', buf: fs.readFileSync(playbookPath) });
+  }
+  return { skillBytes: skillBuf.byteLength, files };
+}
+
+export function installSkills({ target = 'all', baseHome, dryRun = false } = {}) {
+  const { skillBytes, files } = loadSkillPackFiles(SKILL_SOURCE_DIR);
+  const { root, dests } = resolveSkillDestinations(target, baseHome);
+  const installed = [];
+
+  for (const d of dests) {
+    // Reject symlink anywhere along path under baseHome
+    ensureContainedNonSymlink(d.rel, root);
+    const writtenFiles = [];
+    for (const f of files) {
+      const destFile = ensureContainedNonSymlink(path.join(d.rel, f.name), root);
+      // Pre-check existing hardlinks/symlinks even on dry-run
+      try {
+        const st = fs.lstatSync(destFile);
+        if (st.isSymbolicLink()) {
+          throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Refusing symlink target: ${destFile}`);
+        }
+        if (st.nlink > 1) {
+          throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Refusing hardlink clobber: ${destFile}`);
+        }
+      } catch (err) {
+        if (err instanceof AgentCutError) throw err;
+      }
+      if (!dryRun) {
+        atomicWriteFile(destFile, f.buf, { rootDir: root, rejectHardlink: true, mode: 0o644 });
+      }
+      writtenFiles.push(destFile);
+    }
+    installed.push({ host: d.host, dir: d.dir, files: writtenFiles });
+  }
+
+  return {
+    action: 'install',
+    dry_run: dryRun,
+    skill_bytes: skillBytes,
+    within_budget: skillBytes <= SKILL_MAX_BYTES,
+    installed,
+  };
+}
+
+function uninstallSkills({ target = 'all', baseHome } = {}) {
+  const { root, dests } = resolveSkillDestinations(target, baseHome);
+  const removed = [];
+  for (const d of dests) {
+    const safeDir = ensureContainedNonSymlink(d.rel, root);
+    if (fs.existsSync(safeDir)) {
+      fs.rmSync(safeDir, { recursive: true, force: true });
+      removed.push({ host: d.host, dir: safeDir, removed: true });
+    } else {
+      removed.push({ host: d.host, dir: safeDir, removed: false });
+    }
+  }
+  return { action: 'uninstall', removed };
+}
+
+function saveCustomSkill(name, fromDir) {
+  if (!name || !SKILL_NAME_RE.test(name)) {
+    throw new AgentCutError(
+      ERROR_CODES.INPUT_INVALID,
+      `Invalid custom skill name: "${name || ''}"`,
+      { hint: 'Use lowercase letters, digits, hyphens, or underscores.' },
+    );
+  }
+  if (!fromDir || !fs.existsSync(fromDir) || !fs.statSync(fromDir).isDirectory()) {
+    throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Source skill directory not found: "${fromDir || ''}"`);
+  }
+  const { skillBytes, files } = loadSkillPackFiles(path.resolve(fromDir));
+  const home = ensureHomeDir();
+  const relDest = path.join('my-skills', name);
+  ensureContainedNonSymlink(relDest, home);
+
+  const savedFiles = [];
+  for (const f of files) {
+    const dest = ensureContainedNonSymlink(path.join(relDest, f.name), home);
+    atomicWriteFile(dest, f.buf, { rootDir: home, rejectHardlink: true, mode: 0o644 });
+    savedFiles.push(dest);
+  }
+  return { action: 'save', name, skill_bytes: skillBytes, dir: path.join(home, relDest), files: savedFiles };
+}
+
+function registerMcpHost({ host = 'all', baseHome, dryRun = false } = {}) {
+  const root = path.resolve(baseHome || os.homedir());
+  const binPath = path.join(REPO_ROOT, 'bin', 'agentcut.mjs');
+  const targets = host === 'all' ? ['claude', 'codex', 'antigravity', 'dsh'] : [host];
+  const validHosts = new Set(['claude', 'codex', 'antigravity', 'dsh']);
+  for (const h of targets) {
+    if (!validHosts.has(h)) {
+      throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `Unknown MCP host: "${h}"`, {
+        hint: 'Valid hosts: claude, codex, antigravity, dsh, all.',
+      });
+    }
+  }
+
+  const entryObj = { command: 'node', args: [binPath, 'mcp', 'serve'] };
+  const registered = [];
+
+  for (const h of targets) {
+    if (h === 'codex') {
+      const rel = '.codex/config.toml';
+      const targetPath = ensureContainedNonSymlink(rel, root);
+      let existing = '';
+      if (fs.existsSync(targetPath)) {
+        const st = fs.lstatSync(targetPath);
+        if (st.isSymbolicLink() || st.nlink > 1) {
+          throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Refusing symlink/hardlink config: ${targetPath}`);
+        }
+        existing = fs.readFileSync(targetPath, 'utf8');
+      }
+      const tomlBlock = [
+        '[mcp_servers.agentcut]',
+        `command = ${JSON.stringify('node')}`,
+        `args = [${JSON.stringify(binPath)}, "mcp", "serve"]`,
+        '',
+      ].join('\n');
+
+      const sectionRe = /\[mcp_servers\.agentcut\][\s\S]*?(?=\n\[|$)/;
+      const nextText = sectionRe.test(existing)
+        ? existing.replace(sectionRe, tomlBlock.trimEnd())
+        : `${existing.trimEnd()}${existing.trim() ? '\n\n' : ''}${tomlBlock}`;
+
+      if (!dryRun) {
+        safeWriteText(targetPath, `${nextText.trimEnd()}\n`, { rootDir: root, rejectHardlink: true });
+      }
+      registered.push({ host: h, config: targetPath, format: 'toml' });
+      continue;
+    }
+
+    const relMap = {
+      claude: '.claude.json',
+      antigravity: '.gemini/antigravity/mcp_config.json',
+      dsh: '.dsh/mcp.json',
+    };
+    const rel = relMap[h];
+    const targetPath = ensureContainedNonSymlink(rel, root);
+    let data = {};
+    if (fs.existsSync(targetPath)) {
+      const st = fs.lstatSync(targetPath);
+      if (st.isSymbolicLink() || st.nlink > 1) {
+        throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Refusing symlink/hardlink config: ${targetPath}`);
+      }
+      try {
+        data = JSON.parse(fs.readFileSync(targetPath, 'utf8')) || {};
+      } catch {
+        throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `Existing JSON config is invalid: ${targetPath}`);
+      }
+    }
+    if (!data.mcpServers || typeof data.mcpServers !== 'object') {
+      data.mcpServers = {};
+    }
+    data.mcpServers.agentcut = entryObj;
+    if (!dryRun) {
+      safeWriteText(targetPath, `${JSON.stringify(data, null, 2)}\n`, { rootDir: root, rejectHardlink: true });
+    }
+    registered.push({ host: h, config: targetPath, format: 'json' });
+  }
+
+  return { action: 'register', dry_run: dryRun, registered };
+}
+
+function tokenizeRemoteCmd(cmdStr) {
+  if (typeof cmdStr !== 'string' || !cmdStr.trim()) {
+    throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'Remote --cmd string is required');
+  }
+  if (REMOTE_METACHAR_RE.test(cmdStr)) {
+    throw new AgentCutError(
+      ERROR_CODES.PATH_FORBIDDEN,
+      'Remote --cmd contains forbidden shell metacharacters',
+      { hint: 'Pass a single allowlisted AgentCut subcommand without shell operators.' },
+    );
+  }
+
+  const tokens = [];
+  let cur = '';
+  let quote = null;
+  for (let i = 0; i < cmdStr.length; i++) {
+    const ch = cmdStr[i];
+    if (quote) {
+      if (ch === quote) {
+        quote = null;
+      } else {
+        cur += ch;
+      }
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (/\s/.test(ch)) {
+      if (cur.length > 0) {
+        tokens.push(cur);
+        cur = '';
+      }
+    } else {
+      cur += ch;
+    }
+  }
+  if (quote) {
+    throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'Unclosed quote in remote --cmd');
+  }
+  if (cur.length > 0) tokens.push(cur);
+
+  if (tokens.length === 0) {
+    throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'Remote --cmd is empty');
+  }
+  const sub = tokens[0];
+  if (!REMOTE_ALLOWED_SUBCOMMANDS.has(sub)) {
+    throw new AgentCutError(
+      ERROR_CODES.INPUT_INVALID,
+      `Remote subcommand "${sub}" is not allowlisted`,
+      { hint: `Allowed remote subcommands: ${[...REMOTE_ALLOWED_SUBCOMMANDS].join(', ')}` },
+    );
+  }
+  for (const tok of tokens) {
+    if (tok.includes('..')) {
+      throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Parent traversal forbidden in remote --cmd token: "${tok}"`);
+    }
+  }
+  return tokens;
+}
+
+function buildBuiltinMcpTools(kernel) {
+  return [
+    {
+      name: 'agentcut_doctor',
+      description: 'Inspect local FFmpeg/Node toolchain and optional SSH remote host',
+      inputSchema: {
+        type: 'object',
+        properties: { remote: { type: 'string', description: 'Optional SSH host alias' } },
+      },
+      handler: (args = {}) => kernel.runCommand('doctor', [], args.remote ? { remote: args.remote } : {}),
+    },
+    {
+      name: 'agentcut_inspect',
+      description: 'Inspect video/audio streams, LUFS loudness, silences, and scene cuts',
+      inputSchema: {
+        type: 'object',
+        required: ['file'],
+        properties: {
+          file: { type: 'string' },
+          out_dir: { type: 'string' },
+          no_sheet: { type: 'boolean' },
+        },
+      },
+      handler: (args = {}) => {
+        const flags = {};
+        if (args.out_dir) flags['out-dir'] = args.out_dir;
+        if (args.no_sheet) flags['no-sheet'] = true;
+        return kernel.runCommand('inspect', [args.file], flags);
+      },
+    },
+    {
+      name: 'agentcut_viral_score',
+      description: 'Rank non-overlapping high-hook windows from transcript.json',
+      inputSchema: {
+        type: 'object',
+        required: ['transcript'],
+        properties: {
+          transcript: { type: 'string' },
+          top: { type: 'number' },
+          min_sec: { type: 'number' },
+          max_sec: { type: 'number' },
+        },
+      },
+      handler: (args = {}) => {
+        const flags = {};
+        if (args.top !== undefined) flags.top = String(args.top);
+        if (args.min_sec !== undefined) flags['min-sec'] = String(args.min_sec);
+        if (args.max_sec !== undefined) flags['max-sec'] = String(args.max_sec);
+        return kernel.runCommand('viral-score', [args.transcript], flags);
+      },
+    },
+    {
+      name: 'agentcut_split_podcast',
+      description: 'Split horizontal 16:9 podcast into vertical 9:16 2-face Shorts with center subtitles',
+      inputSchema: {
+        type: 'object',
+        required: ['video', 'out'],
+        properties: {
+          video: { type: 'string' },
+          out: { type: 'string' },
+          start: { type: 'number' },
+          end: { type: 'number' },
+          layout: { type: 'string' },
+          subs: { type: 'string' },
+          style: { type: 'string' },
+          title: { type: 'string' },
+        },
+      },
+      handler: (args = {}) => {
+        const flags = { out: args.out };
+        if (args.start !== undefined) flags.start = String(args.start);
+        if (args.end !== undefined) flags.end = String(args.end);
+        if (args.layout) flags.layout = args.layout;
+        if (args.subs) flags.subs = args.subs;
+        if (args.style) flags.style = args.style;
+        if (args.title) flags.title = args.title;
+        return kernel.runCommand('split-podcast', [args.video], flags);
+      },
+    },
+    {
+      name: 'agentcut_synth_bed',
+      description: 'Synthesize deterministic offline 48kHz stereo music bed WAV and beat grid',
+      inputSchema: {
+        type: 'object',
+        required: ['out'],
+        properties: {
+          out: { type: 'string' },
+          duration: { type: 'number' },
+          bpm: { type: 'number' },
+          seed: { type: 'string' },
+          key: { type: 'string' },
+        },
+      },
+      handler: (args = {}) => {
+        const flags = { out: args.out };
+        if (args.duration !== undefined) flags.duration = String(args.duration);
+        if (args.bpm !== undefined) flags.bpm = String(args.bpm);
+        if (args.seed) flags.seed = args.seed;
+        if (args.key) flags.key = args.key;
+        return kernel.runCommand('synth', ['bed'], flags);
+      },
+    },
+    {
+      name: 'agentcut_check',
+      description: 'Run read-only deep QC check (black/freeze/silence/LUFS/drift) on a video',
+      inputSchema: {
+        type: 'object',
+        required: ['video'],
+        properties: {
+          video: { type: 'string' },
+          lufs: { type: 'number' },
+          size: { type: 'string' },
+          fps: { type: 'number' },
+        },
+      },
+      handler: (args = {}) => {
+        const flags = {};
+        if (args.lufs !== undefined) flags.lufs = String(args.lufs);
+        if (args.size) flags.size = args.size;
+        if (args.fps !== undefined) flags.fps = String(args.fps);
+        return kernel.runCommand('check', [args.video], flags);
+      },
+    },
+    {
+      name: 'agentcut_review_status',
+      description: 'Verify SHA-256 review gate freshness (A/B0/B/C) for a project',
+      inputSchema: {
+        type: 'object',
+        required: ['project'],
+        properties: { project: { type: 'string' } },
+      },
+      handler: (args = {}) => kernel.runCommand('review', ['status'], { project: args.project }),
+    },
+    {
+      name: 'agentcut_studio_comments',
+      description: 'Read timestamped Local Studio review comments for a project',
+      inputSchema: {
+        type: 'object',
+        required: ['project'],
+        properties: { project: { type: 'string' } },
+      },
+      handler: (args = {}) => kernel.runCommand('studio', [], { project: args.project, 'comments-ls': true }),
+    },
+  ];
+}
+
+function buildBuiltinMcpResources() {
+  return [
+    {
+      uri: 'agentcut://skill/SKILL.md',
+      name: 'AgentCut SKILL.md',
+      description: 'Compact multi-agent AgentCut v2 skill manual (<= 4096 bytes)',
+      mimeType: 'text/markdown',
+      read: () => fs.readFileSync(path.join(SKILL_SOURCE_DIR, 'SKILL.md'), 'utf8'),
+    },
+    {
+      uri: 'agentcut://skill/PLAYBOOK.md',
+      name: 'AgentCut PLAYBOOK.md',
+      description: 'Production recipes for Podcast 2-Face, DSP Synth, Chrome Scenes, Review Gates & VPS offload',
+      mimeType: 'text/markdown',
+      read: () => fs.readFileSync(path.join(SKILL_SOURCE_DIR, 'PLAYBOOK.md'), 'utf8'),
+    },
+  ];
+}
+
+export default {
+  name: 'hosts',
+  version: '2.0.0',
+  provides: ['hosts'],
+  needs: ['env'],
+
+  register(api) {
+    api.registerService('hosts', { installSkills, uninstallSkills, registerMcpHost });
+
+    for (const r of buildBuiltinMcpResources()) {
+      api.registerMcpResource(r);
+    }
+
+    api.registerCommand({
+      name: 'skills',
+      summary: 'Manage AgentCut skills across Claude Code, Codex, Antigravity, and DSH',
+      usage: 'agentcut skills [ls | install | uninstall | show [name] | save <name> --from <dir>]',
+      async run({ args, flags }) {
+        const action = args[0] || 'ls';
+        const baseHome = flags['base-home'] ? String(flags['base-home']) : undefined;
+
+        if (action === 'ls') {
+          const { skillBytes } = loadSkillPackFiles(SKILL_SOURCE_DIR);
+          const { dests } = resolveSkillDestinations('all', baseHome);
+          const customDir = path.join(getAgentCutHome(), 'my-skills');
+          let customSkills = [];
+          if (fs.existsSync(customDir)) {
+            customSkills = fs
+              .readdirSync(customDir, { withFileTypes: true })
+              .filter((e) => e.isDirectory())
+              .map((e) => e.name);
+          }
+          return {
+            action: 'ls',
+            builtin: {
+              name: 'agentcut',
+              path: SKILL_SOURCE_DIR,
+              skill_bytes: skillBytes,
+              within_budget: skillBytes <= SKILL_MAX_BYTES,
+            },
+            targets: dests.map((d) => ({
+              host: d.host,
+              dir: d.dir,
+              installed: fs.existsSync(path.join(d.dir, 'SKILL.md')),
+            })),
+            custom_skills: customSkills,
+          };
+        }
+
+        if (action === 'install') {
+          return installSkills({
+            target: String(flags.target || 'all'),
+            baseHome,
+            dryRun: Boolean(flags['dry-run']),
+          });
+        }
+
+        if (action === 'uninstall') {
+          return uninstallSkills({ target: String(flags.target || 'all'), baseHome });
+        }
+
+        if (action === 'show') {
+          const name = args[1] || 'agentcut';
+          const dir =
+            name === 'agentcut'
+              ? SKILL_SOURCE_DIR
+              : ensureContainedNonSymlink(path.join('my-skills', name), getAgentCutHome());
+          const filePath = path.join(dir, 'SKILL.md');
+          if (!fs.existsSync(filePath)) {
+            throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Skill "${name}" not found`);
+          }
+          const content = fs.readFileSync(filePath, 'utf8');
+          return { action: 'show', name, bytes: Buffer.byteLength(content, 'utf8'), content };
+        }
+
+        if (action === 'save') {
+          return saveCustomSkill(args[1], flags.from ? String(flags.from) : '');
+        }
+
+        throw new AgentCutError(
+          ERROR_CODES.INPUT_INVALID,
+          `Unknown skills subcommand: "${action}"`,
+          { hint: 'Use one of: ls, install, uninstall, show, save.' },
+        );
+      },
+    });
+
+    api.registerCommand({
+      name: 'mcp',
+      summary: 'Serve zero-dep JSON-RPC 2.0 MCP over stdio or register into agent host configs',
+      usage: 'agentcut mcp [serve | register --host claude|codex|antigravity|dsh|all]',
+      async run({ kernel, args, flags }) {
+        const action = args[0] || 'serve';
+        if (action === 'serve') {
+          const builtinTools = buildBuiltinMcpTools(kernel);
+          const mergedTools = [...builtinTools, ...kernel.mcpTools];
+          await startStdioMcpServer({
+            serverName: 'agentcut',
+            serverVersion: VERSION,
+            tools: mergedTools,
+            resources: kernel.mcpResources,
+          });
+          return { __streamed: true };
+        }
+        if (action === 'register') {
+          return registerMcpHost({
+            host: String(flags.host || 'all'),
+            baseHome: flags['base-home'] ? String(flags['base-home']) : undefined,
+            dryRun: Boolean(flags['dry-run']),
+          });
+        }
+        throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `Unknown mcp subcommand: "${action}"`);
+      },
+    });
+
+    api.registerCommand({
+      name: 'remote',
+      summary: 'Safely offload allowlisted AgentCut commands to a Linux VPS via SSH/SCP',
+      usage: 'agentcut remote --host <ssh-host> --cmd "<subcommand ...>" [--upload <path>] [--pull <remote-path>] [--pull-dir <dir>] [--remote-workdir <dir>] [--dry-run]',
+      async run({ flags }) {
+        const host = validateSshHost(flags.host ? String(flags.host) : '');
+        const remoteWorkdir = validateRemotePath(
+          String(flags['remote-workdir'] || 'agentcut-work'),
+          'remote-workdir',
+          false,
+        );
+        const cmdTokens = tokenizeRemoteCmd(flags.cmd ? String(flags.cmd) : '');
+
+        const uploads = flags.upload
+          ? (Array.isArray(flags.upload) ? flags.upload : [flags.upload]).map(String)
+          : [];
+        const uploadOps = [];
+        for (const u of uploads) {
+          const absLocal = path.resolve(u);
+          if (!fs.existsSync(absLocal)) {
+            throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Upload file not found: ${u}`);
+          }
+          const base = path.basename(absLocal);
+          validateRemotePath(base, 'upload filename', true);
+          const remoteTarget = `${remoteWorkdir}/${base}`;
+          validateRemotePath(remoteTarget, 'upload target', true);
+          uploadOps.push({
+            local: absLocal,
+            remote: remoteTarget,
+            scpArgs: ['-o', 'BatchMode=yes', '--', absLocal, `${host}:${remoteTarget}`],
+          });
+        }
+
+        let pullOp = null;
+        if (flags.pull) {
+          const pullRel = validateRemotePath(String(flags.pull), 'pull path', true);
+          const pullDir = path.resolve(String(flags['pull-dir'] || '.'));
+          const leafName = path.basename(pullRel);
+          const localDest = ensureContainedNonSymlink(leafName, pullDir);
+          guardNotOverwriteSource(localDest, uploadOps.map((o) => o.local));
+          const remoteSrc = pullRel.startsWith('/') ? pullRel : `${remoteWorkdir}/${pullRel}`;
+          validateRemotePath(remoteSrc, 'pull source', true);
+          pullOp = {
+            remote: remoteSrc,
+            local: localDest,
+            pullDir,
+            scpArgs: ['-o', 'BatchMode=yes', '--', `${host}:${remoteSrc}`, localDest],
+          };
+        }
+
+        const quotedCmd = ['agentcut', ...cmdTokens].map(shellQuotePosix).join(' ');
+        const remoteShell = `mkdir -p ${shellQuotePosix(remoteWorkdir)} && cd ${shellQuotePosix(remoteWorkdir)} && ${quotedCmd}`;
+        const sshArgs = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15', '--', host, remoteShell];
+
+        if (flags['dry-run']) {
+          return {
+            dry_run: true,
+            host,
+            remote_workdir: remoteWorkdir,
+            uploads: uploadOps.map((o) => o.scpArgs),
+            ssh_args: sshArgs,
+            pull: pullOp ? pullOp.scpArgs : null,
+          };
+        }
+
+        // Execute uploads, remote command, and optional pull
+        for (const op of uploadOps) {
+          await runCmd('ssh', ['-o', 'BatchMode=yes', '--', host, `mkdir -p ${shellQuotePosix(remoteWorkdir)}`], {
+            timeoutMs: 20_000,
+            timeoutCode: ERROR_CODES.NETWORK_OR_REMOTE,
+            errorCode: ERROR_CODES.NETWORK_OR_REMOTE,
+          });
+          await runCmd('scp', op.scpArgs, {
+            timeoutMs: 120_000,
+            timeoutCode: ERROR_CODES.NETWORK_OR_REMOTE,
+            errorCode: ERROR_CODES.NETWORK_OR_REMOTE,
+          });
+        }
+
+        const sshRes = await runCmd('ssh', sshArgs, {
+          timeoutMs: 300_000,
+          timeoutCode: ERROR_CODES.NETWORK_OR_REMOTE,
+          errorCode: ERROR_CODES.NETWORK_OR_REMOTE,
+        });
+
+        let pulledFile = null;
+        if (pullOp) {
+          fs.mkdirSync(pullOp.pullDir, { recursive: true });
+          await runCmd('scp', pullOp.scpArgs, {
+            timeoutMs: 120_000,
+            timeoutCode: ERROR_CODES.NETWORK_OR_REMOTE,
+            errorCode: ERROR_CODES.NETWORK_OR_REMOTE,
+          });
+          pulledFile = pullOp.local;
+        }
+
+        return {
+          host,
+          remote_workdir: remoteWorkdir,
+          stdout: redactText(sshRes.stdout.trim()),
+          pulled: pulledFile,
+        };
+      },
+    });
+  },
+};

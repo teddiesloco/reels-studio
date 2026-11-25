@@ -1,0 +1,121 @@
+{
+  "bpm": 116,
+  "key": "Am",
+  "seed": "agentcut-v2-demo",
+  "duration": 6,
+  "sample_rate": 48000,
+  "channels": 2,
+  "sections": [
+    {
+      "name": "intro",
+      "start": 0,
+      "end": 0.9
+    },
+    {
+      "name": "build",
+      "start": 0.9,
+      "end": 2.1
+    },
+    {
+      "name": "break",
+      "start": 2.1,
+      "end": 3
+    },
+    {
+      "name": "drop",
+      "start": 3,
+      "end": 5.1
+    },
+    {
+      "name": "outro",
+      "start": 5.1,
+      "end": 6
+    }
+  ],
+  "beats": [
+    {
+      "index": 0,
+      "time": 0,
+      "bar": 1,
+      "beat": 1,
+      "section": "intro"
+    },
+    {
+      "index": 1,
+      "time": 0.5172,
+      "bar": 1,
+      "beat": 2,
+      "section": "intro"
+    },
+    {
+      "index": 2,
+      "time": 1.0345,
+      "bar": 1,
+      "beat": 3,
+      "section": "build"
+    },
+    {
+      "index": 3,
+      "time": 1.5517,
+      "bar": 1,
+      "beat": 4,
+      "section": "build"
+    },
+    {
+      "index": 4,
+      "time": 2.069,
+      "bar": 2,
+      "beat": 1,
+      "section": "build"
+    },
+    {
+      "index": 5,
+      "time": 2.5862,
+      "bar": 2,
+      "beat": 2,
+      "section": "break"
+    },
+    {
+      "index": 6,
+      "time": 3.1034,
+      "bar": 2,
+      "beat": 3,
+      "section": "drop"
+    },
+    {
+      "index": 7,
+      "time": 3.6207,
+      "bar": 2,
+      "beat": 4,
+      "section": "drop"
+    },
+    {
+      "index": 8,
+      "time": 4.1379,
+      "bar": 3,
+      "beat": 1,
+      "section": "drop"
+    },
+    {
+      "index": 9,
+      "time": 4.6552,
+      "bar": 3,
+      "beat": 2,
+      "section": "drop"
+    },
+    {
+      "index": 10,
+      "time": 5.1724,
+      "bar": 3,
+      "beat": 3,
+      "section": "outro"
+    },
+    {
+      "index": 11,
+      "time": 5.6897,
+      "bar": 3,
+      "beat": 4,
+      "section": "outro"
+    }
+  ]
+}

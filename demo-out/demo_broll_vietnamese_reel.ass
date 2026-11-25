@@ -1,0 +1,17 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Arial,64,&H000AD6FF,&H00FFFFFF,&H00000000,&H90000000,-1,0,0,0,100,100,0,0,1,5,2,2,72,72,307,1
+Style: HookTitle,Arial,54,&H00FFFFFF,&H00FFFFFF,&H00000000,&HCC0F172A,-1,0,0,0,100,100,0,0,3,10,0,8,56,56,74,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 2,0:00:00.00,0:00:11.92,HookTitle,,0,0,0,,PHONG DUNG VIDEO TU DONG
+Dialogue: 1,0:00:00.00,0:00:03.50,Default,,0,0,0,,{\kf38}Chỉ {\kf38}cần {\kf38}thả {\kf38}file {\kf38}thô {\kf38}vào {\kf38}phòng {\kf38}dựng {\kf38\c&H0022EEFF&}AgentCut.{\r}
+Dialogue: 1,0:00:03.50,0:00:11.91,Default,,0,0,0,,{\kf35}Hệ {\kf35}thống {\kf35}tự {\kf35}tải {\kf35}B-roll {\kf35\c&H0022EEFF&}miễn{\r} {\kf35\c&H0022EEFF&}phí,{\r} {\kf35}lồng {\kf35}giọng {\kf35}đọc {\kf35}tiếng {\kf35}Việt, {\kf35}gắn {\kf35}phụ {\kf35}đề {\kf35}nổi {\kf35}bật {\kf35}và {\kf35}xuất {\kf35}video {\kf35}dọc {\kf35}chuẩn {\kf35\c&H0022EEFF&}9{\r} {\kf35}16.

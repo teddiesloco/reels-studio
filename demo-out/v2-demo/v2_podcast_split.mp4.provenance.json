@@ -1,0 +1,31 @@
+{
+  "agentcut_version": "2.0.0",
+  "license": "MIT",
+  "zero_watermark": true,
+  "zero_paywall": true,
+  "created_at": "2026-11-25T06:41:28.450Z",
+  "command": "split-podcast",
+  "output": "/Users/macbook/Claude/Projects/AgentSea/products/agentcut/demo-out/v2-demo/v2_podcast_split.mp4",
+  "output_sha256": "8d8d665977c5f141cab4d35c7b4614478a1a0b725360001389baf0008832ad33",
+  "sources": [
+    {
+      "path": "/Users/macbook/Claude/Projects/AgentSea/products/agentcut/demo-out/raw/podcast_raw.mp4",
+      "sha256": "95c0e22994e497439b7b4081221d4155bfdc0c6a422a9b2d40d927a58acd4255"
+    }
+  ],
+  "settings": {
+    "layout": "split-2face",
+    "style": "hormozi",
+    "start": 0,
+    "end": 5,
+    "width": 1080,
+    "height": 1920,
+    "duration": 5,
+    "loudnorm": {
+      "applied": true,
+      "linear": true,
+      "target_lufs": -14,
+      "measured_i": -18.44
+    }
+  }
+}

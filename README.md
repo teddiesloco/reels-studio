@@ -1,51 +1,64 @@
-# AgentCut — Open-Source Multi-Agent Video Production CLI (MIT)
+# AgentCut v2.0 (MIT)
 
-Turn **Claude Code**, **Codex**, **Antigravity (Orca AGY)**, or **DeepSeek Harness** into a full autonomous video editing room — running locally on Mac/Linux or offloaded to a Cloud VPS. Zero watermarks, zero token bloat (~0 standing tokens), 100% open-source MIT.
+Open-source modular AI-agent video editing studio built on **Node.js >= 20 ESM** and **FFmpeg** — with **zero npm runtime dependencies**, **zero watermarks**, **zero paywalls**, and **zero telemetry**.
 
-## Features
-- **Viral Podcast 2-Face Split-Screen (`split-podcast`)**: Converts horizontal 2-speaker podcasts into vertical `1080x1920` Shorts (Speaker 1 top `1080x960`, Speaker 2 bottom `1080x960`) with lightweight OpenCV face tracking, center-seam karaoke captions, hook banner, and `-14 LUFS` audio.
-- **Raw Footage Ingest & Viral Scoring (`ingest`, `transcribe`, `viral-score`)**: Scans footage folders or downloads URLs (`yt-dlp`), detects silences, transcribes locally (`whisper-cli` or `.srt`), and pre-ranks viral clip windows for your AI agent to brainstorm.
-- **Free B-Roll + Free Voiceover + Subtitles (`broll`, `voice`, `sub`)**: Pulls CC0/royalty-free footage (Wikimedia Commons 0-key, optional Pexels/Pixabay free keys), synthesizes Vietnamese/English voiceovers (`edge-tts` / `say` / `espeak-ng`) with synced `.srt`, and burns `karaoke`, `hormozi`, `editorial`, or `clean` captions.
-- **Multi-Clip Composer + Remotion Motion (`compose`, `remotion-init`, `qc`)**: Renders `edit-plan.json` with automatic music ducking, transparent Remotion/HyperFrames motion overlays, `.provenance.json` sidecars, and 12-frame visual QC contact sheets.
-- **One-Command Multi-Agent Skill Installer (`install-skills`)**: Installs `SKILL.md` + `PLAYBOOK.md` into **Claude Code**, **Codex**, **Antigravity**, and **DSH** in one shot.
-- **Cloud VPS Offload (`remote`)**: Offloads heavy renders/transcriptions to any Linux VPS over SSH/SCP so 8 GB laptops stay cool and snappy.
+Designed for coding agents (**Claude Code, Codex, Antigravity, DSH**) over both **JSON CLI** and **native JSON-RPC 2.0 MCP stdio**.
+
+## Highlights
+
+- **Plugin Kernel (`engine/core/kernel.mjs`):** Dependency-ordered module loader with isolated fault handling and `plugins ls|enable|disable`.
+- **Native Zero-Dep MCP Server (`agentcut mcp serve`):** Exposes video tools and `agentcut://skill/*` resources over stdio; `agentcut mcp register --host all` wires Claude Code, Codex, Antigravity, and DSH configs atomically.
+- **100% Offline DSP Synthesizer (`agentcut synth`):** Deterministic 48 kHz stereo PCM music beds (`intro -> build -> break -> drop -> outro` + beat grid JSON) and 7 one-shot SFX (`whoosh`, `pop`, `riser`, `boom`, `chime`, `click`, `tick`) without any external API keys.
+- **Podcast 2-Face Vertical Shorts (`agentcut split-podcast`):** Turns 16:9 podcasts into 1080x1920 top/bottom 2-face Shorts with center-seam ASS subtitles (`karaoke`, `hormozi`, `editorial`, `clean`) and 2-pass linear `-14 LUFS` loudness mastering.
+- **Timeline Composer & Sidechain Mix (`agentcut compose`, `agentcut mix`):** Ken Burns image animation, transparent overlays (`eof_action=pass`), real FFmpeg `sidechaincompress` ducking, source immutability guards (including symlink & hardlink inode checks), and `.provenance.json`.
+- **Deep Read-Only QC & SHA-256 Review Gates (`agentcut check`, `agentcut review`, `agentcut deliver`):** Detects black frames, freeze frames, long silences, audio/video drift, and LUFS drift; tracks `A/B0/B/C` approvals with automatic `stale` detection on 1-byte file changes; exports 12-frame `contact-sheet.jpg`.
+- **Hardened Local Review Studio (`agentcut studio`):** Binds strictly to `127.0.0.1` with constant-time token verification (`crypto.timingSafeEqual`) plus `Host` and `Origin` checks for timestamped comments.
+- **Safe VPS Offload (`agentcut remote`):** Allowlisted SSH/SCP remote worker offload with strict host/path validation and token-level POSIX quoting.
+
+## Requirements
+
+- **Node.js >= 20**
+- **FFmpeg & FFprobe** (`brew install ffmpeg` on macOS, `sudo apt-get install -y ffmpeg` on Ubuntu/Debian)
+- Optional: `yt-dlp`, `whisper-cli`, `edge-tts`, `espeak-ng`, Headless Chrome/Chromium, OpenSSH
 
 ## Quick Start
 
 ```bash
-# 1. Install CLI (editable or via uv tool)
-uv tool install -e .
+# 1. Verify local toolchain
+node ./bin/agentcut.mjs doctor --json
 
-# 2. Check environment (ffmpeg, opencv, edge-tts, yt-dlp, whisper-cli, node)
-agentcut doctor
+# 2. Install multi-agent skill pack (SKILL.md <= 4096 bytes)
+node ./bin/agentcut.mjs setup --target all
 
-# 3. Attach AgentCut skill to Claude Code, Codex, Antigravity & DSH
-agentcut install-skills --target all
+# 3. Synthesize offline music bed + whoosh SFX
+node ./bin/agentcut.mjs synth bed --out bed.wav --duration 12 --bpm 112 --seed demo-01 --key Am
+node ./bin/agentcut.mjs synth sfx --name whoosh --out whoosh.wav --duration 0.6
+
+# 4. Split a 16:9 podcast into a 9:16 2-face Short
+node ./bin/agentcut.mjs split-podcast podcast.mp4 --out short.mp4 --layout split-2face --subs subs.srt --style hormozi
+
+# 5. Run deep QC & deliver final MP4 + 12-frame contact sheet
+node ./bin/agentcut.mjs check short.mp4 --size 1080x1920 --lufs -14
+node ./bin/agentcut.mjs deliver short.mp4 --out final.mp4
 ```
 
-## Example Commands
+## Architecture
+
+```text
+bin/agentcut.mjs          CLI entrypoint (compact JSON stdout, exit 0/1/2)
+engine/core/              errors, exec (shell:false), paths, config, kernel, mcp-server
+engine/modules/           env, hosts, media, speech, audio, video, scenes, quality, workbench
+skills/agentcut/          SKILL.md (<= 4096 bytes) & PLAYBOOK.md
+tests/                    End-to-end tests + 3-Mutant Verification Gate
+```
+
+## Verification & Testing
 
 ```bash
-# Viral 2-face podcast Short (top/bottom split + karaoke captions + hook)
-agentcut split-podcast podcast.mp4 --start 10 --end 45 \
-  --layout split-2face --subs podcast.srt --style hormozi \
-  --title "3 BI MAT AI AGENT" --out short.mp4
-
-# Visual QC + 12-frame contact sheet
-agentcut qc short.mp4 --contact-sheet short_qc.jpg
-
-# Free Vietnamese voiceover + synced subtitles
-agentcut voice --text "Chào mừng đến với phòng dựng video tự động!" \
-  --voice vi-VN-HoaiMyNeural --out voice.mp3
-
-# Scaffold Remotion motion overlay for Gemini / Claude / Codex
-agentcut remotion-init ./motion --template hook-intro
-
-# Run heavy job on remote Linux VPS
-agentcut remote --host vps-cloud --upload podcast.mp4 \
-  --cmd "split-podcast podcast.mp4 --start 0 --end 30 --out short.mp4" \
-  --pull short.mp4 --pull-dir ./out
+npm test          # Full E2E suite (real FFmpeg/FFprobe, DSP, Studio HTTP, MCP stdio, security guards)
+npm run test:mutants  # 3-Mutant Verification Gate (clean pass + 3/3 mutants killed)
 ```
 
 ## License
-MIT — free to use, modify, and share.
+
+MIT — see [LICENSE](LICENSE).
