@@ -34,6 +34,29 @@ function parseTapCounts(output) {
   return { passCount, failCount };
 }
 
+// Parse TAP strictly: confirm at least one `not ok <N> - ...` test block has an attached YAML diagnostic
+// block (`---` ... `...`) containing `code: 'ERR_ASSERTION'` or `AssertionError` (never matching random stdout).
+function hasAssertionKillInFailedTapBlock(output) {
+  const lines = String(output || '').split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    if (!/^\s*not ok\s+\d+\b/.test(lines[i])) continue;
+    let j = i + 1;
+    while (j < lines.length && lines[j].trim() === '') j++;
+    if (j >= lines.length || !/^\s*---\s*$/.test(lines[j])) continue;
+    j++;
+    const yamlLines = [];
+    while (j < lines.length && !/^\s*\.\.\.\s*$/.test(lines[j])) {
+      yamlLines.push(lines[j]);
+      j++;
+    }
+    const yamlBlock = yamlLines.join('\n');
+    if (/(?:^|\n)\s*code:\s*['"]?ERR_ASSERTION['"]?/.test(yamlBlock) || /\bAssertionError\b/.test(yamlBlock)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function runSuiteAsync(cwd, timeoutMs = 180_000) {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, ['--test', '--test-reporter=tap', 'tests/agentcut-v2.test.mjs'], {
@@ -122,8 +145,8 @@ async function runMutant(m) {
     fs.writeFileSync(targetPath, mutated, 'utf8');
 
     const res = await runSuiteAsync(tmpDir);
-    // Require genuine assertion kill (ERR_ASSERTION / AssertionError + # fail >= 1 + pass >= 1 + no timeout)
-    const assertionKill = /ERR_ASSERTION|AssertionError/.test(res.output);
+    // Require genuine assertion kill inside a TAP `not ok` YAML diagnostic block (+ # fail >= 1 + pass >= 1 + no timeout)
+    const assertionKill = hasAssertionKillInFailedTapBlock(res.output);
     const killed = !res.ok && !res.timedOut && res.failCount >= 1 && res.passCount >= 1 && assertionKill;
     return {
       id: m.id,

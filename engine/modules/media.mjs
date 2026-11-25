@@ -11,6 +11,7 @@ import {
   ensureDirSafe,
   guardNotOverwriteSource,
   publishStagedFile,
+  publishTransaction,
   redactText,
   redactUrl,
   safeWriteText,
@@ -472,7 +473,7 @@ export default {
             throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Cannot stage source file "${absSrc}": ${err.message}`);
           }
 
-          // 2. Stage extracted frames inside tmpDir
+          // 2. Stage extracted frames inside tmpDir (non-silent: fail with E-agentcut-v2-004 if extraction fails or yields 0 frames)
           const stagedFrames = [];
           if (framesCount > 0 && isVideoSrc) {
             const probe = await runCmd(
@@ -488,40 +489,54 @@ export default {
               ['-y', '-hide_banner', '-loglevel', 'error', '-i', stagedMedia, '-vf', `fps=${fpsRate}`, '-vframes', String(framesCount), pattern],
               { allowFail: true, timeoutMs: 30_000 },
             );
-            if (res.ok) {
-              const extracted = fs.readdirSync(tmpDir).filter((f) => /^frame-\d+\.jpg$/.test(f)).sort();
-              for (const fname of extracted) {
-                const frameTarget = ensureContainedNonSymlink(path.join('frames', fname), outDir);
-                guardNotOverwriteSource(frameTarget, [absSrc, destFile, metaDest]);
-                stagedFrames.push({ src: path.join(tmpDir, fname), dest: frameTarget });
-              }
+            if (!res.ok) {
+              throw new AgentCutError(
+                ERROR_CODES.RENDER_FAILED,
+                `Sample frame extraction failed: ${redactText(res.stderr).trim().slice(-400)}`,
+                { exitCode: 1 },
+              );
+            }
+            const extracted = fs.readdirSync(tmpDir).filter((f) => /^frame-\d+\.jpg$/.test(f)).sort();
+            if (extracted.length === 0) {
+              throw new AgentCutError(
+                ERROR_CODES.RENDER_FAILED,
+                `Sample frame extraction produced 0 frames for "${path.basename(absSrc)}"`,
+                { exitCode: 1 },
+              );
+            }
+            for (const fname of extracted) {
+              const frameTarget = ensureContainedNonSymlink(path.join('frames', fname), outDir);
+              guardNotOverwriteSource(frameTarget, [absSrc, destFile, metaDest]);
+              stagedFrames.push({ src: path.join(tmpDir, fname), dest: frameTarget });
             }
           }
 
-          // 3. Publish media + all frames + meta.json atomically only after everything succeeded
-          ensureDirSafe(path.join(outDir, 'media'), outDir);
-          publishStagedFile(stagedMedia, destFile, { rootDir: outDir, sources: [absSrc, metaDest] });
-
-          if (stagedFrames.length > 0) {
-            ensureDirSafe(path.join(outDir, 'frames'), outDir);
-            for (const sf of stagedFrames) {
-              const published = publishStagedFile(sf.src, sf.dest, { rootDir: outDir, sources: [absSrc, destFile, metaDest] });
-              frames.push(published);
-            }
-          }
-
+          // 3. Stage meta.json in tmpDir and publish media + all frames + meta.json transactionally
+          const plannedFramePaths = stagedFrames.map((sf) => sf.dest);
           const meta = {
             source_type: 'file',
             source_path: absSrc,
             source_sha256: srcSha256,
             fetched_at: new Date().toISOString(),
             media: destFile,
-            frames,
+            frames: plannedFramePaths,
           };
-          metaPath = safeWriteText(metaDest, `${JSON.stringify(meta, null, 2)}\n`, {
-            rootDir: outDir,
-            sources: [absSrc, destFile],
-          });
+          const stagedMeta = path.join(tmpDir, 'staged_meta.json');
+          fs.writeFileSync(stagedMeta, `${JSON.stringify(meta, null, 2)}\n`, 'utf8');
+
+          const txEntries = [
+            { stagedPath: stagedMedia, destPath: destFile, rootDir: outDir, sources: [absSrc, metaDest] },
+            ...stagedFrames.map((sf) => ({
+              stagedPath: sf.src,
+              destPath: sf.dest,
+              rootDir: outDir,
+              sources: [absSrc, destFile, metaDest],
+            })),
+            { stagedPath: stagedMeta, destPath: metaDest, rootDir: outDir, sources: [absSrc, destFile] },
+          ];
+          publishTransaction(txEntries);
+          frames.push(...plannedFramePaths);
+          metaPath = metaDest;
         });
 
         return { out: outDir, meta: metaPath, media: destFile, frames };

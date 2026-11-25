@@ -4,11 +4,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { AgentCutError, ERROR_CODES } from '../core/errors.mjs';
 import { runCmd } from '../core/exec.mjs';
+import { VERSION, ZERO_PAYWALL, ZERO_WATERMARK } from '../core/kernel.mjs';
 import {
   ensureContainedNonSymlink,
   ensureDirSafe,
   guardNotOverwriteSource,
-  publishStagedFile,
+  publishTransaction,
   safeWriteText,
   sameFileIdentity,
   sha256File,
@@ -208,9 +209,14 @@ function enforceDeliverReviewGate(absVideo, explicitProject) {
     return { project: projectDir, verified_gates: freshCovering.map((g) => g.gate) };
   }
 
-  // Walk UP parent directories (up to 6 levels or root) to locate review/gates.json covering absVideo
-  let curDir = path.dirname(absVideo);
-  for (let depth = 0; depth < 6; depth++) {
+  // Walk ALL ancestor directories up to filesystem root (no depth cap, no early return on closer fresh gate)
+  const coveringEntries = [];
+  let immediateInvalid = false;
+  let immediateDir = path.dirname(absVideo);
+  let curDir = immediateDir;
+  let depth = 0;
+
+  while (true) {
     const candidateGates = path.join(curDir, 'review', 'gates.json');
     let present = false;
     try {
@@ -225,37 +231,51 @@ function enforceDeliverReviewGate(absVideo, explicitProject) {
 
     if (present) {
       const status = getReviewStatus(curDir);
-      const coveringGates = Object.values(status.gates).filter((g) =>
+      const matched = Object.values(status.gates).filter((g) =>
         Array.isArray(g.files) && g.files.some((f) => f?.path && sameFileIdentity(f.path, absVideo)),
       );
-      if (coveringGates.length > 0) {
-        const bad = coveringGates.filter((g) => g.status !== 'stamped');
-        if (bad.length > 0) {
-          throw new AgentCutError(
-            ERROR_CODES.INPUT_INVALID,
-            `Delivery blocked: review gate(s) [${bad.map((g) => `${g.gate}:${g.status}`).join(', ')}] for "${path.basename(absVideo)}" are not fresh`,
-            {
-              exitCode: 2,
-              hint: 'Re-stamp the gate after modifying the file before running deliver.',
-              detail: { project: curDir, failed_gates: bad.map((g) => ({ gate: g.gate, status: g.status })) },
-            },
-          );
-        }
-        return { project: curDir, verified_gates: coveringGates.map((g) => g.gate) };
+      for (const g of matched) {
+        coveringEntries.push({ project: curDir, gate: g });
       }
-
       if (depth === 0 && status.has_invalid) {
-        throw new AgentCutError(
-          ERROR_CODES.INPUT_INVALID,
-          `Delivery blocked: invalid review gate record(s) found in ${curDir}`,
-          { exitCode: 2 },
-        );
+        immediateInvalid = true;
       }
     }
 
     const parent = path.dirname(curDir);
     if (parent === curDir) break;
     curDir = parent;
+    depth++;
+  }
+
+  if (coveringEntries.length > 0) {
+    const nonFresh = coveringEntries.filter((item) => item.gate.status !== 'stamped');
+    if (nonFresh.length > 0) {
+      throw new AgentCutError(
+        ERROR_CODES.INPUT_INVALID,
+        `Delivery blocked: review gate(s) [${nonFresh.map((i) => `${i.gate.gate}:${i.gate.status}`).join(', ')}] for "${path.basename(absVideo)}" are not fresh`,
+        {
+          exitCode: 2,
+          hint: 'Re-stamp every covering review gate (including ancestor project gates) after modifying the file.',
+          detail: {
+            failed_gates: nonFresh.map((i) => ({ project: i.project, gate: i.gate.gate, status: i.gate.status })),
+          },
+        },
+      );
+    }
+    return {
+      project: coveringEntries[0].project,
+      projects: [...new Set(coveringEntries.map((i) => i.project))],
+      verified_gates: coveringEntries.map((i) => i.gate.gate),
+    };
+  }
+
+  if (immediateInvalid) {
+    throw new AgentCutError(
+      ERROR_CODES.INPUT_INVALID,
+      `Delivery blocked: invalid review gate record(s) found in ${immediateDir}`,
+      { exitCode: 2 },
+    );
   }
 
   return null;
@@ -642,12 +662,28 @@ export default {
             throw new AgentCutError(ERROR_CODES.RENDER_FAILED, 'Delivery staging failed: MP4 or contact sheet missing');
           }
 
-          // Publish MP4 + contact sheet + provenance together only after all renders succeeded
-          publishStagedFile(tmpOut, absOut, { sources: [...sources, sheetPath, provPath] });
-          publishStagedFile(tmpSheet, sheetPath, { sources: [...sources, absOut, provPath] });
-          provenance = writeProvenance(absOut, {
+          // Stage provenance JSON inside tmpDir and publish MP4 + contact sheet + provenance transactionally
+          const seenSrc = new Set();
+          const sourceEntries = [];
+          for (const s of sources) {
+            if (!s || seenSrc.has(s)) continue;
+            seenSrc.add(s);
+            const abs = path.resolve(s);
+            sourceEntries.push({
+              path: abs,
+              sha256: fs.existsSync(abs) && fs.statSync(abs).isFile() ? sha256File(abs) : null,
+            });
+          }
+          const provPayload = {
+            agentcut_version: VERSION,
+            license: 'MIT',
+            zero_watermark: ZERO_WATERMARK,
+            zero_paywall: ZERO_PAYWALL,
+            created_at: new Date().toISOString(),
             command: 'deliver',
-            sources,
+            output: absOut,
+            output_sha256: sha256File(tmpOut),
+            sources: sourceEntries,
             settings: {
               target_lufs: targetLufs,
               max_mb: maxMb,
@@ -655,7 +691,16 @@ export default {
               contact_sheet: sheetPath,
               review: reviewCheck,
             },
-          });
+          };
+          const tmpProv = path.join(tmpDir, 'provenance.json');
+          fs.writeFileSync(tmpProv, `${JSON.stringify(provPayload, null, 2)}\n`, 'utf8');
+
+          publishTransaction([
+            { stagedPath: tmpOut, destPath: absOut, sources: [...sources, sheetPath, provPath] },
+            { stagedPath: tmpSheet, destPath: sheetPath, sources: [...sources, absOut, provPath] },
+            { stagedPath: tmpProv, destPath: provPath, sources: [...sources, absOut, sheetPath] },
+          ]);
+          provenance = provPath;
         });
 
         const sizeBytes = fs.statSync(absOut).size;

@@ -12,6 +12,7 @@ import { runCmd } from '../engine/core/exec.mjs';
 import { createKernel } from '../engine/core/kernel.mjs';
 import {
   guardNotOverwriteSource,
+  publishTransaction,
   redactDeep,
   redactText,
   redactUrl,
@@ -1190,6 +1191,92 @@ describe('AC-05: Local Studio Security, Multi-Agent Skills, Keys Guard, Remote C
 
     const rOk = runCli(['remote', '--host', 'vps-cloud', '--cmd', 'doctor --json', '--dry-run']);
     assert.equal(rOk.status, 0);
-    assert.ok(rOk.json.ssh_args[rOk.json.ssh_args.length - 1].includes('-type l'), 'Remote shell must guard against symlinks');
+    assert.ok(
+      rOk.json.preflight_shell.includes('set -e; mkdir -p --') &&
+        rOk.json.preflight_shell.includes('found=$(find') &&
+        rOk.json.preflight_shell.includes('test -z "$found"'),
+      `Remote preflight must be fail-closed: ${rOk.json.preflight_shell}`,
+    );
+
+    // 6. Round-3 Regression: remote rejects nested symlink inside uploaded directory & malformed JSON plan for compose
+    const upDir = path.join(WORK_DIR, 'remote-upload-dir');
+    fs.mkdirSync(path.join(upDir, 'nested'), { recursive: true });
+    fs.symlinkSync(srcVideo, path.join(upDir, 'nested', 'sneaky-link.mp4'));
+    const rDirSym = runCli(['remote', '--host', 'vps-cloud', '--upload', upDir, '--cmd', 'doctor', '--dry-run']);
+    assert.equal(rDirSym.status, 2);
+    assert.equal(rDirSym.json.error.code, 'E-agentcut-v2-005');
+
+    const badPlanTxt = path.join(WORK_DIR, 'broken-plan.txt');
+    fs.writeFileSync(badPlanTxt, 'not valid json {{{');
+    const rBadPlan = runCli([
+      'remote', '--host', 'vps-cloud', '--upload', badPlanTxt, '--cmd', 'compose --plan broken-plan.txt --out out.mp4', '--dry-run',
+    ]);
+    assert.equal(rBadPlan.status, 2);
+    assert.equal(rBadPlan.json.error.code, 'E-agentcut-v2-003');
+
+    // 7. Round-3 Regression: publishTransaction rolls back prior overwritten & new files on failure
+    const txDir = path.join(WORK_DIR, 'tx-rollback-test');
+    fs.mkdirSync(txDir, { recursive: true });
+    const existingTarget = path.join(txDir, 'existing.txt');
+    const newTarget = path.join(txDir, 'brand-new.txt');
+    fs.writeFileSync(existingTarget, 'ORIGINAL_V1');
+
+    const stage1 = path.join(txDir, 'stage1.txt');
+    const stage2 = path.join(txDir, 'stage2.txt');
+    const stage3 = path.join(txDir, 'stage3.txt');
+    fs.writeFileSync(stage1, 'NEW_V2');
+    fs.writeFileSync(stage2, 'SHOULD_UNLINK');
+    fs.writeFileSync(stage3, 'WILL_FAIL');
+
+    // Create a failing 3rd destination (read-only directory prevents temp creation during publish)
+    const roDir = path.join(txDir, 'ro-sub');
+    fs.mkdirSync(roDir, { recursive: true });
+    fs.chmodSync(roDir, 0o555);
+    try {
+      assert.throws(
+        () =>
+          publishTransaction([
+            { stagedPath: stage1, destPath: existingTarget, sources: [] },
+            { stagedPath: stage2, destPath: newTarget, sources: [] },
+            { stagedPath: stage3, destPath: path.join(roDir, 'blocked.txt'), sources: [] },
+          ]),
+        (err) => err.code === 'E-agentcut-v2-005',
+      );
+      assert.equal(fs.readFileSync(existingTarget, 'utf8'), 'ORIGINAL_V1', 'Existing file must roll back to ORIGINAL_V1');
+      assert.equal(fs.existsSync(newTarget), false, 'Newly created file must be unlinked on rollback');
+    } finally {
+      fs.chmodSync(roDir, 0o755);
+    }
+
+    // 8. Round-3 Regression: ancestor STALE gate beats closer FRESH gate (no early return)
+    const ancRoot = path.join(WORK_DIR, 'ancestor-gate-root');
+    const ancSub = path.join(ancRoot, 'sub');
+    fs.mkdirSync(ancSub, { recursive: true });
+    const ancClip = path.join(ancSub, 'clip.mp4');
+    fs.copyFileSync(srcVideo, ancClip);
+
+    // Stamp at ancestor root first
+    const ancStamp1 = runCli([
+      'review', 'stamp', '--project', ancRoot, '--gate', 'B',
+      '--author', 'ed', '--reviewer', 'lead', '--files', ancClip,
+    ]);
+    assert.equal(ancStamp1.status, 0, ancStamp1.stdout);
+
+    // Mutate clip -> ancestor root gate is now STALE
+    fs.writeFileSync(ancClip, Buffer.concat([fs.readFileSync(ancClip), Buffer.from([0x00])]));
+
+    // Stamp FRESH at closer child directory <ancRoot>/sub
+    const subStampFresh = runCli([
+      'review', 'stamp', '--project', ancSub, '--gate', 'B',
+      '--author', 'ed', '--reviewer', 'lead2', '--files', ancClip,
+    ]);
+    assert.equal(subStampFresh.status, 0, subStampFresh.stdout);
+
+    // deliver MUST STILL BE BLOCKED because ancestor root gate is stale!
+    const ancBlocked = runCli([
+      'deliver', ancClip, '--out', path.join(WORK_DIR, 'anc-final.mp4'), '--contact-sheet', path.join(WORK_DIR, 'anc-sheet.jpg'),
+    ]);
+    assert.equal(ancBlocked.status, 2);
+    assert.equal(ancBlocked.json.error.code, 'E-agentcut-v2-003');
   });
 });

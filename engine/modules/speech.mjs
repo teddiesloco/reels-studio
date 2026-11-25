@@ -7,7 +7,7 @@ import { runCmd, whichBin } from '../core/exec.mjs';
 import {
   ensureDirSafe,
   guardNotOverwriteSource,
-  publishStagedFile,
+  publishTransaction,
   safeWriteText,
   withSafeTempDir,
 } from '../core/paths.mjs';
@@ -349,18 +349,21 @@ export default {
           duration = Number.parseFloat(probe.stdout) || 1.0;
           segments = splitIntoTimingSegments(spokenText, duration);
 
-          // Re-validate all 3 final paths against sources, links, and each other before publishing any file
-          guardNotOverwriteSource(absOut, [...sources, srtPath, jsonPath]);
-          guardNotOverwriteSource(srtPath, [...sources, absOut, jsonPath]);
-          guardNotOverwriteSource(jsonPath, [...sources, absOut, srtPath]);
-
-          publishStagedFile(tmpOut, absOut, { sources });
-          safeWriteText(srtPath, buildSrtFromSegments(segments), { sources });
-          safeWriteText(
-            jsonPath,
+          // Stage .srt and .json inside tmpDir, then publish all 3 outputs transactionally with rollback
+          const tmpSrt = path.join(tmpDir, 'staged_tts_output.srt');
+          const tmpJson = path.join(tmpDir, 'staged_tts_output.json');
+          fs.writeFileSync(tmpSrt, buildSrtFromSegments(segments), 'utf8');
+          fs.writeFileSync(
+            tmpJson,
             `${JSON.stringify({ provider: chosenName, voice, duration: Number(duration.toFixed(3)), segments }, null, 2)}\n`,
-            { sources },
+            'utf8',
           );
+
+          publishTransaction([
+            { stagedPath: tmpOut, destPath: absOut, sources: [...sources, srtPath, jsonPath] },
+            { stagedPath: tmpSrt, destPath: srtPath, sources: [...sources, absOut, jsonPath] },
+            { stagedPath: tmpJson, destPath: jsonPath, sources: [...sources, absOut, srtPath] },
+          ]);
         });
 
         return {

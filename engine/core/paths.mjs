@@ -312,6 +312,134 @@ export function publishStagedFile(srcTmpFile, destPath, opts = {}) {
   }
 }
 
+export function publishTransaction(entries = []) {
+  if (!Array.isArray(entries) || entries.length === 0) {
+    return [];
+  }
+
+  // 1. Resolve destinations & reject duplicate/colliding targets in the batch up front
+  const prepared = [];
+  for (const entry of entries) {
+    if (!entry || typeof entry.stagedPath !== 'string' || typeof entry.destPath !== 'string') {
+      throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, 'Invalid publishTransaction entry');
+    }
+    const absStaged = path.resolve(entry.stagedPath);
+    let stagedSt;
+    try {
+      stagedSt = fs.lstatSync(absStaged);
+    } catch (err) {
+      throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Staged file missing "${absStaged}": ${err.message}`);
+    }
+    if (!stagedSt.isFile() || stagedSt.isSymbolicLink()) {
+      throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Staged path must be a regular file: ${absStaged}`);
+    }
+
+    const rootDir = entry.rootDir || null;
+    const absDest = rootDir
+      ? ensureContainedNonSymlink(entry.destPath, rootDir)
+      : path.resolve(entry.destPath);
+
+    for (const prev of prepared) {
+      if (prev.absDest === absDest || sameFileIdentity(prev.absDest, absDest)) {
+        throw new AgentCutError(
+          ERROR_CODES.PATH_FORBIDDEN,
+          `Duplicate destination path in publish transaction: ${absDest}`,
+        );
+      }
+    }
+
+    prepared.push({
+      stagedPath: absStaged,
+      absDest,
+      sources: Array.isArray(entry.sources) ? entry.sources : [],
+      rootDir,
+      mode: entry.mode,
+    });
+  }
+
+  // 2. Validate EVERY destination up front (source protection, symlink/hardlink rejection, safe parent dirs)
+  for (const item of prepared) {
+    guardNotOverwriteSource(item.absDest, item.sources);
+    ensureDirSafe(path.dirname(item.absDest), item.rootDir);
+  }
+
+  // 3. Publish with per-file rollback backups; on ANY failure roll back all prior entries in reverse order
+  const committed = [];
+  try {
+    for (const item of prepared) {
+      let backupPath = null;
+      let existed = false;
+      try {
+        const st = fs.lstatSync(item.absDest);
+        if (st.isSymbolicLink() || st.isDirectory() || st.nlink > 1) {
+          throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Refusing linked/directory destination: ${item.absDest}`);
+        }
+        existed = true;
+      } catch (err) {
+        if (err instanceof AgentCutError) throw err;
+        if (err.code !== 'ENOENT') {
+          throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Cannot inspect destination "${item.absDest}": ${err.message}`);
+        }
+      }
+
+      if (existed) {
+        backupPath = path.join(
+          path.dirname(item.absDest),
+          `.${path.basename(item.absDest)}.bak-${process.pid}-${crypto.randomBytes(6).toString('hex')}`,
+        );
+        try {
+          fs.copyFileSync(item.absDest, backupPath, fs.constants.COPYFILE_EXCL);
+        } catch (err) {
+          throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Failed to snapshot rollback backup for "${item.absDest}": ${err.message}`);
+        }
+      }
+
+      try {
+        publishStagedFile(item.stagedPath, item.absDest, {
+          rootDir: item.rootDir,
+          sources: item.sources,
+          mode: item.mode,
+        });
+      } catch (err) {
+        if (backupPath) {
+          try {
+            fs.rmSync(backupPath, { force: true });
+          } catch {}
+        }
+        throw err;
+      }
+
+      committed.push({ absDest: item.absDest, backupPath, existed });
+    }
+  } catch (err) {
+    // Roll back ALL previously committed entries in reverse order
+    for (let i = committed.length - 1; i >= 0; i--) {
+      const rec = committed[i];
+      try {
+        if (rec.existed && rec.backupPath && fs.existsSync(rec.backupPath)) {
+          fs.renameSync(rec.backupPath, rec.absDest);
+        } else {
+          fs.rmSync(rec.absDest, { force: true });
+          if (rec.backupPath) fs.rmSync(rec.backupPath, { force: true });
+        }
+      } catch {}
+    }
+    if (err instanceof AgentCutError) throw err;
+    throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Publish transaction failed and rolled back: ${err.message}`);
+  }
+
+  // 4. Clean up rollback backups on full transaction success
+  for (const rec of committed) {
+    if (rec.backupPath) {
+      try {
+        fs.rmSync(rec.backupPath, { force: true });
+      } catch {}
+    }
+  }
+
+  return committed.map((c) => c.absDest);
+}
+
 export function safeWriteText(targetPath, text, opts = {}) {
   return atomicWriteFile(targetPath, Buffer.from(String(text), 'utf8'), opts);
 }
