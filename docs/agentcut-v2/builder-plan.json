@@ -1,0 +1,114 @@
+{
+  "feature": "agentcut-v2",
+  "ba_audit_status": "PASS",
+  "phases": [
+    {
+      "phase": 1,
+      "name": "Architecture & Plan Lock",
+      "agents": [
+        "planner",
+        "ags-advisor",
+        "advisor"
+      ],
+      "skills": [
+        "ags-plan",
+        "ags-advise",
+        "ags-fable-thinking",
+        "ags-vibe",
+        "ags-context-engineering"
+      ],
+      "tasks": [
+        "Lock scope from docs/agentcut-v2/srs/spec.md: 4 BR, 6 error codes",
+        "Confirm 1 screen(s), 1 endpoint(s), 1 user story file(s) before coding"
+      ]
+    },
+    {
+      "phase": 2,
+      "name": "Frontend UX/UI",
+      "agents": [
+        "ui-ux-designer"
+      ],
+      "skills": [
+        "ags-frontend-design",
+        "ags-ui-ux-pro-max",
+        "ags-ui-styling",
+        "ags-frontend-development",
+        "ags-page-builder",
+        "ags-react-best-practices",
+        "ags-tanstack",
+        "ags-threejs",
+        "ags-shader",
+        "ags-remotion",
+        "ags-hyperframes",
+        "ags-preview"
+      ],
+      "tasks": [
+        "Build screen main (docs/agentcut-v2/ascii-screen/main.md) with Loading/Empty/Error/Populated states"
+      ]
+    },
+    {
+      "phase": 3,
+      "name": "Backend API & DB",
+      "agents": [
+        "fullstack-developer"
+      ],
+      "skills": [
+        "ags-backend-development",
+        "ags-databases",
+        "ags-better-auth",
+        "ags-payment-integration",
+        "ags-mcp-builder",
+        "ags-devops",
+        "ags-deploy",
+        "ags-security"
+      ],
+      "tasks": [
+        "Implement endpoint: `studio-comment-form` / `agentcut studio` HTTP `GET /api/state`, `POST /api/comments`, `PATCH /api/comments/:id` (bind `127.0.0.1`) `engine/modules/workbench.mjs` Sổ nhận xét theo mốc giây của dự án (JSON cục bộ) `E-agentcut-v2-003`, `E-agentcut-v2-005`",
+        "Enforce business rules: BR-agentcut-v2-001, BR-agentcut-v2-002, BR-agentcut-v2-003, BR-agentcut-v2-004",
+        "Return error codes: E-agentcut-v2-001, E-agentcut-v2-002, E-agentcut-v2-003, E-agentcut-v2-004, E-agentcut-v2-005, E-agentcut-v2-006"
+      ]
+    },
+    {
+      "phase": 4,
+      "name": "BDD Verification & Review",
+      "agents": [
+        "tester",
+        "code-reviewer",
+        "code-simplifier"
+      ],
+      "skills": [
+        "ags-test",
+        "ags-web-testing",
+        "ags-agent-browser",
+        "ags-code-review",
+        "ags-review-pr",
+        "ags-skill-creator",
+        "ags-ship"
+      ],
+      "tasks": [
+        "Automate docs/agentcut-v2/userstories/us-001.md: 6 Given/When/Then scenario(s) via E2E",
+        "Review diff against srs/spec.md, api-map.md and the prototype before merge"
+      ]
+    }
+  ],
+  "generated_from": [
+    "docs/agentcut-v2/api/api-map.md",
+    "docs/agentcut-v2/ascii-screen/_index.md",
+    "docs/agentcut-v2/ascii-screen/main.md",
+    "docs/agentcut-v2/cleanroom-spec.md",
+    "docs/agentcut-v2/html-design/prototype.html",
+    "docs/agentcut-v2/srs/spec.md",
+    "docs/agentcut-v2/srs/user-flow.md",
+    "docs/agentcut-v2/userstories/us-001.md"
+  ],
+  "sha256": {
+    "docs/agentcut-v2/cleanroom-spec.md": "b047c14d6387511241b9b9a2ba5e6a68f254bc63fae09647bc04ac66c7b34b51",
+    "docs/agentcut-v2/srs/spec.md": "43d43b3145e7d4c58c7f9148a0d5909d5a3c3dcf5463c23c458fa610701951b7",
+    "docs/agentcut-v2/srs/user-flow.md": "65edd74dbbb6c3a7b6ede09f052581a95109685f56c842c3c0287b86603ff37c",
+    "docs/agentcut-v2/ascii-screen/_index.md": "7ff1b3d3cb83c89a279a0878e8a3120b47e93d07412efaed0a1afbc1329d3f63",
+    "docs/agentcut-v2/ascii-screen/main.md": "dcf7f901824a579fdc7676076a282bc6bc41792d9915f53955e9e95581de8da8",
+    "docs/agentcut-v2/api/api-map.md": "d3cd6d6d9415ba1dd823e10f8db9e32cf3849bbc340e52c9d3d9a19deb2c8491",
+    "docs/agentcut-v2/html-design/prototype.html": "4af5277b9dbb4147a059033e36e05f6a220d038191e8bcb85f84497b2d0ac1fd",
+    "docs/agentcut-v2/userstories/us-001.md": "102ad92792d677978edfd973b7ed7529090a6c7e4cad8e05c0c63232541d020d"
+  }
+}
