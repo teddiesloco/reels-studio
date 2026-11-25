@@ -473,6 +473,8 @@ def test_security_hardlink_apostrophe_highlight_and_json_parse_errors(
     assert "SECRET123" not in redacted and "TOK999" not in redacted and "pw123" not in redacted and "q=coffee" in redacted
     assert "TOK999" not in _redact_text("HTTP Error 403 for HTTPS://u:pw99@ex.test/?q=it's&access_token=TOK999")
     assert "pw99" not in _redact_text("HTTP Error 403 for HTTPS://u:pw99@ex.test/?q=it's&access_token=TOK999")
+    adj = _redact_text("'https://one.test/path','HTTPS://o'neil:dummy99@two.test/?token=SEC88'")
+    assert "dummy99" not in adj and "SEC88" not in adj
 
     class _IncompleteResp:
         def __enter__(self) -> "_IncompleteResp":

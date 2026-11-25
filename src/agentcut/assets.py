@@ -19,7 +19,7 @@ from .media import guard_not_overwrite_source, probe_media, require_ffmpeg, run_
 from .transcript import parse_srt_or_vtt, write_srt
 
 USER_AGENT = "AgentCutCLI/0.1.0 (+https://github.com/agentsea/agentcut)"
-_URL_IN_TEXT_RE = re.compile(r"(?i)https?://[^\s\"<>]+")
+_URL_IN_TEXT_RE = re.compile(r"(?i)https?://(?:(?!https?://)[^\s\"<>])+")
 _SENSITIVE_KEY_TOKENS = ("key", "token", "secret", "auth", "pass", "sig", "cred")
 _SECRET_PARAM_RE = re.compile(
     r"(?i)([?&][^=&\s\"<>]*(?:key|token|secret|auth|pass|sig|cred)[^=&\s\"<>]*=)([^&\s\"<>]+)"
