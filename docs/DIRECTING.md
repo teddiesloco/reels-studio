@@ -1,6 +1,6 @@
-# Sổ Tay Đạo Diễn AI-Native — Reels Studio v2.2 (MIT)
+# Sổ Tay Đạo Diễn AI-Native — Reels Studio v2.4 (MIT)
 
-> **Nguyên tắc vàng của Reels Studio:** Bạn **đóng vai Đạo diễn** (chốt ý tưởng, chọn nhịp, duyệt thành phẩm bằng mắt) — còn **Claude Code, Codex, Antigravity hay DSH đóng vai Ê-kíp dựng phim** (tự kiểm kịch bản Việt, cắt khoảng lặng, lọc giọng phòng thu, dựng nhạc DSP, cắt nhịp, kiểm định QC và tự sửa theo comment). **Không ai phải tự nhớ hay copy-paste lệnh FFmpeg.**
+> **Nguyên tắc vàng của Reels Studio:** Bạn **đóng vai Đạo diễn** (chốt ý tưởng, chọn nhịp, duyệt thành phẩm bằng mắt trên Local Studio 12 xưởng) — còn **Claude Code, Codex, Antigravity hay DSH đóng vai Ê-kíp dựng phim** (tự viết 10 Hook A/B, kiểm kịch bản Việt, dựng Talking-Head zoom `1.12x`, cắt Livestream ghép nền GTA 9:16, lọc giọng phòng thu, xuất Remotion/HyperFrames/CapCut và tự sửa theo comment). **Không ai phải tự nhớ lệnh FFmpeg.**
 
 ---
 
@@ -19,7 +19,10 @@ Thay vì nói chung chung *"làm cho anh cái video hay hay"*, chỉ cần nói 
 
 | Nhu cầu thực tế | Chỉ cần nhắn thẳng cho Agent | Agent sẽ tự chạy ngầm |
 |---|---|---|
-| **1. Hậu kỳ video nói (cắt im lặng + lọc giọng + gửi Zalo)** | *"Dùng `reels-studio` cắt sạch khoảng lặng của `talk.mp4`, lọc giọng preset `podcast` chuẩn `-14 LUFS`, rồi xuất thêm bản gọn dưới 20 MB để anh gửi Zalo."* | `cut-silence` → `audio-enhance` → `mobile-copy` → `check` |
+| **1. Dựng Talking-Head Pro (Cắt lặng + Zoom 1.12x + Màu SDR)** | *"Dùng `reels-studio` dựng `talk.mp4` kiểu `talking-head` zoom 1.12x luân phiên, áp màu `crisp`, gắn hook `'3 BƯỚC GỌN'` và chuẩn hóa `-14 LUFS`."* | `reels talking-head talk.mp4 --mode punch --punch-zoom 1.12 --lut crisp` |
+| **2. Cắt Livestream dài → 3 Shorts chia đôi GTA 9:16** | *"Quét `livestream.mp4` tìm 3 đoạn cao trào 25 giây, cắt góc facecam góc trên trái và ghép lặp `gta.mp4` ở nửa dưới thành 3 Shorts 9:16."* | `reels atomize livestream.mp4 --top 3 --clip-sec 25 --layout gta --bottom gta.mp4` |
+| **3. Sinh 10 Hook 3s A/B + Xuất dự án Remotion / HyperFrames** | *"Sinh 10 Hook 3 giây A/B + lịch 7 ngày 40/30/20/10 cho chủ đề 'AI Agent bán hàng', rồi xuất storyboard sang mã nguồn Remotion TSX."* | `reels hooks` → `reels storyboard` → `reels remotion-bridge --format remotion` |
+| **4. Hậu kỳ video nói (cắt im lặng + lọc giọng + gửi Zalo)** | *"Dùng `reels-studio` cắt sạch khoảng lặng của `talk.mp4`, lọc giọng preset `podcast` chuẩn `-14 LUFS`, rồi xuất thêm bản gọn dưới 20 MB để anh gửi Zalo."* | `cut-silence` → `audio-enhance` → `mobile-copy` → `check` |
 | **2. Kiểm kịch bản tiếng Việt trước khi quay/thu** | *"Kiểm kịch bản trong `script.txt` cho video 45 giây bằng `reels vi-script`, báo điểm, câu phụ đề nào bị dài và từ khóa rủi ro quảng cáo."* | `reels vi-script --text @script.txt --target-sec 45` |
 | **3. Dựng nhanh từ thư mục raw (0 API key + CapCut)** | *"Dùng `reels-studio` auto-edit thư mục `./raw-clips` theo concept `illustrated-explainer`, tiêu đề `'3 BƯỚC GỌN'`, xuất kèm dự án CapCut và lưới 12 khung."* | `reels auto-edit ./raw-clips --concept illustrated-explainer --capcut` |
 | **4. Cắt Podcast dài thành 3 Shorts 2 mặt** | *"Phân tích `podcast.mp4`, tìm 3 đoạn viral nhất 30–50 giây, cắt dọc 9:16 chia 2 mặt trên/dưới kèm phụ đề Hormozi khe giữa và kiểm QC."* | `inspect` → `transcribe` → `viral-score` → `split-podcast` → `check` |

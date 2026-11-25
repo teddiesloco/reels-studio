@@ -128,13 +128,17 @@ describe('AC-01: Plugin Kernel, Doctor, Fault Isolation & MCP Stdio', () => {
     }
   });
 
-  test('plugins ls lists all 15 modules and supports disable/enable; kernel isolates broken plugin', async () => {
+  test('plugins ls lists all 18 modules and supports disable/enable; kernel isolates broken plugin', async () => {
     const ls = runCli(['plugins', 'ls', '--json']);
     assert.equal(ls.status, 0);
     assert.equal(ls.json.ok, true);
     assert.equal(ls.json.zero_paywall, true);
-    assert.equal(ls.json.plugins.length, 15);
+    assert.equal(ls.json.plugins.length, 18);
     assert.ok(ls.json.plugins.every((p) => p.status === 'active'));
+    const pluginNames = ls.json.plugins.map((p) => p.name);
+    for (const modName of ['talking-head', 'livestream', 'hybrid-kit']) {
+      assert.ok(pluginNames.includes(modName), `Missing v2.4 module ${modName}`);
+    }
 
     const dis = runCli(['plugins', 'disable', 'scenes', '--json']);
     assert.equal(dis.status, 0);
@@ -219,6 +223,7 @@ describe('AC-01: Plugin Kernel, Doctor, Fault Isolation & MCP Stdio', () => {
     assert.deepEqual(byId.get(2).result, {});
 
     const toolNames = byId.get(3).result.tools.map((t) => t.name);
+    assert.equal(toolNames.length, 19, `Expected 19 MCP tools, got ${toolNames.length}`);
     for (const expected of [
       'reels_studio_doctor',
       'reels_studio_inspect',
@@ -235,6 +240,10 @@ describe('AC-01: Plugin Kernel, Doctor, Fault Isolation & MCP Stdio', () => {
       'reels_studio_cut_silence',
       'reels_studio_vi_script',
       'reels_studio_batch',
+      'reels_studio_talking_head',
+      'reels_studio_split_gta',
+      'reels_studio_highlight_peaks',
+      'reels_studio_remotion_bridge',
     ]) {
       assert.ok(toolNames.includes(expected), `Missing MCP tool ${expected}`);
     }
@@ -1490,10 +1499,10 @@ describe('v2.1 Modules: AI-Gen Hub, 8 Viral Concepts & Auto-Edit, CapCut Desktop
 });
 
 describe('v2.2 Modules: Post-Prod (cut-silence, audio-enhance, mobile-copy), Script QA (vi-script) & Bounded Batch Runner', () => {
-  test('version is 2.2.0 and cut-silence removes dead air cleanly, preserves continuous speech & blocks source overwrite', () => {
+  test('version is 2.4.0 and cut-silence removes dead air cleanly, preserves continuous speech & blocks source overwrite', () => {
     const ver = runCli(['--version']);
     assert.equal(ver.status, 0);
-    assert.equal(ver.json.version, '2.2.0');
+    assert.equal(ver.json.version, '2.4.0');
 
     // Synthetic 3.6s video: 1.0s tone + 1.6s silence + 1.0s tone (small 320x240 for fast encode)
     const deadAirVid = path.join(WORK_DIR, 'dead-air.mp4');
@@ -1706,6 +1715,364 @@ describe('v2.2 Modules: Post-Prod (cut-silence, audio-enhance, mobile-copy), Scr
       'mobile-copy in.mp4 --out zalo.mp4 --max-mb 15',
       'vi-script --text "Hook ngắn gọn."',
       'batch --manifest batch.json --concurrency 2 --dry-run',
+    ]) {
+      const rem = runCli(['remote', '--host', 'vps-cloud', '--cmd', remoteCmd, '--dry-run']);
+      assert.equal(rem.status, 0, `Expected remote allowlist to accept "${remoteCmd}", got: ${rem.stdout}`);
+    }
+  });
+});
+
+describe('v2.4 Modules: Talking-Head Studio, Livestream Clipper & Hybrid Marketing/Motion Bridge', () => {
+  test('talking-head supports punch jump-cut + LUT + loudnorm/limiter, cadence chunking, split-top-card, pip & guards', async () => {
+    // 1. Talking-head with dead air: 0.8s tone + 1.0s silence + 0.8s tone (2.6s total)
+    const thIn = path.join(WORK_DIR, 'th-dead-air.mp4');
+    runFfmpeg([
+      '-f', 'lavfi', '-i', 'color=c=0x1e40af:s=320x240:d=2.6:r=24',
+      '-f', 'lavfi', '-i', 'sine=frequency=300:sample_rate=48000:duration=0.8',
+      '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo:d=1.0',
+      '-f', 'lavfi', '-i', 'sine=frequency=420:sample_rate=48000:duration=0.8',
+      '-filter_complex', '[1:a]aformat=channel_layouts=stereo,volume=-12dB[a1];[2:a]aformat=channel_layouts=stereo[a2];[3:a]aformat=channel_layouts=stereo,volume=-12dB[a3];[a1][a2][a3]concat=n=3:v=0:a=1[aout]',
+      '-map', '0:v', '-map', '[aout]',
+      '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p',
+      '-c:a', 'aac', '-ar', '48000', '-ac', '2',
+      thIn,
+    ]);
+
+    const thSrt = path.join(WORK_DIR, 'th-subs.srt');
+    fs.writeFileSync(thSrt, '1\n00:00:00,100 --> 00:00:00,700\nHook ngắn dưới 3 giây.\n\n2\n00:00:01,900 --> 00:00:02,500\nCắt khoảng lặng tự động!\n');
+
+    const punchOut = path.join(WORK_DIR, 'th-punch.mp4');
+    const rPunch = runCli([
+      'talking-head', thIn,
+      '--out', punchOut,
+      '--mode', 'punch',
+      '--punch-zoom', '1.15',
+      '--noise', '-35',
+      '--min-silence', '0.35',
+      '--pad', '0.10',
+      '--lut', 'teal-orange',
+      '--subs', thSrt,
+      '--style', 'hormozi',
+      '--hook', 'STOP WASTING HOURS',
+      '--lufs', '-14',
+    ]);
+    assert.equal(rPunch.status, 0, rPunch.stdout);
+    assert.equal(rPunch.json.ok, true);
+    assert.equal(rPunch.json.command, 'talking-head');
+    assert.equal(rPunch.json.mode, 'punch');
+    assert.equal(rPunch.json.punch_zoom, 1.15);
+    assert.equal(rPunch.json.lut, 'teal-orange');
+    assert.equal(rPunch.json.width, 1080);
+    assert.equal(rPunch.json.height, 1920);
+    assert.equal(rPunch.json.watermark, false);
+    assert.ok(rPunch.json.segments_count >= 2, `Expected >=2 segments, got ${rPunch.json.segments_count}`);
+    assert.ok(rPunch.json.removed_sec >= 0.4, `Expected >=0.4s removed, got ${rPunch.json.removed_sec}`);
+    assert.equal(rPunch.json.loudnorm.applied, true);
+    assert.equal(rPunch.json.loudnorm.limiter_applied, true);
+    assert.ok(fs.existsSync(punchOut) && fs.existsSync(rPunch.json.provenance));
+
+    const pProbe = ffprobeJson(punchOut);
+    const pVs = pProbe.streams.find((s) => s.codec_type === 'video');
+    assert.equal(pVs.width, 1080);
+    assert.equal(pVs.height, 1920);
+
+    const measured = await measureLoudness(punchOut);
+    assert.equal(measured.silent, false);
+    assert.ok(measured.input_i > -17.5 && measured.input_i < -11.0, `Expected ~ -14 LUFS, got ${measured.input_i}`);
+    assert.ok(measured.input_tp <= -0.8, `Expected true peak <= -0.8 dBTP with limiter, got ${measured.input_tp}`);
+
+    // 2. Continuous 4.1s speech (> 4s) in punch mode splits into rhythmic alternating chunks with removed_sec === 0
+    const contIn = path.join(WORK_DIR, 'th-continuous.mp4');
+    runFfmpeg([
+      '-f', 'lavfi', '-i', 'color=c=0x16a34a:s=160x120:d=4.1:r=24',
+      '-f', 'lavfi', '-i', 'sine=frequency=360:sample_rate=48000:duration=4.1',
+      '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p',
+      '-c:a', 'aac', '-ar', '48000', '-ac', '2',
+      contIn,
+    ]);
+    const contOut = path.join(WORK_DIR, 'th-cont-punch.mp4');
+    const rCont = runCli(['talking-head', contIn, '--out', contOut, '--mode', 'punch', '--no-loudnorm']);
+    assert.equal(rCont.status, 0, rCont.stdout);
+    assert.ok(rCont.json.segments_count >= 2, `Expected rhythmic chunking >=2, got ${rCont.json.segments_count}`);
+    assert.equal(rCont.json.removed_sec, 0);
+
+    // 3. split-top-card (without --top-media uses dark studio slate + --hook)
+    const shortGreen = path.join(WORK_DIR, 'th-short-green.mp4');
+    runFfmpeg([
+      '-f', 'lavfi', '-i', 'color=c=0x16a34a:s=160x120:d=0.6:r=24',
+      '-f', 'lavfi', '-i', 'sine=frequency=360:sample_rate=48000:duration=0.6',
+      '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p',
+      '-c:a', 'aac', '-ar', '48000', '-ac', '2',
+      shortGreen,
+    ]);
+    const splitCardOut = path.join(WORK_DIR, 'th-split-card.mp4');
+    const rSplit = runCli([
+      'talking-head', shortGreen,
+      '--out', splitCardOut,
+      '--mode', 'split-top-card',
+      '--lut', 'cinema',
+      '--hook', '3-STEP FRAMEWORK',
+      '--no-loudnorm',
+    ]);
+    assert.equal(rSplit.status, 0, rSplit.stdout);
+    assert.equal(rSplit.json.mode, 'split-top-card');
+    assert.equal(rSplit.json.width, 1080);
+    assert.equal(rSplit.json.height, 1920);
+    assert.equal(rSplit.json.watermark, false);
+
+    // 4. pip mode with solid red top-media + green speaker -> verify PiP speaker pixel in bottom-right
+    const redBg = path.join(WORK_DIR, 'pip-red-bg.png');
+    runFfmpeg(['-f', 'lavfi', '-i', 'color=c=0xdc2626:s=360x640:d=1', '-frames:v', '1', redBg]);
+    const pipOut = path.join(WORK_DIR, 'th-pip.mp4');
+    const rPip = runCli([
+      'talking-head', shortGreen,
+      '--out', pipOut,
+      '--mode', 'pip',
+      '--top-media', redBg,
+      '--lut', 'none',
+      '--no-loudnorm',
+    ]);
+    assert.equal(rPip.status, 0, rPip.stdout);
+    assert.equal(rPip.json.mode, 'pip');
+    const pipRgb = path.join(WORK_DIR, 'pip-frame.rgb');
+    runFfmpeg(['-ss', '0.2', '-i', pipOut, '-frames:v', '1', '-pix_fmt', 'rgb24', '-f', 'rawvideo', pipRgb]);
+    const pipBuf = fs.readFileSync(pipRgb);
+    const pxAt = (x, y) => {
+      const off = (y * 1080 + x) * 3;
+      return { r: pipBuf[off], g: pipBuf[off + 1], b: pipBuf[off + 2] };
+    };
+    const bgPx = pxAt(200, 300);
+    const fgPx = pxAt(850, 1480);
+    assert.ok(bgPx.r > 170 && bgPx.g < 80, `Expected RED background at (200,300), got ${JSON.stringify(bgPx)}`);
+    assert.ok(fgPx.g > 130 && fgPx.r < 80, `Expected GREEN PiP speaker at (850,1480), got ${JSON.stringify(fgPx)}`);
+
+    // 5. Validation & source protection guards
+    assert.equal(runCli(['talking-head', contIn, '--out', contIn]).json.error.code, 'E-reels-studio-005');
+    assert.equal(runCli(['talking-head', contIn, '--out', path.join(WORK_DIR, 'wm-th.mp4'), '--watermark', 'true']).json.error.code, 'E-reels-studio-003');
+    assert.equal(runCli(['talking-head', contIn, '--out', path.join(WORK_DIR, 'bad-z.mp4'), '--punch-zoom', '1.8']).json.error.code, 'E-reels-studio-003');
+    assert.equal(runCli(['talking-head', contIn, '--out', path.join(WORK_DIR, 'bad-lut.mp4'), '--lut', 'neon']).json.error.code, 'E-reels-studio-003');
+  });
+
+  test('livestream highlight-peaks, split-gta (facecam RGB proof + 0-asset procedural bottom) & atomize work E2E', () => {
+    // 1. 4.6s synthetic stream: 0-0.4s quiet, 0.4-1.8s LOUD, 1.8-2.6s silence, 2.6-4.0s LOUD, 4.0-4.6s quiet
+    // Video has bright GREEN in top-left quadrant (facecam-tl) and dark slate elsewhere
+    const streamIn = path.join(WORK_DIR, 'stream-4s.mp4');
+    runFfmpeg([
+      '-f', 'lavfi', '-i', 'color=c=0x1e293b:s=320x180:d=4.6:r=24',
+      '-f', 'lavfi', '-i', 'sine=frequency=220:sample_rate=48000:duration=0.4',
+      '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=1.4',
+      '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo:d=0.8',
+      '-f', 'lavfi', '-i', 'sine=frequency=520:sample_rate=48000:duration=1.4',
+      '-f', 'lavfi', '-i', 'sine=frequency=220:sample_rate=48000:duration=0.6',
+      '-filter_complex', [
+        '[0:v]drawbox=x=0:y=0:w=120:h=80:color=0x16a34a@1.0:t=fill[vout]',
+        '[1:a]aformat=channel_layouts=stereo,volume=-20dB[a1]',
+        '[2:a]aformat=channel_layouts=stereo,volume=+12dB[a2]',
+        '[3:a]aformat=channel_layouts=stereo[a3]',
+        '[4:a]aformat=channel_layouts=stereo,volume=+10dB[a4]',
+        '[5:a]aformat=channel_layouts=stereo,volume=-20dB[a5]',
+        '[a1][a2][a3][a4][a5]concat=n=5:v=0:a=1[aout]',
+      ].join(';'),
+      '-map', '[vout]', '-map', '[aout]',
+      '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p',
+      '-c:a', 'aac', '-ar', '48000', '-ac', '2',
+      streamIn,
+    ]);
+
+    const peaksJson = path.join(WORK_DIR, 'peaks.json');
+    const rPeaks = runCli(['highlight-peaks', streamIn, '--top', '2', '--clip-sec', '1.3', '--min-sec', '1', '--out', peaksJson]);
+    assert.equal(rPeaks.status, 0, rPeaks.stdout);
+    assert.equal(rPeaks.json.ok, true);
+    assert.equal(rPeaks.json.command, 'highlight-peaks');
+    assert.equal(rPeaks.json.clips.length, 2);
+    assert.ok(fs.existsSync(peaksJson));
+    const [p1, p2] = rPeaks.json.clips;
+    assert.equal(p1.rank, 1);
+    assert.equal(p2.rank, 2);
+    assert.ok(p1.end <= p2.start + 0.05 || p2.end <= p1.start + 0.05, 'Highlight peaks must not overlap');
+    assert.ok(p1.energy_db > -18, `Top peak should capture loud burst > -18 dB, got ${p1.energy_db}`);
+    assert.ok(p1.snapped || p2.snapped, 'At least one highlight peak should snap to a silence boundary');
+
+    // Short video < clip-sec returns 1 peak covering [0, duration]
+    const shortPeaks = runCli(['highlight-peaks', path.join(WORK_DIR, 'clip1.mp4'), '--top', '3', '--clip-sec', '30']);
+    assert.equal(shortPeaks.status, 0, shortPeaks.stdout);
+    assert.equal(shortPeaks.json.clips.length, 1);
+    assert.equal(shortPeaks.json.clips[0].start, 0);
+
+    // 2. split-gta with explicit BLUE bottom gameplay + facecam-tl + 55/45 ratio + loudnorm
+    const gameBot = path.join(WORK_DIR, 'gameplay-blue.mp4');
+    runFfmpeg([
+      '-f', 'lavfi', '-i', 'color=c=0x2563eb:s=240x180:d=0.8:r=24',
+      '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p',
+      gameBot,
+    ]);
+    const gtaOut = path.join(WORK_DIR, 'split-gta-55.mp4');
+    const rGta = runCli([
+      'split-gta', streamIn,
+      '--out', gtaOut,
+      '--bottom', gameBot,
+      '--start', '0.5',
+      '--end', '1.3',
+      '--ratio', '55/45',
+      '--top-crop', 'facecam-tl',
+      '--title', 'PEAK MOMENT',
+      '--lufs', '-14',
+    ]);
+    assert.equal(rGta.status, 0, rGta.stdout);
+    assert.equal(rGta.json.width, 1080);
+    assert.equal(rGta.json.height, 1920);
+    assert.equal(rGta.json.ratio, '55/45');
+    assert.equal(rGta.json.top_crop, 'facecam-tl');
+    assert.equal(rGta.json.bottom_source, path.resolve(gameBot));
+    assert.equal(rGta.json.loudnorm.applied, true);
+    assert.equal(rGta.json.watermark, false);
+    assert.ok(fs.existsSync(gtaOut) && fs.existsSync(rGta.json.provenance));
+
+    // Pixel proof: top (540, 400) is GREEN facecam-tl; bottom (540, 1500) is BLUE gameplay
+    const gtaRgb = path.join(WORK_DIR, 'gta-frame.rgb');
+    runFfmpeg(['-ss', '0.3', '-i', gtaOut, '-frames:v', '1', '-pix_fmt', 'rgb24', '-f', 'rawvideo', gtaRgb]);
+    const gBuf = fs.readFileSync(gtaRgb);
+    const gPx = (x, y) => {
+      const off = (y * 1080 + x) * 3;
+      return { r: gBuf[off], g: gBuf[off + 1], b: gBuf[off + 2] };
+    };
+    const topGta = gPx(540, 400);
+    const botGta = gPx(540, 1500);
+    assert.ok(topGta.g > 130 && topGta.r < 80, `Expected GREEN facecam-tl on top, got ${JSON.stringify(topGta)}`);
+    assert.ok(botGta.b > 170 && botGta.r < 80, `Expected BLUE gameplay on bottom, got ${JSON.stringify(botGta)}`);
+
+    // 3. split-gta WITHOUT --bottom uses 0-asset procedural ambient motion background
+    const gtaProcOut = path.join(WORK_DIR, 'split-gta-proc.mp4');
+    const rProc = runCli([
+      'split-gta', streamIn,
+      '--out', gtaProcOut,
+      '--start', '0.5',
+      '--end', '1.1',
+      '--ratio', '50/50',
+      '--no-loudnorm',
+    ]);
+    assert.equal(rProc.status, 0, rProc.stdout);
+    assert.equal(rProc.json.bottom_source, 'procedural');
+    assert.equal(rProc.json.width, 1080);
+    assert.equal(rProc.json.height, 1920);
+
+    // 4. atomize 1-command Long-to-Shorts factory
+    const atomDir = path.join(WORK_DIR, 'atomize-out');
+    const rAtom = runCli([
+      'atomize', streamIn,
+      '--out-dir', atomDir,
+      '--top', '2',
+      '--clip-sec', '1.0',
+      '--layout', 'gta',
+      '--ratio', '50/50',
+      '--no-loudnorm',
+    ]);
+    assert.equal(rAtom.status, 0, rAtom.stdout);
+    assert.equal(rAtom.json.ok, true);
+    assert.equal(rAtom.json.command, 'atomize');
+    assert.equal(rAtom.json.count, 2);
+    assert.ok(fs.existsSync(path.join(atomDir, 'short-01.mp4')));
+    assert.ok(fs.existsSync(path.join(atomDir, 'short-02.mp4')));
+    assert.ok(fs.existsSync(rAtom.json.manifest));
+
+    // Guards
+    assert.equal(runCli(['split-gta', streamIn, '--out', streamIn]).json.error.code, 'E-reels-studio-005');
+    assert.equal(runCli(['split-gta', streamIn, '--out', path.join(WORK_DIR, 'bad-r.mp4'), '--ratio', '70/30']).json.error.code, 'E-reels-studio-003');
+    assert.equal(runCli(['split-gta', streamIn, '--out', path.join(WORK_DIR, 'bad-c.mp4'), '--top-crop', 'unknown']).json.error.code, 'E-reels-studio-003');
+  });
+
+  test('hybrid-kit hooks (10 hooks + 3C + 5-beat + 7d calendar), marketing-kit (6 templates), remotion-bridge (remotion + hyperframes) & remote v2.4 allowlist', () => {
+    // 1. hooks VI & EN
+    const hooksFile = path.join(WORK_DIR, 'hooks-vi.json');
+    const rHooks = runCli(['hooks', '--topic', 'AI Video', '--niche', 'agency', '--count', '10', '--duration', '45', '--lang', 'vi', '--out', hooksFile]);
+    assert.equal(rHooks.status, 0, rHooks.stdout);
+    assert.equal(rHooks.json.ok, true);
+    assert.equal(rHooks.json.hooks.length, 10);
+    assert.ok(rHooks.json.hooks.every((h) => h.word_count <= 12 && h.within_12_words === true));
+    assert.equal(rHooks.json.hook_3c_checklist.casual.passed, true);
+    assert.equal(rHooks.json.hook_3c_checklist.concrete.passed, true);
+    assert.equal(rHooks.json.hook_3c_checklist.contrary.passed, true);
+    assert.equal(rHooks.json.script_beats.length, 5);
+    assert.equal(rHooks.json.script_beats[0].range, '0-3s');
+    assert.equal(rHooks.json.script_beats[4].range, '35-45s');
+    assert.equal(rHooks.json.calendar_7d.strategy, '40/30/20/10');
+    assert.equal(rHooks.json.calendar_7d.days.length, 7);
+    assert.ok(fs.existsSync(hooksFile));
+
+    const rHooksEn = runCli(['hooks', '--topic', 'Podcast Clips', '--count', '5', '--lang', 'en']);
+    assert.equal(rHooksEn.status, 0, rHooksEn.stdout);
+    assert.equal(rHooksEn.json.hooks.length, 5);
+    assert.equal(rHooksEn.json.lang, 'en');
+
+    // 2. marketing-kit ls (6 templates) & scaffold
+    const mLs = runCli(['marketing-kit', 'ls']);
+    assert.equal(mLs.status, 0, mLs.stdout);
+    assert.equal(mLs.json.count, 6);
+    const tplIds = mLs.json.templates.map((t) => t.id);
+    for (const id of ['bds-review', 'fnb-menu', 'san-pham-ads', 'chuyen-gia-talk', 'livestream-gta', 'ai-hybrid-launch']) {
+      assert.ok(tplIds.includes(id), `Missing marketing template ${id}`);
+    }
+
+    const mScafDir = path.join(WORK_DIR, 'mkt-scaffold');
+    const mScaf = runCli(['marketing-kit', 'scaffold', 'bds-review', '--topic', 'Can ho ven song', '--out', mScafDir, '--lang', 'vi']);
+    assert.equal(mScaf.status, 0, mScaf.stdout);
+    for (const fname of ['brief.json', 'script.txt', 'timeline-template.json', 'hooks.json']) {
+      assert.ok(fs.existsSync(path.join(mScafDir, fname)), `Missing scaffold output ${fname}`);
+    }
+
+    // 3. remotion-bridge --format remotion
+    const planFile = path.join(mScafDir, 'timeline-template.json');
+    const remOut = path.join(WORK_DIR, 'bridge-remotion');
+    const rRem = runCli(['remotion-bridge', '--plan', planFile, '--out', remOut, '--format', 'remotion', '--name', 'DemoLaunch']);
+    assert.equal(rRem.status, 0, rRem.stdout);
+    assert.equal(rRem.json.format, 'remotion');
+    assert.equal(rRem.json.scene_count, 5);
+    for (const rel of ['package.json', 'remotion.config.ts', 'src/index.ts', 'src/Root.tsx', 'src/ReelsComposition.tsx', 'README.md']) {
+      assert.ok(fs.existsSync(path.join(remOut, rel)), `Missing remotion file ${rel}`);
+    }
+    const compSrc = fs.readFileSync(path.join(remOut, 'src/ReelsComposition.tsx'), 'utf8');
+    for (const sym of ['AbsoluteFill', 'Sequence', 'useCurrentFrame', 'interpolate', 'spring', 'showSafeZones']) {
+      assert.ok(compSrc.includes(sym), `ReelsComposition.tsx missing ${sym}`);
+    }
+
+    // 4. remotion-bridge --format hyperframes
+    const hfOut = path.join(WORK_DIR, 'bridge-hyperframes');
+    const rHf = runCli(['remotion-bridge', '--plan', planFile, '--out', hfOut, '--format', 'hyperframes', '--name', 'DemoHF']);
+    assert.equal(rHf.status, 0, rHf.stdout);
+    assert.equal(rHf.json.format, 'hyperframes');
+    assert.equal(rHf.json.scene_count, 5);
+    const hfHtml = fs.readFileSync(path.join(hfOut, 'index.html'), 'utf8');
+    assert.ok(hfHtml.includes('window.__hfSeek'), 'HyperFrames index.html must expose window.__hfSeek');
+    const hfComp = JSON.parse(fs.readFileSync(path.join(hfOut, 'composition.json'), 'utf8'));
+    assert.equal(hfComp.watermark, false);
+    assert.equal(hfComp.scenes.length, 5);
+
+    // Guards: source overwrite -> E-reels-studio-005, watermark:true -> E-reels-studio-003
+    const owBridgeDir = path.join(WORK_DIR, 'bridge-ow-trap');
+    fs.mkdirSync(owBridgeDir, { recursive: true });
+    const trapCompPlan = path.join(owBridgeDir, 'composition.json');
+    fs.writeFileSync(trapCompPlan, JSON.stringify({ watermark: false, clips: [{ src: 'a.png', duration: 2 }] }));
+    assert.equal(
+      runCli(['remotion-bridge', '--plan', trapCompPlan, '--out', owBridgeDir, '--format', 'hyperframes']).json.error.code,
+      'E-reels-studio-005',
+    );
+
+    const wmBridgePlan = path.join(WORK_DIR, 'bridge-wm.json');
+    fs.writeFileSync(wmBridgePlan, JSON.stringify({ watermark: true, clips: [{ src: 'a.png', duration: 2 }] }));
+    assert.equal(
+      runCli(['remotion-bridge', '--plan', wmBridgePlan, '--out', path.join(WORK_DIR, 'bridge-wm-out')]).json.error.code,
+      'E-reels-studio-003',
+    );
+
+    // 5. Remote allowlist accepts all 7 new v2.4 subcommands
+    for (const remoteCmd of [
+      'talking-head in.mp4 --out out.mp4 --mode punch',
+      'highlight-peaks stream.mp4 --top 3 --clip-sec 20',
+      'split-gta stream.mp4 --out gta.mp4 --ratio 50/50',
+      'atomize stream.mp4 --out-dir shorts --top 3',
+      'hooks --topic "AI Video" --lang vi',
+      'marketing-kit ls',
+      'remotion-bridge --plan timeline.json --out bridge --format remotion',
     ]) {
       const rem = runCli(['remote', '--host', 'vps-cloud', '--cmd', remoteCmd, '--dry-run']);
       assert.equal(rem.status, 0, `Expected remote allowlist to accept "${remoteCmd}", got: ${rem.stdout}`);

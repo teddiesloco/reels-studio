@@ -1150,7 +1150,7 @@
           </span>
           <div class="brand-text">
             <span class="brand-name">Reels Studio</span>
-            <span class="brand-sub">v2.3 · MIT Local</span>
+            <span class="brand-sub">v2.4 · MIT Local</span>
           </div>
         </div>
         <button id="btn-collapse" type="button" class="btn btn-ghost btn-icon" aria-label="Thu gọn thanh bên" title="Thu gọn thanh bên">
@@ -1184,9 +1184,23 @@
             <span class="nav-label">8 Concept Viral</span>
             <span class="nav-badge">8</span>
           </button>
+          <button type="button" class="nav-btn" data-screen="talkinghead">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+            <span class="nav-label">Talking-Head Pro</span>
+            <span class="nav-badge">1.12x</span>
+          </button>
+          <button type="button" class="nav-btn" data-screen="livestream">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+            <span class="nav-label">Livestream &amp; GTA Split</span>
+          </button>
           <button type="button" class="nav-btn" data-screen="podcast">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="12" x2="21" y2="12"/></svg>
             <span class="nav-label">Podcast 2 Mặt</span>
+          </button>
+          <button type="button" class="nav-btn" data-screen="hybrid">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+            <span class="nav-label">Marketing &amp; Remotion</span>
+            <span class="nav-badge">10H</span>
           </button>
           <button type="button" class="nav-btn" data-screen="director">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8H20l-4.9 3.6 1.9 5.8L12 14.6 7 18.2l1.9-5.8L4 8.8h6.1z"/></svg>
@@ -1218,7 +1232,7 @@
       <div class="sidebar-foot">
         <div class="sidebar-meta">
           <span><span class="live-dot"></span>127.0.0.1:__STUDIO_PORT__</span>
-          <span>15 mod</span>
+          <span>18 mod</span>
         </div>
         <div class="accent-dots" role="group" aria-label="Chọn màu nhấn">
           <button type="button" class="swatch-dot" data-accent-pick="indigo" aria-pressed="true" style="background:#4f46e5" title="Chàm (Mặc định)"></button>
@@ -1320,7 +1334,7 @@
             </div>
             <div class="kpi-cell">
               <div class="kpi-label">Mô-đun Engine</div>
-              <div id="kpi-plugins" class="kpi-val">15</div>
+              <div id="kpi-plugins" class="kpi-val">18</div>
               <div class="kpi-hint">0 deps · 0 watermark</div>
             </div>
             <div class="kpi-cell">
@@ -1361,6 +1375,21 @@
                 <span class="tile-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>
                 <span class="tile-title">Audio Lab &amp; Cắt Im Lặng</span>
                 <span class="tile-desc">Cắt sạch khoảng lặng, lọc giọng phòng thu, xuất bản gọn gửi Zalo và tạo nhạc/SFX DSP offline.</span>
+              </button>
+              <button type="button" class="studio-tile" data-jump="talkinghead">
+                <span class="tile-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
+                <span class="tile-title">Talking-Head Pro</span>
+                <span class="tile-desc">Cắt khoảng lặng tự động + phóng khung 1.12x luân phiên + bố cục 55/45 thẻ đồ họa + 4 bộ màu SDR.</span>
+              </button>
+              <button type="button" class="studio-tile" data-jump="livestream">
+                <span class="tile-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/></svg></span>
+                <span class="tile-title">Livestream &amp; GTA Split</span>
+                <span class="tile-desc">Bắt đỉnh âm thanh video dài, cắt góc facecam + lặp mượt gameplay GTA/B-roll nửa dưới 9:16.</span>
+              </button>
+              <button type="button" class="studio-tile" data-jump="hybrid">
+                <span class="tile-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></span>
+                <span class="tile-title">Marketing &amp; Remotion</span>
+                <span class="tile-desc">Sinh 10 Hook 3s A/B, lịch 7 ngày 40/30/20/10, 6 mẫu theo ngành và xuất mã Remotion TSX / HyperFrames.</span>
               </button>
               <button type="button" class="studio-tile" data-jump="scriptqa">
                 <span class="tile-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></span>
@@ -1881,7 +1910,7 @@
 
             <div class="card stack">
               <div class="card-head" style="margin-bottom:4px;">
-                <h2 class="card-title">15 Mô-đun Plugin đang chạy</h2>
+                <h2 class="card-title">18 Mô-đun Plugin đang chạy</h2>
                 <span class="badge badge-success">MIT · 0 deps</span>
               </div>
               <div class="table-wrap" style="max-height:360px; overflow-y:auto;">
@@ -1891,6 +1920,180 @@
                     <tr><td colspan="3" class="card-sub">Đang nạp...</td></tr>
                   </tbody>
                 </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 10. TALKING-HEAD PRO ==================== -->
+        <section id="screen-talkinghead" class="screen" hidden>
+          <div class="page-head">
+            <div>
+              <h1 class="page-title">Talking-Head Pro (Jump-Cut + Zoom 1.12x + Màu SDR)</h1>
+              <p class="page-sub">Tự cắt khoảng lặng, luân phiên phóng khung giữ nhịp, hỗ trợ bố cục 55/45 thẻ đồ họa trên và 4 bộ màu điện ảnh.</p>
+            </div>
+          </div>
+          <div class="split-form">
+            <div class="card stack">
+              <div class="field">
+                <label class="field-label" for="th-file">Chọn video nói nguồn</label>
+                <select id="th-file" class="select"></select>
+              </div>
+              <div class="grid-2">
+                <div class="field">
+                  <label class="field-label" for="th-mode">Chế độ khung hình</label>
+                  <select id="th-mode" class="select">
+                    <option value="punch" selected>Full 9:16 + Zoom 1.12x luân phiên</option>
+                    <option value="split-top-card">55/45 Thẻ đồ họa trên + Người nói dưới</option>
+                    <option value="pip">PiP (Nền mờ/B-roll + Người nói góc dưới)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="th-lut">Bộ màu SDR Rec.709</label>
+                  <select id="th-lut" class="select">
+                    <option value="none">Giữ màu gốc</option>
+                    <option value="cinema">Cinema Rec.709</option>
+                    <option value="warm">Warm Editorial</option>
+                    <option value="teal-orange">Teal &amp; Orange</option>
+                    <option value="crisp" selected>Crisp Social</option>
+                  </select>
+                </div>
+              </div>
+              <div class="grid-2">
+                <div class="field">
+                  <label class="field-label" for="th-zoom">Tỉ lệ phóng luân phiên (1.0 - 1.35)</label>
+                  <input id="th-zoom" class="input" type="number" step="0.02" min="1.0" max="1.35" value="1.12" />
+                </div>
+                <div class="field">
+                  <label class="field-label" for="th-lufs">Đích âm lượng (LUFS)</label>
+                  <input id="th-lufs" class="input" type="number" min="-24" max="-9" value="-14" />
+                </div>
+              </div>
+              <div class="field">
+                <label class="field-label" for="th-hook">Tiêu đề Hook nửa trên (tùy chọn, tối đa 8 chữ)</label>
+                <input id="th-hook" class="input" type="text" placeholder="3 BƯỚC DỰNG VIDEO NHANH GẤP 10 LẦN" />
+              </div>
+              <button id="btn-run-th" type="button" class="btn btn-primary">Dựng Talking-Head Pro ngay</button>
+              <div id="th-result" class="state-banner" hidden></div>
+            </div>
+            <div class="card stack">
+              <h2 class="card-title">Quy chuẩn hậu kỳ Talking-Head tự động</h2>
+              <div class="scene-card"><strong>1. Jump-Cut thông minh</strong><span class="card-sub">Loại bỏ im lặng trên 0.35s, giữ đệm hơi thở 0.10s và chuyển tiếp âm thanh 25ms không nổ lụp bụp.</span></div>
+              <div class="scene-card"><strong>2. Phóng khung luân phiên 1.0x / 1.12x</strong><span class="card-sub">Giấu vết cắt mượt mắt như trình dựng chuyên nghiệp, giữ người xem không bị nhàm khung hình tĩnh.</span></div>
+              <div class="scene-card"><strong>3. Bố cục 55/45 &amp; 4 Bộ màu SDR</strong><span class="card-sub">Áp màu cân bằng Rec.709 trực tiếp bằng FFmpeg, chuẩn hóa 2-pass -14 LUFS với bộ giới hạn đỉnh âm.</span></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 11. LIVESTREAM & GTA SPLIT ==================== -->
+        <section id="screen-livestream" class="screen" hidden>
+          <div class="page-head">
+            <div>
+              <h1 class="page-title">Livestream &amp; GTA Split-Screen Retention (9:16)</h1>
+              <p class="page-sub">Tự động bắt đỉnh năng lượng video dài/livestream và ghép nửa dưới lặp gameplay GTA/B-roll giữ chân cực mạnh.</p>
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="card stack">
+              <h2 class="card-title">Bước 1 · Tìm khoảnh khắc cao trào (Không cần transcript)</h2>
+              <div class="field">
+                <label class="field-label" for="live-file">Chọn video dài / livestream</label>
+                <select id="live-file" class="select"></select>
+              </div>
+              <div class="grid-2">
+                <div class="field">
+                  <label class="field-label" for="live-top">Số đoạn muốn tìm</label>
+                  <input id="live-top" class="input" type="number" min="1" max="8" value="3" />
+                </div>
+                <div class="field">
+                  <label class="field-label" for="live-sec">Độ dài mỗi đoạn (giây)</label>
+                  <input id="live-sec" class="input" type="number" min="5" max="90" value="15" />
+                </div>
+              </div>
+              <button id="btn-run-peaks" type="button" class="btn btn-primary">Quét đỉnh năng lượng âm thanh</button>
+              <div id="peaks-list" class="stack" style="gap:8px;">
+                <div class="state-banner">Bấm Quét đỉnh năng lượng để bắt các đoạn bùng nổ và bám điểm im lặng tự nhiên.</div>
+              </div>
+            </div>
+
+            <div class="card stack">
+              <h2 class="card-title">Bước 2 · Ghép màn hình chia đôi GTA / Gameplay 9:16</h2>
+              <div class="grid-2">
+                <div class="field">
+                  <label class="field-label" for="gta-top-crop">Vị trí cắt khung trên</label>
+                  <select id="gta-top-crop" class="select">
+                    <option value="center" selected>Chính giữa (Talking-Head)</option>
+                    <option value="facecam-tl">Facecam góc trên trái</option>
+                    <option value="facecam-tr">Facecam góc trên phải</option>
+                    <option value="facecam-bl">Facecam góc dưới trái</option>
+                    <option value="facecam-br">Facecam góc dưới phải</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="gta-ratio">Tỉ lệ chia trên / dưới</label>
+                  <select id="gta-ratio" class="select">
+                    <option value="50/50" selected>50 / 50 (960px + 960px)</option>
+                    <option value="55/45">55 / 45 (1056px + 864px)</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field">
+                <label class="field-label" for="gta-bottom-file">Video nền lặp nửa dưới (để trống = tự sinh nền động)</label>
+                <select id="gta-bottom-file" class="select"></select>
+              </div>
+              <div class="grid-2">
+                <div class="field"><label class="field-label" for="gta-start">Bắt đầu (s)</label><input id="gta-start" class="input" type="number" min="0" step="0.5" value="0" /></div>
+                <div class="field"><label class="field-label" for="gta-end">Kết thúc (s)</label><input id="gta-end" class="input" type="number" min="1" step="0.5" value="6" /></div>
+              </div>
+              <div class="field">
+                <label class="field-label" for="gta-title">Tiêu đề Hook trên cùng</label>
+                <input id="gta-title" class="input" type="text" placeholder="PHA XỬ LÝ KHÔNG THỂ TIN NỔI" />
+              </div>
+              <button id="btn-run-gta" type="button" class="btn btn-primary">Xuất Short chia đôi GTA 9:16</button>
+              <div id="gta-result" class="state-banner" hidden></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 12. MARKETING & REMOTION BRIDGE ==================== -->
+        <section id="screen-hybrid" class="screen" hidden>
+          <div class="page-head">
+            <div>
+              <h1 class="page-title">Marketing Hooks, Mẫu Ngành &amp; Cầu Nối Remotion / HyperFrames</h1>
+              <p class="page-sub">Sinh 10 công thức Hook 3s A/B, lịch 7 ngày 40/30/20/10, 6 mẫu theo ngành và xuất thẳng mã nguồn đồ họa chuyển động.</p>
+            </div>
+          </div>
+          <div class="split-form">
+            <div class="card stack">
+              <h2 class="card-title">Xưởng Hook 3s &amp; Xuất Mã Chuyển Động</h2>
+              <div class="field">
+                <label class="field-label" for="hyb-topic">Chủ đề / Sản phẩm</label>
+                <input id="hyb-topic" class="input" type="text" value="Dựng video bán hàng bằng AI Agent trong 5 phút" />
+              </div>
+              <div class="field">
+                <label class="field-label" for="hyb-niche">Ngách / Lĩnh vực</label>
+                <input id="hyb-niche" class="input" type="text" value="kinh doanh online" />
+              </div>
+              <div class="row">
+                <button id="btn-run-hooks" type="button" class="btn btn-primary">Sinh 10 Hook A/B + Lịch 7 ngày</button>
+                <button id="btn-bridge-remotion" type="button" class="btn">Xuất Remotion TSX</button>
+                <button id="btn-bridge-hf" type="button" class="btn">Xuất HyperFrames HTML</button>
+              </div>
+              <div id="hyb-bridge-result" class="state-banner" hidden></div>
+
+              <div style="border-top:1px solid var(--border); padding-top:12px;">
+                <div class="field-label" style="margin-bottom:8px;">6 Bộ khung Marketing theo ngành (bấm để khởi tạo ngay)</div>
+                <div id="mkt-kits-grid" class="grid-2" style="gap:8px;"></div>
+              </div>
+            </div>
+
+            <div class="card stack">
+              <div class="card-head" style="margin-bottom:4px;">
+                <h2 class="card-title">10 Hook 3 Giây A/B &amp; Kịch Bản 5 Nhịp</h2>
+                <span id="hooks-meta" class="badge">Sẵn sàng</span>
+              </div>
+              <div id="hooks-output" class="stack" style="gap:8px; max-height:540px; overflow-y:auto;">
+                <div class="state-banner">Nhập chủ đề bên trái rồi bấm <strong>Sinh 10 Hook A/B + Lịch 7 ngày</strong> để tạo ngay bộ kịch bản thực chiến.</div>
               </div>
             </div>
           </div>
@@ -1922,7 +2125,10 @@
       library: 'Thư viện tệp',
       review: 'Duyệt & Sửa NLE',
       concepts: '8 Concept Viral',
+      talkinghead: 'Talking-Head Pro',
+      livestream: 'Livestream & GTA Split',
       podcast: 'Podcast 2 Mặt',
+      hybrid: 'Marketing & Remotion',
       director: 'Đạo Diễn AI & Storyboard',
       audiolab: 'Audio Lab & Cắt lặng',
       scriptqa: 'Kiểm Kịch Bản Việt',
@@ -2405,12 +2611,25 @@
         }
       }
 
-      // Fill file dropdowns for Podcast & Audio Lab
-      for (const [selId, list] of [['pod-file', videos], ['post-file', audioVideos]]) {
+      // Fill file dropdowns for Podcast, Talking-Head, Livestream & Audio Lab
+      for (const [selId, list, allowEmpty] of [
+        ['pod-file', videos, false],
+        ['th-file', videos, false],
+        ['live-file', videos, false],
+        ['gta-bottom-file', videos, true],
+        ['post-file', audioVideos, false],
+      ]) {
         const sel = document.getElementById(selId);
+        if (!sel) continue;
         const prev = sel.value;
         sel.innerHTML = '';
-        if (!list.length) {
+        if (allowEmpty) {
+          const opt = document.createElement('option');
+          opt.value = '';
+          opt.textContent = 'Tự sinh nền động giữ chân (0 tệp)';
+          sel.appendChild(opt);
+        }
+        if (!list.length && !allowEmpty) {
           const opt = document.createElement('option'); opt.value = ''; opt.textContent = 'Chưa có tệp phù hợp';
           sel.appendChild(opt);
         } else {
@@ -2586,6 +2805,32 @@
           sp.className = 'badge ' + (pr.configured ? 'badge-success' : '');
           sp.textContent = pr.id + (pr.free_no_key ? ' (0 key)' : '');
           provBox.appendChild(sp);
+        }
+
+        // Marketing Kits (6 industry templates)
+        const kitsBox = document.getElementById('mkt-kits-grid');
+        if (kitsBox) {
+          kitsBox.innerHTML = '';
+          for (const k of (data.marketing_kits || [])) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'studio-tile';
+            btn.style.padding = '12px';
+            btn.innerHTML = '<span class="badge badge-primary">' + k.id + '</span><span class="tile-title" style="font-size:13px;">' + k.name + '</span><span class="tile-desc">' + (k.industry || '') + ' · ' + (k.duration_sec || 30) + 's</span>';
+            btn.onclick = async () => {
+              try {
+                const { result } = await callAction('marketing-scaffold', {
+                  template: k.id,
+                  topic: document.getElementById('hyb-topic').value,
+                });
+                const box = document.getElementById('hyb-bridge-result');
+                box.hidden = false;
+                box.textContent = 'Đã khởi tạo mẫu ' + k.id + ' tại: ' + (result.out_dir || 'studio-out/');
+                showToast('Đã tạo gói marketing ' + k.id);
+              } catch (err) { showToast('Lỗi mẫu: ' + err.message); }
+            };
+            kitsBox.appendChild(btn);
+          }
         }
       } catch {}
     }
@@ -2800,6 +3045,132 @@
         showToast('Lỗi chấm kịch bản: ' + err.message);
       }
     };
+
+    /* ===== Talking-Head Pro, Livestream/GTA & Marketing/Remotion Actions ===== */
+    document.getElementById('btn-run-th').onclick = async (e) => {
+      const file = document.getElementById('th-file').value;
+      if (!file) { showToast('Cần chọn video nói nguồn'); return; }
+      const btn = e.currentTarget; btn.disabled = true;
+      const box = document.getElementById('th-result');
+      box.hidden = false; box.textContent = 'Đang dựng Talking-Head Pro bằng FFmpeg...';
+      try {
+        const { job } = await callAction('talking-head', {
+          file,
+          mode: document.getElementById('th-mode').value,
+          lut: document.getElementById('th-lut').value,
+          punch_zoom: Number(document.getElementById('th-zoom').value || 1.12),
+          lufs: Number(document.getElementById('th-lufs').value || -14),
+          hook: document.getElementById('th-hook').value,
+        });
+        box.textContent = 'Hoàn tất: ' + job.output_file + ' (' + job.summary + ') · Bấm Duyệt & Sửa NLE để xem!';
+        showToast('Xong: ' + job.output_file);
+        if (job.output_file) selectVideo(job.output_file);
+      } catch (err) {
+        box.textContent = 'Lỗi: ' + err.message;
+        showToast('Lỗi Talking-Head: ' + err.message);
+      } finally { btn.disabled = false; }
+    };
+
+    document.getElementById('btn-run-peaks').onclick = async (e) => {
+      const file = document.getElementById('live-file').value;
+      if (!file) { showToast('Cần chọn video dài nguồn'); return; }
+      const btn = e.currentTarget; btn.disabled = true;
+      try {
+        showToast('Đang quét đỉnh năng lượng âm thanh...');
+        const { result } = await callAction('highlight-peaks', {
+          file,
+          top: document.getElementById('live-top').value,
+          clip_sec: document.getElementById('live-sec').value,
+        });
+        const list = document.getElementById('peaks-list');
+        list.innerHTML = '';
+        for (const c of (result.clips || [])) {
+          const item = document.createElement('div');
+          item.className = 'comment-item';
+          const left = document.createElement('div');
+          left.innerHTML = '<strong>Đoạn #' + c.rank + ' · ' + fmtTime(c.start) + ' → ' + fmtTime(c.end) + '</strong><div class="card-sub">Năng lượng: ' + c.energy_db + ' dB · ' + (c.snapped ? 'Đã bám điểm lặng' : 'Khung chuẩn') + '</div>';
+          const pick = document.createElement('button');
+          pick.type = 'button'; pick.className = 'btn btn-sm btn-soft'; pick.textContent = 'Đưa sang GTA Split';
+          pick.onclick = () => {
+            document.getElementById('gta-start').value = c.start;
+            document.getElementById('gta-end').value = c.end;
+            showToast('Đã nạp đoạn #' + c.rank + ' (' + c.start + 's - ' + c.end + 's)');
+          };
+          item.append(left, pick);
+          list.appendChild(item);
+        }
+        showToast('Tìm thấy ' + (result.clips || []).length + ' khoảnh khắc cao trào');
+      } catch (err) { showToast('Lỗi quét đỉnh: ' + err.message); }
+      finally { btn.disabled = false; }
+    };
+
+    document.getElementById('btn-run-gta').onclick = async (e) => {
+      const file = document.getElementById('live-file').value;
+      if (!file) { showToast('Cần chọn video nguồn'); return; }
+      const btn = e.currentTarget; btn.disabled = true;
+      const box = document.getElementById('gta-result');
+      box.hidden = false; box.textContent = 'Đang ghép khung chia đôi GTA 9:16...';
+      try {
+        const { job } = await callAction('split-gta', {
+          file,
+          bottom_file: document.getElementById('gta-bottom-file').value || '',
+          top_crop: document.getElementById('gta-top-crop').value,
+          ratio: document.getElementById('gta-ratio').value,
+          start: document.getElementById('gta-start').value,
+          end: document.getElementById('gta-end').value,
+          title: document.getElementById('gta-title').value,
+        });
+        box.textContent = 'Hoàn tất: ' + job.output_file + ' · Mở ngay ở Duyệt & Sửa NLE!';
+        showToast('Xuất xong ' + job.output_file);
+        if (job.output_file) selectVideo(job.output_file);
+      } catch (err) {
+        box.textContent = 'Lỗi: ' + err.message;
+        showToast('Lỗi GTA Split: ' + err.message);
+      } finally { btn.disabled = false; }
+    };
+
+    document.getElementById('btn-run-hooks').onclick = async (e) => {
+      const btn = e.currentTarget; btn.disabled = true;
+      try {
+        const { result } = await callAction('hooks', {
+          topic: document.getElementById('hyb-topic').value,
+          niche: document.getElementById('hyb-niche').value,
+          count: 10,
+          lang: 'vi',
+        });
+        document.getElementById('hooks-meta').textContent = (result.hooks || []).length + ' Hook · 7 ngày';
+        const out = document.getElementById('hooks-output');
+        out.innerHTML = '';
+        for (const h of (result.hooks || [])) {
+          const card = document.createElement('div');
+          card.className = 'scene-card';
+          const ok3s = h.within_12_words !== undefined ? h.within_12_words : h.within_3s;
+          card.innerHTML = '<div class="row" style="justify-content:space-between;"><strong>#' + h.index + ' · ' + (h.label || h.formula || h.type || '') + '</strong><span class="badge ' + (ok3s ? 'badge-success' : 'badge-warning') + '">' + h.word_count + ' từ</span></div><div style="font-size:13.5px;">' + h.text + '</div>';
+          out.appendChild(card);
+        }
+        showToast('Đã sinh ' + (result.hooks || []).length + ' Hook 3 giây A/B!');
+      } catch (err) { showToast('Lỗi sinh Hook: ' + err.message); }
+      finally { btn.disabled = false; }
+    };
+
+    async function runBridge(format, btn) {
+      btn.disabled = true;
+      const box = document.getElementById('hyb-bridge-result');
+      box.hidden = false; box.textContent = 'Đang xuất mã nguồn ' + format.toUpperCase() + '...';
+      try {
+        const { result } = await callAction('remotion-bridge', {
+          format,
+          topic: document.getElementById('hyb-topic').value,
+        });
+        box.textContent = 'Đã xuất ' + format.toUpperCase() + ' (' + (result.files || []).length + ' tệp) tại: ' + (result.out_dir || 'studio-out/');
+        showToast('Xuất xong mã ' + format.toUpperCase());
+      } catch (err) {
+        box.textContent = 'Lỗi: ' + err.message;
+        showToast('Lỗi bridge: ' + err.message);
+      } finally { btn.disabled = false; }
+    }
+    document.getElementById('btn-bridge-remotion').onclick = (e) => runBridge('remotion', e.currentTarget);
+    document.getElementById('btn-bridge-hf').onclick = (e) => runBridge('hyperframes', e.currentTarget);
 
     /* ===== Boot ===== */
     loadState();

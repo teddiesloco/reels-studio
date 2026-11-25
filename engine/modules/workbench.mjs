@@ -282,12 +282,17 @@ export async function createStudioServer({ projectDir, port = STUDIO_DEFAULT_POR
 
       if (req.method === 'GET' && urlObj.pathname === '/api/info') {
         let concepts = [];
+        let marketingKits = [];
         let imageProviders = [];
         let videoProviders = [];
         if (kernel) {
           try {
             const cRes = await kernel.runCommand('concept', ['ls'], {});
             concepts = Array.isArray(cRes?.concepts) ? cRes.concepts : [];
+          } catch {}
+          try {
+            const mRes = await kernel.runCommand('marketing-kit', ['ls'], {});
+            marketingKits = Array.isArray(mRes?.templates) ? mRes.templates : [];
           } catch {}
           try {
             const iRes = await kernel.runCommand('image', ['ls'], {});
@@ -305,9 +310,10 @@ export async function createStudioServer({ projectDir, port = STUDIO_DEFAULT_POR
         }
         return sendJson(res, 200, {
           ok: true,
-          version: kernel?.version || '2.3.0',
+          version: kernel?.version || '2.4.0',
           plugins: kernel?.plugins || [],
           concepts,
+          marketing_kits: marketingKits,
           image_providers: imageProviders,
           video_providers: videoProviders,
           doctor: cachedDoctor,
@@ -367,11 +373,13 @@ export async function createStudioServer({ projectDir, port = STUDIO_DEFAULT_POR
               aspect,
               lang: p.lang === 'en' ? 'en' : 'vi',
             });
-            if (result?.storyboard_path && fs.existsSync(result.storyboard_path)) {
-              result.storyboard_data = JSON.parse(fs.readFileSync(result.storyboard_path, 'utf8'));
+            const sbPath = result?.storyboard_path || result?.storyboard || path.join(outDir, 'storyboard.json');
+            const csPath = result?.character_sheet_path || result?.character_sheet || path.join(outDir, 'character-sheet.json');
+            if (fs.existsSync(sbPath)) {
+              result.storyboard_data = JSON.parse(fs.readFileSync(sbPath, 'utf8'));
             }
-            if (result?.character_sheet_path && fs.existsSync(result.character_sheet_path)) {
-              result.character_sheet_data = JSON.parse(fs.readFileSync(result.character_sheet_path, 'utf8'));
+            if (fs.existsSync(csPath)) {
+              result.character_sheet_data = JSON.parse(fs.readFileSync(csPath, 'utf8'));
             }
             job.summary = `${scenes} cảnh · ${aspect}`;
           } else if (action === 'concept-scaffold') {
@@ -472,6 +480,90 @@ export async function createStudioServer({ projectDir, port = STUDIO_DEFAULT_POR
               lufs: String(Number(p.lufs ?? -14)),
             });
             job.summary = `QC: ${result.verdict || 'done'} (${(result.findings || []).length} cảnh báo)`;
+          } else if (action === 'talking-head') {
+            const src = resolveProjectFile(absProj, p.file);
+            const base = sanitizeSlug(path.parse(src.name).name, 'talk');
+            const mode = ['punch', 'split-top-card', 'pip'].includes(p.mode) ? p.mode : 'punch';
+            const lut = ['none', 'cinema', 'warm', 'teal-orange', 'crisp'].includes(p.lut) ? p.lut : 'none';
+            const outName = `talk-${mode}-${base}-${stamp}.mp4`;
+            const outPath = ensureContainedNonSymlink(outName, absProj);
+            const flagsObj = {
+              out: outPath,
+              mode,
+              lut,
+              'punch-zoom': String(Number(p.punch_zoom ?? 1.12)),
+              lufs: String(Number(p.lufs ?? -14)),
+            };
+            if (typeof p.hook === 'string' && p.hook.trim()) flagsObj.hook = p.hook.trim().slice(0, 64);
+            result = await kernel.runCommand('talking-head', [src.full], flagsObj);
+            job.output_file = outName;
+            job.summary = `Talking-Head ${mode} · LUT ${lut} (${result.segments_count ?? 1} nhịp)`;
+          } else if (action === 'highlight-peaks') {
+            const src = resolveProjectFile(absProj, p.file);
+            const top = Math.max(1, Math.min(8, Number.parseInt(String(p.top ?? 3), 10) || 3));
+            const clipSec = Math.max(5, Math.min(90, Number(p.clip_sec ?? 20) || 20));
+            result = await kernel.runCommand('highlight-peaks', [src.full], {
+              top: String(top),
+              'clip-sec': String(clipSec),
+            });
+            job.summary = `Tìm thấy ${(result.clips || []).length} khoảnh khắc cao trào`;
+          } else if (action === 'split-gta') {
+            const src = resolveProjectFile(absProj, p.file);
+            const base = sanitizeSlug(path.parse(src.name).name, 'live');
+            const ratio = p.ratio === '55/45' ? '55/45' : '50/50';
+            const topCrop = ['center', 'facecam-tl', 'facecam-tr', 'facecam-bl', 'facecam-br'].includes(p.top_crop) ? p.top_crop : 'center';
+            const outName = `gta-split-${base}-${stamp}.mp4`;
+            const outPath = ensureContainedNonSymlink(outName, absProj);
+            const flagsObj = {
+              out: outPath,
+              ratio,
+              'top-crop': topCrop,
+              lufs: String(Number(p.lufs ?? -14)),
+            };
+            if (p.bottom_file) {
+              const bot = resolveProjectFile(absProj, p.bottom_file);
+              flagsObj.bottom = bot.full;
+            }
+            if (p.start !== undefined && p.start !== '') flagsObj.start = String(Number(p.start));
+            if (p.end !== undefined && p.end !== '') flagsObj.end = String(Number(p.end));
+            if (typeof p.title === 'string' && p.title.trim()) flagsObj.title = p.title.trim().slice(0, 64);
+            result = await kernel.runCommand('split-gta', [src.full], flagsObj);
+            job.output_file = outName;
+            job.summary = `Split GTA ${ratio} (${topCrop})`;
+          } else if (action === 'hooks') {
+            const topic = typeof p.topic === 'string' && p.topic.trim() ? p.topic.trim() : 'Dựng video bán hàng bằng AI';
+            const niche = typeof p.niche === 'string' && p.niche.trim() ? p.niche.trim() : 'kinh doanh online';
+            result = await kernel.runCommand('hooks', [], {
+              topic,
+              niche,
+              count: String(Math.max(3, Math.min(10, Number.parseInt(String(p.count ?? 10), 10) || 10))),
+              lang: p.lang === 'en' ? 'en' : 'vi',
+            });
+            job.summary = `Sinh ${(result.hooks || []).length} Hook 3s + lịch 7 ngày`;
+          } else if (action === 'marketing-scaffold') {
+            const tpl = sanitizeSlug(p.template, 'san-pham-ads');
+            const topic = typeof p.topic === 'string' && p.topic.trim() ? p.topic.trim() : 'Sản phẩm nổi bật';
+            const outDir = ensureContainedNonSymlink(path.join('studio-out', `mkt-${tpl}-${stamp}`), absProj);
+            result = await kernel.runCommand('marketing-kit', ['scaffold', tpl], {
+              topic,
+              out: outDir,
+              lang: p.lang === 'en' ? 'en' : 'vi',
+            });
+            job.summary = `Khởi tạo gói marketing ${tpl}`;
+          } else if (action === 'remotion-bridge') {
+            const fmt = p.format === 'hyperframes' ? 'hyperframes' : 'remotion';
+            const topic = typeof p.topic === 'string' && p.topic.trim() ? p.topic.trim() : 'Reels Hybrid Motion';
+            const planDir = ensureContainedNonSymlink(path.join('studio-out', `bridge-plan-${stamp}`), absProj);
+            const sb = await kernel.runCommand('storyboard', [], { topic, out: planDir, scenes: '4', aspect: '9:16', lang: 'vi' });
+            const planPath = sb?.storyboard_path || sb?.storyboard || path.join(planDir, 'storyboard.json');
+            const outDir = ensureContainedNonSymlink(path.join('studio-out', `${fmt}-${sanitizeSlug(topic, 'comp')}-${stamp}`), absProj);
+            result = await kernel.runCommand('remotion-bridge', [], {
+              plan: planPath,
+              out: outDir,
+              format: fmt,
+              name: sanitizeSlug(topic, 'ReelsComp'),
+            });
+            job.summary = `Xuất mã nguồn ${fmt.toUpperCase()} (${(result.files || []).length} tệp)`;
           } else {
             throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Unsupported studio action: "${action}"`);
           }

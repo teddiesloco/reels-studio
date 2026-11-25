@@ -1,6 +1,27 @@
-# Reels Studio v2.2 Production Playbook (MIT)
+# Reels Studio v2.4 Production Playbook (MIT)
 
-Concise end-to-end recipes for AI coding agents (Claude Code, Codex, Antigravity, DSH) across all 15 active modules.
+Concise end-to-end recipes for AI coding agents (Claude Code, Codex, Antigravity, DSH) across all 18 active modules.
+
+## Recipe 0: Talking-Head Pro, Livestream GTA Split-Screen & Remotion/HyperFrames Hybrid (v2.4)
+```bash
+# 1. Talking-Head auto jump-cut + alternating 1.12x punch-in zoom + SDR color grade + -14 LUFS
+reels talking-head ./raw-talk.mp4 --out ./work/talk-pro.mp4 --mode punch --punch-zoom 1.12 --lut crisp --hook "3 BƯỚC DỰNG NHANH"
+
+# 2. Detect top high-energy viral moments from a long video/livestream (no transcript needed)
+reels highlight-peaks ./livestream.mp4 --top 3 --clip-sec 30 --out ./work/peaks.json
+
+# 3. Viral GTA / Gameplay split-screen 9:16 (loops bottom gameplay automatically, or generates ambient motion if omitted)
+reels split-gta ./livestream.mp4 --bottom ./gta-parkour.mp4 --top-crop facecam-tl --ratio 50/50 --start 120 --end 155 --title "PHA XỬ LÝ KHÓ TIN" --out ./work/gta-short.mp4
+
+# 4. 1-command Long-to-Shorts Factory (extract + reframe top 3 clips)
+reels atomize ./livestream.mp4 --out-dir ./work/shorts --top 3 --clip-sec 25 --layout gta --bottom ./gta-parkour.mp4
+
+# 5. Generate 10 Vietnamese 3s A/B hooks + 7-day 40/30/20/10 calendar + 6 industry templates + Remotion/HyperFrames export
+reels hooks --topic "Bán hàng bằng AI Agent" --niche "chủ shop online" --out ./work/hooks.json
+reels marketing-kit ls
+reels marketing-kit scaffold san-pham-ads --topic "Combo Cà Phê" --out ./work/ads-01
+reels remotion-bridge --plan ./work/sb/storyboard.json --out ./work/remotion-app --format remotion
+```
 
 ## Recipe 1: Fast Talking-Head Post-Production (Cut Silence -> Voice Enhance -> Mobile Copy)
 ```bash

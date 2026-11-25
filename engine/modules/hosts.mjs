@@ -52,6 +52,13 @@ const REMOTE_ALLOWED_SUBCOMMANDS = new Set([
   'mobile-copy',
   'vi-script',
   'batch',
+  'talking-head',
+  'highlight-peaks',
+  'split-gta',
+  'atomize',
+  'hooks',
+  'marketing-kit',
+  'remotion-bridge',
 ]);
 export const ALLOWED_REMOTE_SUBCOMMANDS = REMOTE_ALLOWED_SUBCOMMANDS;
 
@@ -750,6 +757,127 @@ function buildBuiltinMcpTools(kernel) {
         return kernel.runCommand('batch', [], flags);
       },
     },
+    {
+      name: 'reels_studio_talking_head',
+      description: 'Edit vertical 9:16 talking-head video with silence jump-cuts, punch-in zoom, split-top-card/PiP layouts, SDR LUTs & -14 LUFS',
+      inputSchema: {
+        type: 'object',
+        required: ['input', 'out'],
+        properties: {
+          input: { type: 'string' },
+          out: { type: 'string' },
+          mode: { type: 'string', description: 'punch | split-top-card | pip' },
+          punch_zoom: { type: 'number' },
+          noise: { type: 'number' },
+          min_silence: { type: 'number' },
+          pad: { type: 'number' },
+          lut: { type: 'string', description: 'none | cinema | warm | teal-orange | crisp' },
+          subs: { type: 'string' },
+          style: { type: 'string' },
+          hook: { type: 'string' },
+          top_media: { type: 'string' },
+          lufs: { type: 'number' },
+          no_loudnorm: { type: 'boolean' },
+        },
+      },
+      handler: (args = {}) => {
+        const flags = { out: args.out };
+        if (args.mode) flags.mode = args.mode;
+        if (args.punch_zoom !== undefined) flags['punch-zoom'] = String(args.punch_zoom);
+        if (args.noise !== undefined) flags.noise = String(args.noise);
+        if (args.min_silence !== undefined) flags['min-silence'] = String(args.min_silence);
+        if (args.pad !== undefined) flags.pad = String(args.pad);
+        if (args.lut) flags.lut = args.lut;
+        if (args.subs) flags.subs = args.subs;
+        if (args.style) flags.style = args.style;
+        if (args.hook) flags.hook = args.hook;
+        if (args.top_media) flags['top-media'] = args.top_media;
+        if (args.lufs !== undefined) flags.lufs = String(args.lufs);
+        if (args.no_loudnorm) flags['no-loudnorm'] = true;
+        return kernel.runCommand('talking-head', [args.input], flags);
+      },
+    },
+    {
+      name: 'reels_studio_split_gta',
+      description: 'Build 1080x1920 vertical split-screen retention Shorts with facecam/center top and gameplay or procedural ambient bottom',
+      inputSchema: {
+        type: 'object',
+        required: ['input', 'out'],
+        properties: {
+          input: { type: 'string' },
+          out: { type: 'string' },
+          bottom: { type: 'string' },
+          start: { type: 'number' },
+          end: { type: 'number' },
+          ratio: { type: 'string', description: '50/50 | 55/45' },
+          top_crop: { type: 'string', description: 'center | facecam-tl | facecam-tr | facecam-bl | facecam-br' },
+          subs: { type: 'string' },
+          style: { type: 'string' },
+          title: { type: 'string' },
+          lufs: { type: 'number' },
+          no_loudnorm: { type: 'boolean' },
+        },
+      },
+      handler: (args = {}) => {
+        const flags = { out: args.out };
+        if (args.bottom) flags.bottom = args.bottom;
+        if (args.start !== undefined) flags.start = String(args.start);
+        if (args.end !== undefined) flags.end = String(args.end);
+        if (args.ratio) flags.ratio = args.ratio;
+        if (args.top_crop) flags['top-crop'] = args.top_crop;
+        if (args.subs) flags.subs = args.subs;
+        if (args.style) flags.style = args.style;
+        if (args.title) flags.title = args.title;
+        if (args.lufs !== undefined) flags.lufs = String(args.lufs);
+        if (args.no_loudnorm) flags['no-loudnorm'] = true;
+        return kernel.runCommand('split-gta', [args.input], flags);
+      },
+    },
+    {
+      name: 'reels_studio_highlight_peaks',
+      description: 'Find top N non-overlapping highest-energy audio clip windows with silence-aware boundary snapping',
+      inputSchema: {
+        type: 'object',
+        required: ['input'],
+        properties: {
+          input: { type: 'string' },
+          top: { type: 'number' },
+          clip_sec: { type: 'number' },
+          min_sec: { type: 'number' },
+          noise: { type: 'number' },
+          out: { type: 'string' },
+        },
+      },
+      handler: (args = {}) => {
+        const flags = {};
+        if (args.top !== undefined) flags.top = String(args.top);
+        if (args.clip_sec !== undefined) flags['clip-sec'] = String(args.clip_sec);
+        if (args.min_sec !== undefined) flags['min-sec'] = String(args.min_sec);
+        if (args.noise !== undefined) flags.noise = String(args.noise);
+        if (args.out) flags.out = args.out;
+        return kernel.runCommand('highlight-peaks', [args.input], flags);
+      },
+    },
+    {
+      name: 'reels_studio_remotion_bridge',
+      description: 'Generate a Remotion TSX or deterministic HyperFrames HTML starter from a timeline or storyboard JSON plan',
+      inputSchema: {
+        type: 'object',
+        required: ['plan', 'out'],
+        properties: {
+          plan: { type: 'string' },
+          out: { type: 'string' },
+          format: { type: 'string', description: 'remotion | hyperframes' },
+          name: { type: 'string' },
+        },
+      },
+      handler: (args = {}) => {
+        const flags = { plan: args.plan, out: args.out };
+        if (args.format) flags.format = args.format;
+        if (args.name) flags.name = args.name;
+        return kernel.runCommand('remotion-bridge', [], flags);
+      },
+    },
   ];
 }
 
@@ -901,7 +1029,7 @@ export default {
         const cmdTokens = tokenizeRemoteCmd(flags.cmd ? String(flags.cmd) : '');
 
         const cmdSub = cmdTokens[0];
-        const isPlanSubcmd = cmdSub === 'compose' || cmdSub === 'mix' || cmdSub === 'batch';
+        const isPlanSubcmd = cmdSub === 'compose' || cmdSub === 'mix' || cmdSub === 'batch' || cmdSub === 'remotion-bridge';
         const referencedPlanNames = new Set();
         for (let i = 1; i < cmdTokens.length; i++) {
           const t = cmdTokens[i];

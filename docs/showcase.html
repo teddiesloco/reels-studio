@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Reels Studio v2.3 · Xưởng Dựng Video AI-Native Mã Nguồn Mở (MIT)</title>
+  <title>Reels Studio v2.4 · Xưởng Dựng Video AI-Native Mã Nguồn Mở (MIT)</title>
   <style>
     :root,
     :root[data-theme="light"] {
@@ -623,13 +623,13 @@
             <path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2" />
           </svg>
         </span>
-        <span>Reels Studio v2.3</span>
+        <span>Reels Studio v2.4</span>
       </a>
       <div class="nav-right">
         <a href="#workstation">Trải nghiệm Studio</a>
-        <a href="#studios">9 Xưởng</a>
+        <a href="#studios">12 Xưởng</a>
         <a href="#prompts">Prompt Đạo Diễn</a>
-        <a href="#modules">15 Mô-đun</a>
+        <a href="#modules">18 Mô-đun</a>
         <div class="swatches" role="group" aria-label="Màu nhấn">
           <button type="button" class="sw" data-acc="indigo" aria-pressed="true" style="background:#4f46e5" title="Chàm"></button>
           <button type="button" class="sw" data-acc="orange" aria-pressed="false" style="background:#ea580c" title="Cam"></button>
@@ -646,12 +646,13 @@
   <main class="container">
     <section class="hero">
       <div class="hero-top">
-        <span class="pill-tag">MIT Open-Source · 15 Mô-đun · 37 Lệnh CLI · 0 Watermark</span>
+        <span class="pill-tag">MIT Open-Source · 18 Mô-đun · 44 Lệnh CLI · 0 Watermark</span>
         <h1>Xưởng Dựng Video AI-Native Chuẩn Studio Ngay Trên Máy Bạn</h1>
         <p class="hero-sub">
           Chạy thuần Node.js 20+ và FFmpeg cho Claude Code, Codex, Antigravity và DSH.
-          Kết hợp giao diện Local Studio đa xưởng, 8 concept viral 9:16, cắt podcast 2 mặt, cắt khoảng lặng,
-          lọc giọng phòng thu -14 LUFS, kiểm kịch bản tiếng Việt, xuất CapCut và đẩy tải VPS.
+          Hợp nhất Talking-Head Pro (zoom 1.12x + màu SDR), Livestream &amp; GTA Split-Screen 9:16,
+          8 concept viral, 10 Hook 3s A/B, 6 mẫu Marketing, cầu nối Remotion/HyperFrames,
+          xuất CapCut và Local Studio 12 xưởng chạy thật.
         </p>
         <div class="cta-row">
           <a class="btn btn-primary" href="#prompts">Copy Prompt Đạo Diễn</a>
@@ -667,7 +668,7 @@
             <span class="ws-dot"></span><span class="ws-dot"></span><span class="ws-dot"></span>
           </div>
           <span class="ws-url">http://127.0.0.1:7717 · Reels Studio Local Workbench</span>
-          <span class="status-chip">15/15 Active</span>
+          <span class="status-chip">18/18 Active</span>
         </div>
 
         <div class="ws-body">
@@ -718,9 +719,9 @@
       </div>
 
       <div class="metric-strip">
-        <div class="metric-item"><strong>15 Mô-đun</strong><span>37 lệnh CLI &amp; 15 tool MCP</span></div>
-        <div class="metric-item"><strong>0 MB RAM</strong><span>Không chạy nền khi nhàn rỗi</span></div>
-        <div class="metric-item"><strong>0 Deps</strong><span>Thuần Node ESM + FFmpeg</span></div>
+        <div class="metric-item"><strong>18 Mô-đun</strong><span>44 lệnh CLI &amp; 19 tool MCP</span></div>
+        <div class="metric-item"><strong>12 Xưởng</strong><span>Local Studio chạy FFmpeg thật</span></div>
+        <div class="metric-item"><strong>0 Deps</strong><span>Thuần Node ESM · 0 MB nhàn rỗi</span></div>
         <div class="metric-item"><strong>-14 LUFS</strong><span>2-Pass Linear chuẩn sóng</span></div>
       </div>
     </section>
@@ -827,14 +828,17 @@
 
     <section id="modules">
       <div class="sec-head">
-        <h2>Bảng 15 Mô-đun Plugin Hoạt Động (0 Dependency Ngoài)</h2>
-        <p>Kiến trúc vi nhân cô lập lỗi từng mô-đun, kiểm chứng thực tế bằng 26 bài test tự động với FFmpeg.</p>
+        <h2>Bảng 18 Mô-đun Plugin Hoạt Động (0 Dependency Ngoài)</h2>
+        <p>Kiến trúc vi nhân cô lập lỗi từng mô-đun, kiểm chứng thực tế bằng bộ test tự động với FFmpeg.</p>
       </div>
       <div class="table-card">
         <table>
           <thead><tr><th>Mô-đun</th><th>Lệnh chính</th><th>Vai trò cốt lõi</th><th>Trạng thái</th></tr></thead>
           <tbody>
-            <tr><td><code>postprod</code></td><td><code>cut-silence</code>, <code>audio-enhance</code>, <code>mobile-copy</code></td><td>Cắt khoảng lặng, lọc giọng phòng thu 2-pass LUFS, bản gọn gửi Zalo</td><td><span class="status-chip">Mới v2.2</span></td></tr>
+            <tr><td><code>talking-head</code></td><td><code>talking-head</code></td><td>Jump-cut cắt lặng + phóng khung 1.12x luân phiên + 55/45 thẻ đồ họa + 4 bộ màu SDR</td><td><span class="status-chip">Mới v2.4</span></td></tr>
+            <tr><td><code>livestream</code></td><td><code>highlight-peaks</code>, <code>split-gta</code>, <code>atomize</code></td><td>Bắt đỉnh âm thanh video dài, ghép màn hình chia đôi GTA/Gameplay 9:16, cắt 1 thành N Shorts</td><td><span class="status-chip">Mới v2.4</span></td></tr>
+            <tr><td><code>hybrid-kit</code></td><td><code>hooks</code>, <code>marketing-kit</code>, <code>remotion-bridge</code></td><td>10 Hook 3s A/B + lịch 7 ngày, 6 mẫu theo ngành và xuất mã nguồn Remotion TSX / HyperFrames</td><td><span class="status-chip">Mới v2.4</span></td></tr>
+            <tr><td><code>postprod</code></td><td><code>cut-silence</code>, <code>audio-enhance</code>, <code>mobile-copy</code></td><td>Cắt khoảng lặng, lọc giọng phòng thu 2-pass LUFS, bản gọn gửi Zalo</td><td><span class="status-chip">Sẵn sàng</span></td></tr>
             <tr><td><code>script-qa</code></td><td><code>vi-script</code></td><td>Chấm điểm kịch bản Việt 0 đến 100, kiểm hook, câu dài và từ rủi ro</td><td><span class="status-chip">Mới v2.2</span></td></tr>
             <tr><td><code>batch</code></td><td><code>batch --manifest</code></td><td>Chạy lô nhiều tác vụ giới hạn 1 đến 4 luồng an toàn cho laptop 8 GB RAM</td><td><span class="status-chip">Mới v2.2</span></td></tr>
             <tr><td><code>workbench</code></td><td><code>studio</code></td><td>Local Studio đa xưởng (9 màn hình, ⌘K, 6 màu nhấn, Safe-Zone, Pin Scrubber)</td><td><span class="status-chip">Nâng v2.3</span></td></tr>
