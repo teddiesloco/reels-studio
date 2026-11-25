@@ -20,7 +20,8 @@ import {
 
 const HTTP_URL_RE = /^https?:\/\//i;
 const REGION_RE = /^\d+,\d+,\d+,\d+$/;
-const DISK_ERR_RE = /(permission denied|read-only file system|no space left on device|unable to open for writing|cannot create directory|not a directory|is a directory|errno 13|errno 28|errno 30|eacces|eperm|enospc|erofs)/i;
+// Narrow strictly to unambiguous local filesystem errors so remote HTTP 403 / server permission errors stay E-agentcut-v2-006
+const YTDLP_DISK_ERR_RE = /(errno 13|errno 28|errno 30|no space left on device|read-only file system|unable to open for writing|disk quota exceeded)/i;
 
 export async function fetchJson(url, opts = {}) {
   const { timeoutMs = 20_000, headers = {}, fetchImpl = fetch, label = 'remote service' } = opts;
@@ -377,7 +378,7 @@ export default {
               });
               if (!res.ok) {
                 const errText = redactText(`${res.stderr}\n${res.stdout}`);
-                const code = DISK_ERR_RE.test(errText)
+                const code = YTDLP_DISK_ERR_RE.test(errText)
                   ? ERROR_CODES.PATH_FORBIDDEN
                   : ERROR_CODES.NETWORK_OR_REMOTE;
                 throw new AgentCutError(code, `yt-dlp failed for ${safeUrl}: ${errText.slice(-500)}`);
@@ -442,65 +443,87 @@ export default {
           return { out: outDir, meta: metaPath, files_count: folderFiles.length, files: folderFiles };
         }
 
-        // Local single file: protect source against overwriting media copy, meta.json, and all extracted frames
+        // Local single file: pre-validate ALL planned targets BEFORE staging or publishing any file
         const metaDest = guardNotOverwriteSource(path.join(outDir, 'meta.json'), [absSrc]);
-        ensureDirSafe(path.join(outDir, 'media'), outDir);
         const destFile = ensureContainedNonSymlink(path.join('media', path.basename(absSrc)), outDir);
-        guardNotOverwriteSource(destFile, [absSrc]);
+        guardNotOverwriteSource(destFile, [absSrc, metaDest]);
 
-        let buf;
-        try {
-          buf = fs.readFileSync(absSrc);
-        } catch (err) {
-          throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Cannot read source file "${absSrc}": ${err.message}`);
+        const isVideoSrc = /\.(mp4|mov|mkv|webm|avi)$/i.test(absSrc);
+        if (framesCount > 0 && isVideoSrc) {
+          for (let i = 1; i <= framesCount; i++) {
+            const plannedFrame = ensureContainedNonSymlink(
+              path.join('frames', `frame-${String(i).padStart(2, '0')}.jpg`),
+              outDir,
+            );
+            guardNotOverwriteSource(plannedFrame, [absSrc, destFile, metaDest]);
+          }
         }
-        atomicWriteFile(destFile, buf, { rootDir: outDir, rejectHardlink: true, sources: [absSrc] });
 
         const frames = [];
-        if (framesCount > 0 && /\.(mp4|mov|mkv|webm|avi)$/i.test(absSrc)) {
-          ensureDirSafe(path.join(outDir, 'frames'), outDir);
-          const probe = await runCmd(
-            'ffprobe',
-            ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', destFile],
-            { allowFail: true, timeoutMs: 15_000 },
-          );
-          const dur = Number.parseFloat(probe.stdout) || 3;
-          const fpsRate = (framesCount / Math.max(dur, 0.5)).toFixed(4);
+        let metaPath = null;
+        const srcSha256 = sha256File(absSrc);
 
-          await withSafeTempDir('agentcut-fetch-frames', async (tmpDir) => {
+        await withSafeTempDir('agentcut-fetch', async (tmpDir) => {
+          // 1. Stage media copy inside tmpDir
+          const stagedMedia = path.join(tmpDir, 'staged_media' + path.extname(absSrc));
+          try {
+            fs.copyFileSync(absSrc, stagedMedia, fs.constants.COPYFILE_EXCL);
+          } catch (err) {
+            throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Cannot stage source file "${absSrc}": ${err.message}`);
+          }
+
+          // 2. Stage extracted frames inside tmpDir
+          const stagedFrames = [];
+          if (framesCount > 0 && isVideoSrc) {
+            const probe = await runCmd(
+              'ffprobe',
+              ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', stagedMedia],
+              { allowFail: true, timeoutMs: 15_000 },
+            );
+            const dur = Number.parseFloat(probe.stdout) || 3;
+            const fpsRate = (framesCount / Math.max(dur, 0.5)).toFixed(4);
             const pattern = path.join(tmpDir, 'frame-%02d.jpg');
             const res = await runCmd(
               'ffmpeg',
-              ['-y', '-hide_banner', '-loglevel', 'error', '-i', destFile, '-vf', `fps=${fpsRate}`, '-vframes', String(framesCount), pattern],
+              ['-y', '-hide_banner', '-loglevel', 'error', '-i', stagedMedia, '-vf', `fps=${fpsRate}`, '-vframes', String(framesCount), pattern],
               { allowFail: true, timeoutMs: 30_000 },
             );
             if (res.ok) {
-              const extracted = fs.readdirSync(tmpDir).filter((f) => f.endsWith('.jpg')).sort();
+              const extracted = fs.readdirSync(tmpDir).filter((f) => /^frame-\d+\.jpg$/.test(f)).sort();
               for (const fname of extracted) {
                 const frameTarget = ensureContainedNonSymlink(path.join('frames', fname), outDir);
-                guardNotOverwriteSource(frameTarget, [absSrc, destFile]);
-                const published = publishStagedFile(path.join(tmpDir, fname), frameTarget, {
-                  rootDir: outDir,
-                  sources: [absSrc, destFile],
-                });
-                frames.push(published);
+                guardNotOverwriteSource(frameTarget, [absSrc, destFile, metaDest]);
+                stagedFrames.push({ src: path.join(tmpDir, fname), dest: frameTarget });
               }
             }
-          });
-        }
+          }
 
-        const meta = {
-          source_type: 'file',
-          source_path: absSrc,
-          source_sha256: sha256File(absSrc),
-          fetched_at: new Date().toISOString(),
-          media: destFile,
-          frames,
-        };
-        const metaPath = safeWriteText(metaDest, `${JSON.stringify(meta, null, 2)}\n`, {
-          rootDir: outDir,
-          sources: [absSrc],
+          // 3. Publish media + all frames + meta.json atomically only after everything succeeded
+          ensureDirSafe(path.join(outDir, 'media'), outDir);
+          publishStagedFile(stagedMedia, destFile, { rootDir: outDir, sources: [absSrc, metaDest] });
+
+          if (stagedFrames.length > 0) {
+            ensureDirSafe(path.join(outDir, 'frames'), outDir);
+            for (const sf of stagedFrames) {
+              const published = publishStagedFile(sf.src, sf.dest, { rootDir: outDir, sources: [absSrc, destFile, metaDest] });
+              frames.push(published);
+            }
+          }
+
+          const meta = {
+            source_type: 'file',
+            source_path: absSrc,
+            source_sha256: srcSha256,
+            fetched_at: new Date().toISOString(),
+            media: destFile,
+            frames,
+          };
+          metaPath = safeWriteText(metaDest, `${JSON.stringify(meta, null, 2)}\n`, {
+            rootDir: outDir,
+            sources: [absSrc, destFile],
+          });
         });
+
         return { out: outDir, meta: metaPath, media: destFile, frames };
       },
     });

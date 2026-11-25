@@ -415,7 +415,8 @@ export function redactDeep(value, seen = new WeakSet()) {
   }
   const out = {};
   for (const [k, v] of Object.entries(value)) {
-    out[k] = redactDeep(v, seen);
+    const safeKey = redactText(String(k));
+    out[safeKey] = redactDeep(v, seen);
   }
   return out;
 }

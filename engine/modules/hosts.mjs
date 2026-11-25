@@ -67,7 +67,15 @@ const PLAN_PATH_KEYS = new Set([
   'input',
   'out',
 ]);
-const LOCAL_DISK_ERR_RE = /(permission denied|read-only file system|no space left on device|not a directory|is a directory|cannot create|errno 13|errno 28|errno 30)/i;
+const SSH_AUTH_OR_NET_ERR_RE = /(permission denied\s*\(|permission denied,\s*please try again|host key verification failed|connection refused|connection timed out|could not resolve hostname|no route to host|network is unreachable)/i;
+const FS_DISK_ERR_RE = /(no space left on device|read-only file system|disk quota exceeded|enospc|erofs|errno 28|errno 30|not a directory|is a directory|permission denied)/i;
+
+function classifyRemoteFsOrNetError(diag) {
+  const safe = redactText(String(diag || ''));
+  if (SSH_AUTH_OR_NET_ERR_RE.test(safe)) return ERROR_CODES.NETWORK_OR_REMOTE;
+  if (FS_DISK_ERR_RE.test(safe)) return ERROR_CODES.PATH_FORBIDDEN;
+  return ERROR_CODES.NETWORK_OR_REMOTE;
+}
 
 function resolveSkillDestinations(target, baseHome) {
   const root = path.resolve(baseHome || os.homedir());
@@ -352,19 +360,12 @@ function tokenizeRemoteCmd(cmdStr) {
   return tokens;
 }
 
-function validateUploadedPlanJson(absLocal) {
-  let parsed;
-  try {
-    parsed = JSON.parse(fs.readFileSync(absLocal, 'utf8'));
-  } catch {
-    throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `Uploaded JSON plan is malformed: ${path.basename(absLocal)}`);
-  }
-
+function validateParsedPlanPaths(parsed, labelPrefix) {
   function inspectNode(node, currentKey = '') {
     if (node === null || node === undefined) return;
     if (typeof node === 'string') {
       if (PLAN_PATH_KEYS.has(currentKey.toLowerCase())) {
-        assertConfinedRemoteArg(node, `uploaded JSON plan (${currentKey})`);
+        assertConfinedRemoteArg(node, `${labelPrefix} (${currentKey})`);
       }
       return;
     }
@@ -380,8 +381,57 @@ function validateUploadedPlanJson(absLocal) {
       }
     }
   }
-
   inspectNode(parsed, '');
+}
+
+function validateUploadedFile(absLocal, requireJson = false) {
+  let lst;
+  try {
+    lst = fs.lstatSync(absLocal);
+  } catch (err) {
+    if (err.code === 'ENOENT') {
+      throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Upload file not found: ${absLocal}`);
+    }
+    throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Cannot inspect upload file "${absLocal}": ${err.message}`);
+  }
+  if (lst.isSymbolicLink()) {
+    throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Refusing symlink upload target: ${absLocal}`);
+  }
+  if (!lst.isFile()) {
+    throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Upload target is not a regular file: ${absLocal}`);
+  }
+
+  // Extension-independent JSON inspection: check any regular file <= 2 MB that looks like JSON (or is explicitly a plan)
+  const isJsonExt = /\.json$/i.test(absLocal);
+  if (lst.size > 2 * 1024 * 1024) {
+    if (requireJson || isJsonExt) {
+      throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `Uploaded plan file exceeds 2MB limit: ${path.basename(absLocal)}`);
+    }
+    return;
+  }
+
+  let rawText;
+  try {
+    rawText = fs.readFileSync(absLocal, 'utf8');
+  } catch (err) {
+    throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Cannot read upload file "${absLocal}": ${err.message}`);
+  }
+  const trimmed = rawText.trim();
+  const looksJson = (trimmed.startsWith('{') && trimmed.endsWith('}')) || (trimmed.startsWith('[') && trimmed.endsWith(']'));
+  if (!looksJson && !isJsonExt && !requireJson) {
+    return;
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch {
+    if (isJsonExt || requireJson) {
+      throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `Uploaded plan is malformed JSON: ${path.basename(absLocal)}`);
+    }
+    return;
+  }
+  validateParsedPlanPaths(parsed, `uploaded plan "${path.basename(absLocal)}"`);
 }
 
 function buildBuiltinMcpTools(kernel) {
@@ -677,19 +727,27 @@ export default {
         );
         const cmdTokens = tokenizeRemoteCmd(flags.cmd ? String(flags.cmd) : '');
 
+        const cmdSub = cmdTokens[0];
+        const isPlanSubcmd = cmdSub === 'compose' || cmdSub === 'mix';
+        const referencedPlanNames = new Set();
+        for (let i = 1; i < cmdTokens.length; i++) {
+          const t = cmdTokens[i];
+          if (t === '--plan' && cmdTokens[i + 1]) {
+            referencedPlanNames.add(path.basename(cmdTokens[i + 1]));
+          } else if (t.startsWith('--plan=')) {
+            referencedPlanNames.add(path.basename(t.slice('--plan='.length)));
+          }
+        }
+
         const uploads = flags.upload
           ? (Array.isArray(flags.upload) ? flags.upload : [flags.upload]).map(String)
           : [];
         const uploadOps = [];
         for (const u of uploads) {
           const absLocal = path.resolve(u);
-          if (!fs.existsSync(absLocal) || !fs.statSync(absLocal).isFile()) {
-            throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Upload file not found: ${u}`);
-          }
-          if (/\.json$/i.test(absLocal)) {
-            validateUploadedPlanJson(absLocal);
-          }
           const base = path.basename(absLocal);
+          const requireJson = isPlanSubcmd && referencedPlanNames.has(base);
+          validateUploadedFile(absLocal, requireJson);
           validateRemotePath(base, 'upload filename', true);
           const remoteTarget = `${remoteWorkdir}/${base}`;
           validateRemotePath(remoteTarget, 'upload target', true);
@@ -724,8 +782,10 @@ export default {
           };
         }
 
+        const quotedWork = shellQuotePosix(remoteWorkdir);
         const quotedCmd = ['agentcut', ...cmdTokens].map(shellQuotePosix).join(' ');
-        const remoteShell = `mkdir -p ${shellQuotePosix(remoteWorkdir)} && cd ${shellQuotePosix(remoteWorkdir)} && ${quotedCmd}`;
+        // Remote symlink preflight refuses execution if any symlink exists inside remote_workdir
+        const remoteShell = `mkdir -p ${quotedWork} && ! find ${quotedWork} -type l -print -quit | grep -q . && cd ${quotedWork} && ${quotedCmd}`;
         const sshArgs = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15', '--', host, remoteShell];
 
         if (flags['dry-run']) {
@@ -740,16 +800,26 @@ export default {
         }
 
         for (const op of uploadOps) {
-          await runCmd('ssh', ['-o', 'BatchMode=yes', '--', host, `mkdir -p ${shellQuotePosix(remoteWorkdir)}`], {
+          const mkRes = await runCmd('ssh', ['-o', 'BatchMode=yes', '--', host, `mkdir -p ${quotedWork}`], {
             timeoutMs: 20_000,
             timeoutCode: ERROR_CODES.NETWORK_OR_REMOTE,
             errorCode: ERROR_CODES.NETWORK_OR_REMOTE,
+            allowFail: true,
           });
-          await runCmd('scp', op.scpArgs, {
+          if (!mkRes.ok) {
+            const diag = redactText(`${mkRes.stderr}\n${mkRes.stdout}`);
+            throw new AgentCutError(classifyRemoteFsOrNetError(diag), `Remote mkdir failed: ${diag.slice(-500)}`);
+          }
+          const upRes = await runCmd('scp', op.scpArgs, {
             timeoutMs: 120_000,
             timeoutCode: ERROR_CODES.NETWORK_OR_REMOTE,
             errorCode: ERROR_CODES.NETWORK_OR_REMOTE,
+            allowFail: true,
           });
+          if (!upRes.ok) {
+            const diag = redactText(`${upRes.stderr}\n${upRes.stdout}`);
+            throw new AgentCutError(classifyRemoteFsOrNetError(diag), `SCP upload failed: ${diag.slice(-500)}`);
+          }
         }
 
         const sshRes = await runCmd('ssh', sshArgs, {
@@ -761,7 +831,6 @@ export default {
         let pulledFile = null;
         if (pullOp) {
           ensureDirSafe(pullOp.pullDir);
-          // Re-check linked destination before staging SCP pull
           guardNotOverwriteSource(pullOp.local, uploadOps.map((o) => o.local));
           const stageDirName = `.agentcut-pull-${process.pid}-${crypto.randomBytes(6).toString('hex')}`;
           const stageDir = ensureDirSafe(path.join(pullOp.pullDir, stageDirName), pullOp.pullDir);
@@ -775,11 +844,7 @@ export default {
             });
             if (!pullRes.ok) {
               const diag = redactText(`${pullRes.stderr}\n${pullRes.stdout}`);
-              const isLocalDisk = LOCAL_DISK_ERR_RE.test(diag) && diag.includes(stagedFile);
-              throw new AgentCutError(
-                isLocalDisk ? ERROR_CODES.PATH_FORBIDDEN : ERROR_CODES.NETWORK_OR_REMOTE,
-                `SCP pull failed: ${diag.slice(-500)}`,
-              );
+              throw new AgentCutError(classifyRemoteFsOrNetError(diag), `SCP pull failed: ${diag.slice(-500)}`);
             }
             pulledFile = publishStagedFile(stagedFile, pullOp.local, {
               rootDir: pullOp.pullDir,

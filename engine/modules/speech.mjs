@@ -331,27 +331,37 @@ export default {
         }
 
         const voice = flags.voice ? String(flags.voice) : 'vi-VN-HoaiMyNeural';
+        const outExt = path.extname(absOut).toLowerCase() || '.mp3';
 
+        let duration = 1.0;
+        let segments = [];
         await withSafeTempDir('agentcut-tts', async (tmpDir) => {
-          const tmpOut = path.join(tmpDir, path.basename(absOut));
+          // Collision-free staged name (never collides with adapter intermediates like edge.mp3 / espeak.wav / say.aiff)
+          const tmpOut = path.join(tmpDir, `staged_tts_output${outExt}`);
           await ttsAdapters.get(chosenName).synth({ text: spokenText, voice, outPath: tmpOut, tmpDir });
+
+          // Probe staged audio FIRST before touching any final destination
+          const probe = await runCmd(
+            'ffprobe',
+            ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', tmpOut],
+            { timeoutMs: 15_000 },
+          );
+          duration = Number.parseFloat(probe.stdout) || 1.0;
+          segments = splitIntoTimingSegments(spokenText, duration);
+
+          // Re-validate all 3 final paths against sources, links, and each other before publishing any file
+          guardNotOverwriteSource(absOut, [...sources, srtPath, jsonPath]);
+          guardNotOverwriteSource(srtPath, [...sources, absOut, jsonPath]);
+          guardNotOverwriteSource(jsonPath, [...sources, absOut, srtPath]);
+
           publishStagedFile(tmpOut, absOut, { sources });
+          safeWriteText(srtPath, buildSrtFromSegments(segments), { sources });
+          safeWriteText(
+            jsonPath,
+            `${JSON.stringify({ provider: chosenName, voice, duration: Number(duration.toFixed(3)), segments }, null, 2)}\n`,
+            { sources },
+          );
         });
-
-        const probe = await runCmd(
-          'ffprobe',
-          ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', absOut],
-          { timeoutMs: 15_000 },
-        );
-        const duration = Number.parseFloat(probe.stdout) || 1.0;
-        const segments = splitIntoTimingSegments(spokenText, duration);
-
-        safeWriteText(srtPath, buildSrtFromSegments(segments), { sources });
-        safeWriteText(
-          jsonPath,
-          `${JSON.stringify({ provider: chosenName, voice, duration: Number(duration.toFixed(3)), segments }, null, 2)}\n`,
-          { sources },
-        );
 
         return {
           provider: chosenName,

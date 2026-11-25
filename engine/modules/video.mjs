@@ -8,6 +8,7 @@ import { VERSION, ZERO_PAYWALL, ZERO_WATERMARK } from '../core/kernel.mjs';
 import {
   guardNotOverwriteSource,
   publishStagedFile,
+  redactText,
   safeWriteText,
   sha256File,
   withSafeTempDir,
@@ -108,9 +109,10 @@ export async function measureLoudness(filePath, opts = {}) {
   );
 
   if (!res || !res.ok) {
+    const safeDiag = redactText(String(res?.stderr || '')).trim().slice(-400);
     throw new AgentCutError(
       ERROR_CODES.RENDER_FAILED,
-      `FFmpeg loudness measurement failed (exit ${res?.code ?? 'unknown'}): ${String(res?.stderr || '').trim().slice(-400)}`,
+      `FFmpeg loudness measurement failed (exit ${res?.code ?? 'unknown'}): ${safeDiag}`,
       { exitCode: 1 },
     );
   }

@@ -12,12 +12,14 @@ import { runCmd } from '../engine/core/exec.mjs';
 import { createKernel } from '../engine/core/kernel.mjs';
 import {
   guardNotOverwriteSource,
+  redactDeep,
   redactText,
   redactUrl,
   sha256File,
   withSafeTempDir,
 } from '../engine/core/paths.mjs';
 import { downloadToFile, fetchJson } from '../engine/modules/media.mjs';
+import { registerTtsAdapter } from '../engine/modules/speech.mjs';
 import { measureLoudness } from '../engine/modules/video.mjs';
 import { createStudioServer } from '../engine/modules/workbench.mjs';
 
@@ -1072,5 +1074,122 @@ describe('AC-05: Local Studio Security, Multi-Agent Skills, Keys Guard, Remote C
     fs.writeFileSync(srcA, 'immutable');
     fs.linkSync(srcA, hlA);
     assert.throws(() => guardNotOverwriteSource(hlA, [srcA]), (e) => e.code === 'E-agentcut-v2-005');
+
+    // Round-2 Regression: redactDeep must redact secret object keys as well as values
+    const deepOut = redactDeep({
+      'https://u:p@a.test/k?api_key=keySecret1#access_token=fragSecret1': 'see https://b.test/?token=valSecret2#sig=frag2',
+      nested: { 'HTTPS://bob:pw@c.test/p?secret=keySecret3': 42 },
+    });
+    const deepStr = JSON.stringify(deepOut);
+    assert.ok(!deepStr.includes('keySecret1') && !deepStr.includes('fragSecret1'), deepStr);
+    assert.ok(!deepStr.includes('valSecret2') && !deepStr.includes('keySecret3') && !deepStr.includes('bob:pw'), deepStr);
+    assert.ok(Object.keys(deepOut).some((k) => k.includes('https://***@a.test/k?api_key=REDACTED')));
+  });
+
+  test('Round-2 Regressions: deliver self-collision & nested parent review gate, tts edge.mp3 collision-free staging, Studio bad query 400, remote non-.json plan & symlink upload', async () => {
+    const srcVideo = path.join(WORK_DIR, 'composed.mp4');
+
+    // 1. deliver --out x.mp4 --contact-sheet x.mp4 -> E-agentcut-v2-005 BEFORE FFmpeg
+    const collidePath = path.join(WORK_DIR, 'self-collide.mp4');
+    const colRes = runCli(['deliver', srcVideo, '--out', collidePath, '--contact-sheet', collidePath]);
+    assert.equal(colRes.status, 2);
+    assert.equal(colRes.json.error.code, 'E-agentcut-v2-005');
+    assert.ok(!fs.existsSync(collidePath));
+
+    // 2. Nested <project>/out/clip.mp4 blocked by parent <project>/review/gates.json when stale
+    const nestedProj = path.join(WORK_DIR, 'nested-review-proj');
+    const nestedOutDir = path.join(nestedProj, 'out');
+    fs.mkdirSync(nestedOutDir, { recursive: true });
+    const nestedClip = path.join(nestedOutDir, 'clip.mp4');
+    fs.copyFileSync(srcVideo, nestedClip);
+
+    const stampNested = runCli([
+      'review', 'stamp', '--project', nestedProj, '--gate', 'B',
+      '--author', 'editor', '--reviewer', 'lead', '--files', nestedClip,
+    ]);
+    assert.equal(stampNested.status, 0, stampNested.stdout);
+
+    // Mutate nested clip -> parent gate becomes stale
+    fs.writeFileSync(nestedClip, Buffer.concat([fs.readFileSync(nestedClip), Buffer.from([0x00])]));
+    const delNestedStale = runCli([
+      'deliver', nestedClip, '--out', path.join(WORK_DIR, 'nested-final.mp4'), '--contact-sheet', path.join(WORK_DIR, 'nested-sheet.jpg'),
+    ]);
+    assert.equal(delNestedStale.status, 2);
+    assert.equal(delNestedStale.json.error.code, 'E-agentcut-v2-003');
+
+    // Re-stamp fresh -> auto parent-lookup deliver succeeds
+    const restampNested = runCli([
+      'review', 'stamp', '--project', nestedProj, '--gate', 'B',
+      '--author', 'editor', '--reviewer', 'reviewer2', '--files', nestedClip,
+    ]);
+    assert.equal(restampNested.status, 0, restampNested.stdout);
+    const delNestedOk = runCli([
+      'deliver', nestedClip, '--out', path.join(WORK_DIR, 'nested-final.mp4'), '--contact-sheet', path.join(WORK_DIR, 'nested-sheet.jpg'),
+    ]);
+    assert.equal(delNestedOk.status, 0, delNestedOk.stdout);
+    assert.deepEqual(delNestedOk.json.review.verified_gates, ['B']);
+
+    // 3. tts --out .../edge.mp3 MUST NOT collide with adapter intermediate tmpDir/edge.mp3
+    const voiceSample = path.join(WORK_DIR, 'voice.wav');
+    let observedTmpOutBasename = null;
+    registerTtsAdapter('edge-test', {
+      isAvailable: () => true,
+      async synth({ outPath, tmpDir }) {
+        observedTmpOutBasename = path.basename(outPath);
+        const intermediate = path.join(tmpDir, 'edge.mp3');
+        assert.notEqual(path.resolve(outPath), path.resolve(intermediate), 'Staged output must not collide with edge.mp3');
+        runFfmpeg(['-i', voiceSample, '-t', '1', '-c:a', 'libmp3lame', intermediate]);
+        fs.copyFileSync(intermediate, outPath);
+      },
+    });
+    const k = await createKernel({ config: { disabledPlugins: [] } });
+    const edgeOut = path.join(WORK_DIR, 'tts-collide', 'edge.mp3');
+    const ttsRes = await k.runCommand('tts', [], { text: 'Hello clean world!', out: edgeOut, provider: 'edge-test' });
+    assert.equal(observedTmpOutBasename, 'staged_tts_output.mp3');
+    assert.ok(fs.existsSync(ttsRes.out));
+    assert.ok(fs.existsSync(ttsRes.srt));
+    assert.ok(fs.existsSync(ttsRes.meta));
+
+    // 4. Studio malformed percent-encoded query string -> HTTP 400 JSON
+    const studioProj = path.join(WORK_DIR, 'studio-q-proj');
+    fs.mkdirSync(studioProj, { recursive: true });
+    const studio = await createStudioServer({ projectDir: studioProj, port: 0 });
+    try {
+      const validHost = `127.0.0.1:${studio.port}`;
+      const badQ1 = await rawHttpRequest({ port: studio.port, path: '/?token=%E0%A4%A', headers: { Host: validHost } });
+      assert.equal(badQ1.status, 400);
+      assert.equal(badQ1.json.ok, false);
+
+      const badQ2 = await rawHttpRequest({
+        port: studio.port,
+        path: '/api/state?foo=%ZZ',
+        headers: { Host: validHost, Authorization: `Bearer ${studio.token}` },
+      });
+      assert.equal(badQ2.status, 400);
+      assert.equal(badQ2.json.ok, false);
+    } finally {
+      await studio.close();
+    }
+
+    // 5. remote rejects non-.json file containing JSON with /etc/passwd AND symlink --upload, and includes remote symlink guard
+    const txtPlan = path.join(WORK_DIR, 'plan.txt');
+    fs.writeFileSync(txtPlan, JSON.stringify({ clips: [{ src: '/etc/passwd' }] }));
+    const rTxt = runCli([
+      'remote', '--host', 'vps-cloud', '--upload', txtPlan, '--cmd', 'compose --plan plan.txt --out out.mp4', '--dry-run',
+    ]);
+    assert.equal(rTxt.status, 2);
+    assert.equal(rTxt.json.error.code, 'E-agentcut-v2-005');
+
+    const symUpload = path.join(WORK_DIR, 'upload-link.mp4');
+    fs.symlinkSync(srcVideo, symUpload);
+    const rSym = runCli([
+      'remote', '--host', 'vps-cloud', '--upload', symUpload, '--cmd', 'inspect upload-link.mp4', '--dry-run',
+    ]);
+    assert.equal(rSym.status, 2);
+    assert.equal(rSym.json.error.code, 'E-agentcut-v2-005');
+
+    const rOk = runCli(['remote', '--host', 'vps-cloud', '--cmd', 'doctor --json', '--dry-run']);
+    assert.equal(rOk.status, 0);
+    assert.ok(rOk.json.ssh_args[rOk.json.ssh_args.length - 1].includes('-type l'), 'Remote shell must guard against symlinks');
   });
 });

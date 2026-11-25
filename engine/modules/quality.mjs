@@ -176,33 +176,13 @@ export function getReviewStatus(projectDir) {
 }
 
 function enforceDeliverReviewGate(absVideo, explicitProject) {
-  const autoProjectDir = path.dirname(absVideo);
-  const autoGatesPath = path.join(autoProjectDir, 'review', 'gates.json');
-  let autoGatesPresent = false;
-  try {
-    fs.lstatSync(autoGatesPath);
-    autoGatesPresent = true;
-  } catch {
-    // Also check if `review` itself is a symlink in autoProjectDir
-    try {
-      const revLst = fs.lstatSync(path.join(autoProjectDir, 'review'));
-      if (revLst.isSymbolicLink()) autoGatesPresent = true;
-    } catch {}
-  }
-
-  if (!explicitProject && !autoGatesPresent) {
-    return null;
-  }
-
-  const projectDir = explicitProject ? path.resolve(explicitProject) : autoProjectDir;
-  const status = getReviewStatus(projectDir);
-
-  const coveringGates = Object.values(status.gates).filter((g) =>
-    Array.isArray(g.files) && g.files.some((f) => f?.path && sameFileIdentity(f.path, absVideo)),
-  );
-  const invalidGates = Object.values(status.gates).filter((g) => g.status === 'invalid');
-
   if (explicitProject) {
+    const projectDir = path.resolve(explicitProject);
+    const status = getReviewStatus(projectDir);
+    const coveringGates = Object.values(status.gates).filter((g) =>
+      Array.isArray(g.files) && g.files.some((f) => f?.path && sameFileIdentity(f.path, absVideo)),
+    );
+
     if (status.has_invalid || status.has_stale) {
       throw new AgentCutError(
         ERROR_CODES.INPUT_INVALID,
@@ -228,29 +208,54 @@ function enforceDeliverReviewGate(absVideo, explicitProject) {
     return { project: projectDir, verified_gates: freshCovering.map((g) => g.gate) };
   }
 
-  // Auto-discovered review/gates.json next to the video: block if covering gate is stale/invalid or any gate is invalid
-  if (coveringGates.length > 0) {
-    const bad = coveringGates.filter((g) => g.status !== 'stamped');
-    if (bad.length > 0) {
-      throw new AgentCutError(
-        ERROR_CODES.INPUT_INVALID,
-        `Delivery blocked: review gate(s) [${bad.map((g) => `${g.gate}:${g.status}`).join(', ')}] for "${path.basename(absVideo)}" are not fresh`,
-        {
-          exitCode: 2,
-          hint: 'Re-stamp the gate after modifying the file before running deliver.',
-          detail: { project: projectDir, failed_gates: bad.map((g) => ({ gate: g.gate, status: g.status })) },
-        },
-      );
+  // Walk UP parent directories (up to 6 levels or root) to locate review/gates.json covering absVideo
+  let curDir = path.dirname(absVideo);
+  for (let depth = 0; depth < 6; depth++) {
+    const candidateGates = path.join(curDir, 'review', 'gates.json');
+    let present = false;
+    try {
+      fs.lstatSync(candidateGates);
+      present = true;
+    } catch {
+      try {
+        const revLst = fs.lstatSync(path.join(curDir, 'review'));
+        if (revLst.isSymbolicLink()) present = true;
+      } catch {}
     }
-    return { project: projectDir, verified_gates: coveringGates.map((g) => g.gate) };
-  }
 
-  if (invalidGates.length > 0) {
-    throw new AgentCutError(
-      ERROR_CODES.INPUT_INVALID,
-      `Delivery blocked: invalid review gate record(s) found in ${projectDir}`,
-      { exitCode: 2 },
-    );
+    if (present) {
+      const status = getReviewStatus(curDir);
+      const coveringGates = Object.values(status.gates).filter((g) =>
+        Array.isArray(g.files) && g.files.some((f) => f?.path && sameFileIdentity(f.path, absVideo)),
+      );
+      if (coveringGates.length > 0) {
+        const bad = coveringGates.filter((g) => g.status !== 'stamped');
+        if (bad.length > 0) {
+          throw new AgentCutError(
+            ERROR_CODES.INPUT_INVALID,
+            `Delivery blocked: review gate(s) [${bad.map((g) => `${g.gate}:${g.status}`).join(', ')}] for "${path.basename(absVideo)}" are not fresh`,
+            {
+              exitCode: 2,
+              hint: 'Re-stamp the gate after modifying the file before running deliver.',
+              detail: { project: curDir, failed_gates: bad.map((g) => ({ gate: g.gate, status: g.status })) },
+            },
+          );
+        }
+        return { project: curDir, verified_gates: coveringGates.map((g) => g.gate) };
+      }
+
+      if (depth === 0 && status.has_invalid) {
+        throw new AgentCutError(
+          ERROR_CODES.INPUT_INVALID,
+          `Delivery blocked: invalid review gate record(s) found in ${curDir}`,
+          { exitCode: 2 },
+        );
+      }
+    }
+
+    const parent = path.dirname(curDir);
+    if (parent === curDir) break;
+    curDir = parent;
   }
 
   return null;
@@ -553,14 +558,14 @@ export default {
           flags['review-project'] ? String(flags['review-project']) : null,
         );
 
+        // Reject source overwrites, linked destinations, AND self-collisions among out / contact-sheet / provenance BEFORE FFmpeg runs
         const absOut = guardNotOverwriteSource(outArg, sources);
-        const sheetPath = guardNotOverwriteSource(
-          flags['contact-sheet']
-            ? String(flags['contact-sheet'])
-            : path.join(path.dirname(absOut), 'contact-sheet.jpg'),
-          sources,
-        );
-        guardNotOverwriteSource(`${absOut}.provenance.json`, sources);
+        const provPath = `${absOut}.provenance.json`;
+        guardNotOverwriteSource(provPath, [...sources, absOut]);
+        const rawSheet = flags['contact-sheet']
+          ? String(flags['contact-sheet'])
+          : path.join(path.dirname(absOut), 'contact-sheet.jpg');
+        const sheetPath = guardNotOverwriteSource(rawSheet, [...sources, absOut, provPath]);
 
         const vInfo = await probeMedia(absVideo);
         if (!vInfo.videoStream) {
@@ -570,6 +575,7 @@ export default {
         const audioSource = absAudio || (vInfo.audioStream ? absVideo : null);
 
         let loudnormInfo = { applied: false, linear: false, reason: 'no_audio' };
+        let provenance = null;
 
         await withSafeTempDir('agentcut-deliver', async (tmpDir) => {
           let normWav = null;
@@ -616,35 +622,42 @@ export default {
           ffArgs.push('-movflags', '+faststart', '-t', dur.toFixed(3), tmpOut);
 
           await runCmd('ffmpeg', ffArgs, { timeoutMs: 180_000 });
-          publishStagedFile(tmpOut, absOut, { sources });
 
+          // Render 12-frame contact sheet inside tmpDir from staged MP4 BEFORE publishing anything
           const tmpSheet = path.join(tmpDir, 'contact-sheet.jpg');
           const sampleFps = (12 / Math.max(dur, 0.25)).toFixed(4);
           await runCmd(
             'ffmpeg',
             [
               '-y', '-hide_banner', '-loglevel', 'error',
-              '-i', absOut,
+              '-i', tmpOut,
               '-vf', `fps=${sampleFps},scale=360:-1,tile=4x3`,
               '-frames:v', '1',
               tmpSheet,
             ],
             { timeoutMs: 60_000 },
           );
-          publishStagedFile(tmpSheet, sheetPath, { sources });
+
+          if (!fs.existsSync(tmpOut) || fs.statSync(tmpOut).size === 0 || !fs.existsSync(tmpSheet) || fs.statSync(tmpSheet).size === 0) {
+            throw new AgentCutError(ERROR_CODES.RENDER_FAILED, 'Delivery staging failed: MP4 or contact sheet missing');
+          }
+
+          // Publish MP4 + contact sheet + provenance together only after all renders succeeded
+          publishStagedFile(tmpOut, absOut, { sources: [...sources, sheetPath, provPath] });
+          publishStagedFile(tmpSheet, sheetPath, { sources: [...sources, absOut, provPath] });
+          provenance = writeProvenance(absOut, {
+            command: 'deliver',
+            sources,
+            settings: {
+              target_lufs: targetLufs,
+              max_mb: maxMb,
+              loudnorm: loudnormInfo,
+              contact_sheet: sheetPath,
+              review: reviewCheck,
+            },
+          });
         });
 
-        const provenance = writeProvenance(absOut, {
-          command: 'deliver',
-          sources,
-          settings: {
-            target_lufs: targetLufs,
-            max_mb: maxMb,
-            loudnorm: loudnormInfo,
-            contact_sheet: sheetPath,
-            review: reviewCheck,
-          },
-        });
         const sizeBytes = fs.statSync(absOut).size;
 
         return {

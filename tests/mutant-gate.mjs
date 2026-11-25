@@ -122,12 +122,14 @@ async function runMutant(m) {
     fs.writeFileSync(targetPath, mutated, 'utf8');
 
     const res = await runSuiteAsync(tmpDir);
-    // Require genuine test failure (# fail >= 1) and NOT syntax crash / timeout (passCount >= 1)
-    const killed = !res.ok && !res.timedOut && res.failCount >= 1 && res.passCount >= 1;
+    // Require genuine assertion kill (ERR_ASSERTION / AssertionError + # fail >= 1 + pass >= 1 + no timeout)
+    const assertionKill = /ERR_ASSERTION|AssertionError/.test(res.output);
+    const killed = !res.ok && !res.timedOut && res.failCount >= 1 && res.passCount >= 1 && assertionKill;
     return {
       id: m.id,
       description: m.description,
       killed,
+      assertion_kill: assertionKill,
       exit_code: res.status,
       pass_count: res.passCount,
       fail_count: res.failCount,

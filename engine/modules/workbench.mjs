@@ -344,10 +344,21 @@ export async function createStudioServer({ projectDir, port = STUDIO_DEFAULT_POR
         });
       }
 
-      // 3. Parse URL safely (return 400 on malformed URL or invalid percent-encoding)
+      // 3. Parse URL & validate raw percent-encoding on path and query strictly (-> 400 on malformed %E0%A4%A / %ZZ)
       let urlObj;
       try {
-        urlObj = new URL(req.url || '/', `http://${STUDIO_BIND_HOST}:${actualPort}`);
+        const rawReqUrl = String(req.url || '/');
+        const qIdx = rawReqUrl.indexOf('?');
+        if (qIdx !== -1) {
+          const rawQuery = rawReqUrl.slice(qIdx + 1).split('#')[0];
+          for (const part of rawQuery.split('&')) {
+            if (!part) continue;
+            for (const piece of part.split('=')) {
+              decodeURIComponent(piece.replace(/\+/g, ' '));
+            }
+          }
+        }
+        urlObj = new URL(rawReqUrl, `http://${STUDIO_BIND_HOST}:${actualPort}`);
         decodeURIComponent(urlObj.pathname);
       } catch {
         return sendJson(res, 400, {
