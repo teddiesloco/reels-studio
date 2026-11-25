@@ -363,13 +363,27 @@ export default {
             throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Malformed URL: ${redactText(source)}`);
           }
           const safeUrl = redactUrl(parsedUrl.toString());
-          const mediaDir = ensureDirSafe(path.join(outDir, 'media'), outDir);
           const metaDest = guardNotOverwriteSource(path.join(outDir, 'meta.json'), []);
 
-          const ytdlp = whichBin(['yt-dlp']);
-          let downloaded = null;
-          if (ytdlp && !/\.(mp4|mov|webm|mp3|wav|jpg|jpeg|png|txt|json|srt)(\?|$)/i.test(parsedUrl.pathname)) {
-            await withSafeTempDir('agentcut-ytdlp', async (tmpDir) => {
+          if (framesCount > 0) {
+            for (let i = 1; i <= framesCount; i++) {
+              const plannedFrame = ensureContainedNonSymlink(
+                path.join('frames', `frame-${String(i).padStart(2, '0')}.jpg`),
+                outDir,
+              );
+              guardNotOverwriteSource(plannedFrame, [metaDest]);
+            }
+          }
+
+          let downloadedDest = null;
+          const frames = [];
+
+          await withSafeTempDir('agentcut-url-fetch', async (tmpDir) => {
+            const ytdlp = whichBin(['yt-dlp']);
+            let stagedMediaPath = null;
+            let finalLeaf = null;
+
+            if (ytdlp && !/\.(mp4|mov|webm|mp3|wav|jpg|jpeg|png|txt|json|srt)(\?|$)/i.test(parsedUrl.pathname)) {
               const template = path.join(tmpDir, 'source.%(ext)s');
               const res = await runCmd(ytdlp, ['--no-playlist', '-o', template, source], {
                 timeoutMs: 90_000,
@@ -384,32 +398,92 @@ export default {
                   : ERROR_CODES.NETWORK_OR_REMOTE;
                 throw new AgentCutError(code, `yt-dlp failed for ${safeUrl}: ${errText.slice(-500)}`);
               }
-              const found = fs.readdirSync(tmpDir).filter((f) => f.startsWith('source.'));
+              const found = fs.readdirSync(tmpDir).filter((f) => f.startsWith('source.')).sort();
               if (found.length) {
-                const target = ensureContainedNonSymlink(path.join('media', found[0]), outDir);
-                downloaded = publishStagedFile(path.join(tmpDir, found[0]), target, { rootDir: outDir });
+                finalLeaf = found[0];
+                stagedMediaPath = path.join(tmpDir, finalLeaf);
               }
-            });
-          } else {
-            const rawLeaf = path.basename(parsedUrl.pathname) || 'source.bin';
-            const cleanLeaf = rawLeaf.replace(/[^A-Za-z0-9._-]/g, '_') || 'source.bin';
-            const dest = ensureContainedNonSymlink(path.join('media', cleanLeaf), outDir);
-            guardNotOverwriteSource(dest, []);
-            const dl = await downloadToFile(source, dest, { timeoutMs: 60_000 });
-            downloaded = dl.path;
-          }
+            } else {
+              const rawLeaf = path.basename(parsedUrl.pathname) || 'source.bin';
+              finalLeaf = rawLeaf.replace(/[^A-Za-z0-9._-]/g, '_') || 'source.bin';
+              stagedMediaPath = path.join(tmpDir, `staged_${finalLeaf}`);
+              await downloadToFile(source, stagedMediaPath, { timeoutMs: 60_000 });
+            }
 
-          const meta = {
-            source_type: 'url',
-            source_url: safeUrl,
-            fetched_at: new Date().toISOString(),
-            media: downloaded,
-            frames: [],
-          };
-          const metaPath = safeWriteText(metaDest, `${JSON.stringify(meta, null, 2)}\n`, {
-            rootDir: outDir,
+            const txEntries = [];
+            if (stagedMediaPath && finalLeaf) {
+              downloadedDest = ensureContainedNonSymlink(path.join('media', finalLeaf), outDir);
+              guardNotOverwriteSource(downloadedDest, [metaDest]);
+              txEntries.push({
+                stagedPath: stagedMediaPath,
+                destPath: downloadedDest,
+                rootDir: outDir,
+                sources: [metaDest],
+              });
+
+              if (framesCount > 0 && /\.(mp4|mov|mkv|webm|avi)$/i.test(finalLeaf)) {
+                const probe = await runCmd(
+                  'ffprobe',
+                  ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', stagedMediaPath],
+                  { allowFail: true, timeoutMs: 15_000 },
+                );
+                const dur = Number.parseFloat(probe.stdout) || 3;
+                const fpsRate = (framesCount / Math.max(dur, 0.5)).toFixed(4);
+                const pattern = path.join(tmpDir, 'frame-%02d.jpg');
+                const res = await runCmd(
+                  'ffmpeg',
+                  ['-y', '-hide_banner', '-loglevel', 'error', '-i', stagedMediaPath, '-vf', `fps=${fpsRate}`, '-vframes', String(framesCount), pattern],
+                  { allowFail: true, timeoutMs: 30_000 },
+                );
+                if (!res.ok) {
+                  throw new AgentCutError(
+                    ERROR_CODES.RENDER_FAILED,
+                    `Sample frame extraction failed: ${redactText(res.stderr).trim().slice(-400)}`,
+                    { exitCode: 1 },
+                  );
+                }
+                const extracted = fs.readdirSync(tmpDir).filter((f) => /^frame-\d+\.jpg$/.test(f)).sort();
+                if (extracted.length === 0) {
+                  throw new AgentCutError(
+                    ERROR_CODES.RENDER_FAILED,
+                    `Sample frame extraction produced 0 frames for "${finalLeaf}"`,
+                    { exitCode: 1 },
+                  );
+                }
+                for (const fname of extracted) {
+                  const frameTarget = ensureContainedNonSymlink(path.join('frames', fname), outDir);
+                  guardNotOverwriteSource(frameTarget, [downloadedDest, metaDest]);
+                  frames.push(frameTarget);
+                  txEntries.push({
+                    stagedPath: path.join(tmpDir, fname),
+                    destPath: frameTarget,
+                    rootDir: outDir,
+                    sources: [downloadedDest, metaDest],
+                  });
+                }
+              }
+            }
+
+            const meta = {
+              source_type: 'url',
+              source_url: safeUrl,
+              fetched_at: new Date().toISOString(),
+              media: downloadedDest,
+              frames,
+            };
+            const stagedMeta = path.join(tmpDir, 'staged_meta.json');
+            fs.writeFileSync(stagedMeta, `${JSON.stringify(meta, null, 2)}\n`, 'utf8');
+            txEntries.push({
+              stagedPath: stagedMeta,
+              destPath: metaDest,
+              rootDir: outDir,
+              sources: downloadedDest ? [downloadedDest] : [],
+            });
+
+            publishTransaction(txEntries);
           });
-          return { out: outDir, meta: metaPath, media: downloaded, source_url: safeUrl };
+
+          return { out: outDir, meta: metaDest, media: downloadedDest, frames, source_url: safeUrl };
         }
 
         const absSrc = path.resolve(source);

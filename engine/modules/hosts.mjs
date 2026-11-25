@@ -68,10 +68,12 @@ const PLAN_PATH_KEYS = new Set([
   'out',
 ]);
 const SSH_AUTH_OR_NET_ERR_RE = /(permission denied\s*\(|permission denied,\s*please try again|host key verification failed|connection refused|connection timed out|could not resolve hostname|no route to host|network is unreachable)/i;
-const FS_DISK_ERR_RE = /(no space left on device|read-only file system|disk quota exceeded|enospc|erofs|eacces|errno 13|errno 28|errno 30|not a directory|is a directory|permission denied)/i;
+const FS_DISK_ERR_RE = /(no space left on device|read-only file system|disk quota exceeded|input\/output error|i\/o error|\beio\b|enospc|erofs|eacces|errno 5|errno 13|errno 28|errno 30|not a directory|is a directory|permission denied)/i;
 
-function classifyRemoteFsOrNetError(diag) {
+export function classifyRemoteFsOrNetError(diag) {
   const safe = redactText(String(diag || ''));
+  // Preserve structured E-agentcut-v2-005 returned by remote agentcut invocations
+  if (/E-agentcut-v2-005/.test(safe)) return ERROR_CODES.PATH_FORBIDDEN;
   if (SSH_AUTH_OR_NET_ERR_RE.test(safe)) return ERROR_CODES.NETWORK_OR_REMOTE;
   if (FS_DISK_ERR_RE.test(safe)) return ERROR_CODES.PATH_FORBIDDEN;
   return ERROR_CODES.NETWORK_OR_REMOTE;

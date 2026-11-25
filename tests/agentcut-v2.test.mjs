@@ -19,10 +19,12 @@ import {
   sha256File,
   withSafeTempDir,
 } from '../engine/core/paths.mjs';
+import { classifyRemoteFsOrNetError } from '../engine/modules/hosts.mjs';
 import { downloadToFile, fetchJson } from '../engine/modules/media.mjs';
 import { registerTtsAdapter } from '../engine/modules/speech.mjs';
 import { measureLoudness } from '../engine/modules/video.mjs';
 import { createStudioServer } from '../engine/modules/workbench.mjs';
+import { hasAssertionKillInFailedTapBlock } from './mutant-gate.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -1272,11 +1274,35 @@ describe('AC-05: Local Studio Security, Multi-Agent Skills, Keys Guard, Remote C
     ]);
     assert.equal(subStampFresh.status, 0, subStampFresh.stdout);
 
-    // deliver MUST STILL BE BLOCKED because ancestor root gate is stale!
+    // deliver MUST STILL BE BLOCKED because ancestor root gate is stale (both auto AND explicit --review-project)!
     const ancBlocked = runCli([
       'deliver', ancClip, '--out', path.join(WORK_DIR, 'anc-final.mp4'), '--contact-sheet', path.join(WORK_DIR, 'anc-sheet.jpg'),
     ]);
     assert.equal(ancBlocked.status, 2);
     assert.equal(ancBlocked.json.error.code, 'E-agentcut-v2-003');
+
+    const ancBlockedExplicit = runCli([
+      'deliver', ancClip, '--review-project', ancSub, '--out', path.join(WORK_DIR, 'anc-final2.mp4'), '--contact-sheet', path.join(WORK_DIR, 'anc-sheet2.jpg'),
+    ]);
+    assert.equal(ancBlockedExplicit.status, 2);
+    assert.equal(ancBlockedExplicit.json.error.code, 'E-agentcut-v2-003');
+
+    // 9. Round-4 Micro-Edge Regressions: SSH classifier (structured E-agentcut-v2-005 & EIO) & strict TAP parser
+    assert.equal(classifyRemoteFsOrNetError('{"ok":false,"error":{"code":"E-agentcut-v2-005","message":"bad path"}}'), 'E-agentcut-v2-005');
+    assert.equal(classifyRemoteFsOrNetError('write: EIO: input/output error'), 'E-agentcut-v2-005');
+    assert.equal(classifyRemoteFsOrNetError('Permission denied (publickey).'), 'E-agentcut-v2-006');
+
+    assert.equal(
+      hasAssertionKillInFailedTapBlock("not ok 1 - leaf\n  ---\n  type: 'test'\n  code: 'ERR_ASSERTION'\n  ...\n"),
+      true,
+    );
+    assert.equal(
+      hasAssertionKillInFailedTapBlock("not ok 1 - unclosed\n  ---\n  code: 'ERR_ASSERTION'\n"),
+      false,
+    );
+    assert.equal(
+      hasAssertionKillInFailedTapBlock("not ok 1 - crash\n  ---\n  type: 'test'\n  error: 'fake AssertionError text'\n  code: 'ERR_TEST_FAILURE'\n  ...\n"),
+      false,
+    );
   });
 });

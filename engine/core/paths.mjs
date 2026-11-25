@@ -412,7 +412,8 @@ export function publishTransaction(entries = []) {
       committed.push({ absDest: item.absDest, backupPath, existed });
     }
   } catch (err) {
-    // Roll back ALL previously committed entries in reverse order
+    // Roll back ALL previously committed entries in reverse order; never silently discard rollback errors
+    const rollbackErrors = [];
     for (let i = committed.length - 1; i >= 0; i--) {
       const rec = committed[i];
       try {
@@ -422,10 +423,29 @@ export function publishTransaction(entries = []) {
           fs.rmSync(rec.absDest, { force: true });
           if (rec.backupPath) fs.rmSync(rec.backupPath, { force: true });
         }
-      } catch {}
+      } catch (rbErr) {
+        rollbackErrors.push({
+          path: rec.absDest,
+          error: rbErr instanceof Error ? rbErr.message : String(rbErr),
+        });
+      }
     }
-    if (err instanceof AgentCutError) throw err;
-    throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Publish transaction failed and rolled back: ${err.message}`);
+
+    const baseMsg = err instanceof Error ? err.message : String(err);
+    const rbSuffix = rollbackErrors.length > 0 ? ` (${rollbackErrors.length} rollback error(s))` : '';
+    const existingDetail = err instanceof AgentCutError && err.detail && typeof err.detail === 'object' ? err.detail : {};
+    const detail = rollbackErrors.length > 0 ? { ...existingDetail, rollback_errors: rollbackErrors } : (err instanceof AgentCutError ? err.detail : undefined);
+
+    if (err instanceof AgentCutError) {
+      throw new AgentCutError(err.code, `${baseMsg}${rbSuffix}`, {
+        exitCode: err.exitCode,
+        hint: err.hint,
+        detail,
+      });
+    }
+    throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Publish transaction failed and rolled back: ${baseMsg}${rbSuffix}`, {
+      detail,
+    });
   }
 
   // 4. Clean up rollback backups on full transaction success

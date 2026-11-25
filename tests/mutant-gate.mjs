@@ -34,27 +34,55 @@ function parseTapCounts(output) {
   return { passCount, failCount };
 }
 
-// Parse TAP strictly: confirm at least one `not ok <N> - ...` test block has an attached YAML diagnostic
-// block (`---` ... `...`) containing `code: 'ERR_ASSERTION'` or `AssertionError` (never matching random stdout).
-function hasAssertionKillInFailedTapBlock(output) {
+// Strict TAP failed-block parser:
+// - Every `not ok <N>` block MUST have a properly terminated YAML block (`---` followed by matching `...`).
+// - Suite rollup blocks (`type: 'suite'` + `failureType: 'subtestsFailed'`) are containers, not leaf tests.
+// - EVERY failed leaf `not ok` block MUST declare an explicit YAML key `/^\s+code:\s*'?ERR_ASSERTION'?\s*$/m`
+//   (rejects unclosed YAML, arbitrary AssertionError text in error messages, or non-assertion failure codes).
+export function hasAssertionKillInFailedTapBlock(output) {
   const lines = String(output || '').split(/\r?\n/);
+  let leafFailures = 0;
+
   for (let i = 0; i < lines.length; i++) {
     if (!/^\s*not ok\s+\d+\b/.test(lines[i])) continue;
+
     let j = i + 1;
     while (j < lines.length && lines[j].trim() === '') j++;
-    if (j >= lines.length || !/^\s*---\s*$/.test(lines[j])) continue;
+    if (j >= lines.length || !/^\s*---\s*$/.test(lines[j])) {
+      return false; // missing YAML block
+    }
     j++;
     const yamlLines = [];
-    while (j < lines.length && !/^\s*\.\.\.\s*$/.test(lines[j])) {
+    let closed = false;
+    while (j < lines.length) {
+      if (/^\s*\.\.\.\s*$/.test(lines[j])) {
+        closed = true;
+        break;
+      }
       yamlLines.push(lines[j]);
       j++;
     }
-    const yamlBlock = yamlLines.join('\n');
-    if (/(?:^|\n)\s*code:\s*['"]?ERR_ASSERTION['"]?/.test(yamlBlock) || /\bAssertionError\b/.test(yamlBlock)) {
-      return true;
+    if (!closed) {
+      return false; // unclosed YAML diagnostic block
     }
+
+    const yamlBlock = yamlLines.join('\n');
+    const isSuiteRollup =
+      /^\s+type:\s*'?suite'?\s*$/m.test(yamlBlock) &&
+      /^\s+failureType:\s*'?subtestsFailed'?\s*$/m.test(yamlBlock);
+    if (isSuiteRollup) {
+      i = j;
+      continue;
+    }
+
+    leafFailures++;
+    if (!/^\s+code:\s*'?ERR_ASSERTION'?\s*$/m.test(yamlBlock)) {
+      return false; // failed leaf block is NOT an explicit ERR_ASSERTION failure
+    }
+    i = j;
   }
-  return false;
+
+  return leafFailures >= 1;
 }
 
 function runSuiteAsync(cwd, timeoutMs = 180_000) {
@@ -194,7 +222,9 @@ async function main() {
   process.exit(allKilled ? 0 : 1);
 }
 
-main().catch((err) => {
-  process.stderr.write(`${err.stack || err.message}\n`);
-  process.exit(1);
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((err) => {
+    process.stderr.write(`${err.stack || err.message}\n`);
+    process.exit(1);
+  });
+}

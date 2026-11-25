@@ -177,10 +177,17 @@ export function getReviewStatus(projectDir) {
 }
 
 function enforceDeliverReviewGate(absVideo, explicitProject) {
+  const checkedDirs = new Set();
+  const coveringEntries = [];
+
+  // 1. Validate explicit --review-project FIRST (if supplied), then DO NOT return early:
+  //    also walk all ancestor directories to ensure no stale/invalid ancestor gate is bypassed!
+  let explicitDir = null;
   if (explicitProject) {
-    const projectDir = path.resolve(explicitProject);
-    const status = getReviewStatus(projectDir);
-    const coveringGates = Object.values(status.gates).filter((g) =>
+    explicitDir = path.resolve(explicitProject);
+    checkedDirs.add(explicitDir);
+    const status = getReviewStatus(explicitDir);
+    const matched = Object.values(status.gates).filter((g) =>
       Array.isArray(g.files) && g.files.some((f) => f?.path && sameFileIdentity(f.path, absVideo)),
     );
 
@@ -191,59 +198,64 @@ function enforceDeliverReviewGate(absVideo, explicitProject) {
         {
           exitCode: 2,
           hint: 'Re-stamp review gates on current files with an independent reviewer before delivering.',
-          detail: { project: projectDir, has_stale: status.has_stale, has_invalid: status.has_invalid },
+          detail: { project: explicitDir, has_stale: status.has_stale, has_invalid: status.has_invalid },
         },
       );
     }
-    const freshCovering = coveringGates.filter((g) => g.status === 'stamped');
+    const freshCovering = matched.filter((g) => g.status === 'stamped');
     if (freshCovering.length === 0) {
       throw new AgentCutError(
         ERROR_CODES.INPUT_INVALID,
-        `Delivery blocked: no fresh stamped review gate covers "${path.basename(absVideo)}" in ${projectDir}`,
+        `Delivery blocked: no fresh stamped review gate covers "${path.basename(absVideo)}" in ${explicitDir}`,
         {
           exitCode: 2,
           hint: 'Run `agentcut review stamp --project <dir> --gate B --author <a> --reviewer <r> --files <video>` first.',
         },
       );
     }
-    return { project: projectDir, verified_gates: freshCovering.map((g) => g.gate) };
+    for (const g of matched) {
+      coveringEntries.push({ project: explicitDir, gate: g });
+    }
   }
 
-  // Walk ALL ancestor directories up to filesystem root (no depth cap, no early return on closer fresh gate)
-  const coveringEntries = [];
+  // 2. Walk ALL ancestor directories up to filesystem root (deduplicated against explicitDir, no depth cap, no early return)
   let immediateInvalid = false;
-  let immediateDir = path.dirname(absVideo);
+  const immediateDir = path.dirname(absVideo);
   let curDir = immediateDir;
   let depth = 0;
 
   while (true) {
-    const candidateGates = path.join(curDir, 'review', 'gates.json');
-    let present = false;
-    try {
-      fs.lstatSync(candidateGates);
-      present = true;
-    } catch {
+    const resolvedCur = path.resolve(curDir);
+    if (!checkedDirs.has(resolvedCur)) {
+      checkedDirs.add(resolvedCur);
+      const candidateGates = path.join(resolvedCur, 'review', 'gates.json');
+      let present = false;
       try {
-        const revLst = fs.lstatSync(path.join(curDir, 'review'));
-        if (revLst.isSymbolicLink()) present = true;
-      } catch {}
+        fs.lstatSync(candidateGates);
+        present = true;
+      } catch {
+        try {
+          const revLst = fs.lstatSync(path.join(resolvedCur, 'review'));
+          if (revLst.isSymbolicLink()) present = true;
+        } catch {}
+      }
+
+      if (present) {
+        const status = getReviewStatus(resolvedCur);
+        const matched = Object.values(status.gates).filter((g) =>
+          Array.isArray(g.files) && g.files.some((f) => f?.path && sameFileIdentity(f.path, absVideo)),
+        );
+        for (const g of matched) {
+          coveringEntries.push({ project: resolvedCur, gate: g });
+        }
+        if (depth === 0 && status.has_invalid) {
+          immediateInvalid = true;
+        }
+      }
     }
 
-    if (present) {
-      const status = getReviewStatus(curDir);
-      const matched = Object.values(status.gates).filter((g) =>
-        Array.isArray(g.files) && g.files.some((f) => f?.path && sameFileIdentity(f.path, absVideo)),
-      );
-      for (const g of matched) {
-        coveringEntries.push({ project: curDir, gate: g });
-      }
-      if (depth === 0 && status.has_invalid) {
-        immediateInvalid = true;
-      }
-    }
-
-    const parent = path.dirname(curDir);
-    if (parent === curDir) break;
+    const parent = path.dirname(resolvedCur);
+    if (parent === resolvedCur) break;
     curDir = parent;
     depth++;
   }
@@ -264,9 +276,9 @@ function enforceDeliverReviewGate(absVideo, explicitProject) {
       );
     }
     return {
-      project: coveringEntries[0].project,
+      project: explicitDir || coveringEntries[0].project,
       projects: [...new Set(coveringEntries.map((i) => i.project))],
-      verified_gates: coveringEntries.map((i) => i.gate.gate),
+      verified_gates: [...new Set(coveringEntries.map((i) => i.gate.gate))],
     };
   }
 
