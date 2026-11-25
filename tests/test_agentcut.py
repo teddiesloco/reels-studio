@@ -192,7 +192,7 @@ def test_split_podcast_2face_real_render_and_qc(
     assert rc == 0 and res["ok"] is True
     assert out_mp4.is_file() and Path(res["provenance"]).is_file()
     assert isinstance(res["face_tracking"], str)
-    assert res["face_tracking"] in ("opencv-haar", "opencv-partial-fallback", "fallback")
+    assert res["face_tracking"] in ("opencv-haar", "fallback")
     assert isinstance(res["face_tracking_detail"], dict)
     assert res["video"]["width"] == 1080 and res["video"]["height"] == 1920
     assert res["video"]["video_codec"] == "h264" and res["video"]["has_audio"] is True
@@ -436,6 +436,14 @@ def test_security_hardlink_apostrophe_highlight_and_json_parse_errors(
     rc_bs, err_bs = _run_cli(["compose", "--plan", str(bad_src_plan), "--out", str(tmp_path / "o2.mp4")], capsys)
     assert rc_bs == 2 and err_bs["error"] == "E-agentcut-core-003"
 
+    bad_hl_plan = tmp_path / "bad_hl_plan.json"
+    bad_hl_plan.write_text(
+        json.dumps({"highlight_words": False, "clips": [{"source": str(sample_media["still"]), "duration": 1}]}),
+        encoding="utf-8",
+    )
+    rc_bhl, err_bhl = _run_cli(["compose", "--plan", str(bad_hl_plan), "--out", str(tmp_path / "o3.mp4")], capsys)
+    assert rc_bhl == 2 and err_bhl["error"] == "E-agentcut-core-003"
+
     rc_arg, err_arg = _run_cli(["split-podcast"], capsys)
     assert rc_arg == 2 and err_arg["error"] == "E-agentcut-core-003"
 
@@ -458,10 +466,10 @@ def test_security_hardlink_apostrophe_highlight_and_json_parse_errors(
     prov_data = json.loads(Path(res_sc["provenance"]).read_text(encoding="utf-8"))
     assert str(sample_media["bgm"].resolve()) in prov_data["inputs"]
 
-    # API key redaction in URLs, exception text, returned broll items, and network read timeout -> E-agentcut-core-006 (P1)
-    redacted = _redact_url("https://pixabay.com/api/videos/?key=SECRET123&q=coffee")
-    assert "SECRET123" not in redacted and "q=coffee" in redacted
-    assert "SECRET123" not in _redact_text("HTTP Error 403 for https://pixabay.com/api/videos/?key=SECRET123&q=coffee")
+    # API key redaction in URLs (userinfo + access_token + key), exception text, returned broll items, and timeout vs disk close error
+    redacted = _redact_url("https://alice:pw123@pixabay.com/api/videos/?key=SECRET123&access_token=TOK999&q=coffee")
+    assert "SECRET123" not in redacted and "TOK999" not in redacted and "pw123" not in redacted and "q=coffee" in redacted
+    assert "TOK999" not in _redact_text("HTTP Error 403 for https://u:p@ex.test/?access_token=TOK999&q=ok")
 
     class _TimeoutResp:
         def __enter__(self) -> "_TimeoutResp":
@@ -478,6 +486,46 @@ def test_security_hardlink_apostrophe_highlight_and_json_parse_errors(
         _download_file("https://pixabay.com/api/?key=SECRET123", tmp_path / "dl.mp4")
     assert exc_info.value.code == "E-agentcut-core-006"
     assert "SECRET123" not in exc_info.value.message
+
+    class _OkResp:
+        def __init__(self) -> None:
+            self.sent = False
+
+        def __enter__(self) -> "_OkResp":
+            return self
+
+        def __exit__(self, *args: object) -> bool:
+            return False
+
+        def read(self, _n: int = -1) -> bytes:
+            if not self.sent:
+                self.sent = True
+                return b"data"
+            return b""
+
+    class _CloseFailFile:
+        def write(self, _b: bytes) -> int:
+            return len(_b)
+
+        def flush(self) -> None:
+            pass
+
+        def close(self) -> None:
+            raise OSError("ENOSPC on close")
+
+    monkeypatch.setattr(urllib.request, "urlopen", lambda req, timeout=60: _OkResp())
+    dest_cf = tmp_path / "close_fail.mp4"
+    orig_open = Path.open
+
+    def _fake_open(self_p: Path, *a: object, **kw: object) -> object:
+        if self_p == dest_cf:
+            return _CloseFailFile()
+        return orig_open(self_p, *a, **kw)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(Path, "open", _fake_open)
+    with pytest.raises(AgentCutError) as exc_cf:
+        _download_file("https://ex.test/file.mp4", dest_cf)
+    assert exc_cf.value.code == "E-agentcut-core-005"
 
     monkeypatch.setattr(
         "agentcut.assets._search_wikimedia",

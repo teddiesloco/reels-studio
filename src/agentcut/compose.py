@@ -56,10 +56,10 @@ def compose_from_plan(
 
     def _opt_path(key: str) -> Path | None:
         raw = plan.get(key)
-        if raw is None or raw == "":
+        if raw is None:
             return None
-        if not isinstance(raw, str):
-            raise AgentCutError("E-agentcut-core-003", f"Plan field '{key}' must be a file path string.", exit_code=2)
+        if not isinstance(raw, str) or not raw.strip():
+            raise AgentCutError("E-agentcut-core-003", f"Plan field '{key}' must be a non-empty file path string.", exit_code=2)
         return Path(raw).expanduser().resolve()
 
     width, height = ASPECT_SIZES[aspect]
@@ -70,8 +70,12 @@ def compose_from_plan(
     sub_style = plan.get("subtitle_style", "karaoke")
     if not isinstance(sub_style, str):
         raise AgentCutError("E-agentcut-core-003", "Plan field 'subtitle_style' must be a string.", exit_code=2)
-    highlight_words = plan.get("highlight_words") or []
-    if not isinstance(highlight_words, list) or any(not isinstance(w, str) for w in highlight_words):
+    raw_hl = plan.get("highlight_words")
+    if raw_hl is None:
+        highlight_words: list[str] = []
+    elif isinstance(raw_hl, list) and all(isinstance(w, str) for w in raw_hl):
+        highlight_words = raw_hl
+    else:
         raise AgentCutError("E-agentcut-core-003", "Plan field 'highlight_words' must be an array of strings.", exit_code=2)
     title_banner = plan.get("title")
     if title_banner is not None and not isinstance(title_banner, str):
@@ -195,9 +199,9 @@ def compose_from_plan(
             seg_files.append(seg_out)
             total_dur += dur_s
 
-        # Concatenate video track
+        # Concatenate video track using relative segment names (immune to apostrophes in temp dir path)
         concat_list = tmp / "concat.txt"
-        concat_list.write_text("\n".join(f"file '{sf.resolve()}'" for sf in seg_files) + "\n", encoding="utf-8")
+        concat_list.write_text("\n".join(f"file '{sf.name}'" for sf in seg_files) + "\n", encoding="utf-8")
         vtrack = tmp / "video_track.mp4"
         cproc = run_cmd(
             [ffmpeg, "-y", "-f", "concat", "-safe", "0", "-i", str(concat_list), "-c", "copy", str(vtrack)],

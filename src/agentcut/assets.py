@@ -19,16 +19,27 @@ from .transcript import parse_srt_or_vtt, write_srt
 
 USER_AGENT = "AgentCutCLI/0.1.0 (+https://github.com/agentsea/agentcut)"
 _URL_IN_TEXT_RE = re.compile(r"https?://[^\s'\"<>]+")
-_SECRET_PARAM_RE = re.compile(r"(?i)([?&](?:key|api_key|apikey|token)=)([^&\s'\"<>]+)")
+_SENSITIVE_KEY_TOKENS = ("key", "token", "secret", "auth", "pass", "sig", "cred")
+_SECRET_PARAM_RE = re.compile(
+    r"(?i)([?&][^=&\s'\"<>]*(?:key|token|secret|auth|pass|sig|cred)[^=&\s'\"<>]*=)([^&\s'\"<>]+)"
+)
 
 
 def _redact_url(url: str) -> str:
     parsed = urllib.parse.urlsplit(url)
-    if not parsed.query:
-        return url
-    pairs = urllib.parse.parse_qsl(parsed.query, keep_blank_values=True)
-    redacted = [(k, "***" if k.lower() in ("key", "api_key", "apikey", "token") else v) for k, v in pairs]
-    return urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, parsed.path, urllib.parse.urlencode(redacted), ""))
+    netloc = parsed.netloc
+    if "@" in netloc:
+        _, hostport = netloc.rsplit("@", 1)
+        netloc = f"***@{hostport}"
+    query = parsed.query
+    if query:
+        pairs = urllib.parse.parse_qsl(query, keep_blank_values=True)
+        redacted = [
+            (k, "***" if any(tok in k.lower() for tok in _SENSITIVE_KEY_TOKENS) else v)
+            for k, v in pairs
+        ]
+        query = urllib.parse.urlencode(redacted)
+    return urllib.parse.urlunsplit((parsed.scheme, netloc, parsed.path, query, ""))
 
 
 def _redact_text(text: str) -> str:
@@ -58,11 +69,16 @@ def _download_file(url: str, dest: Path, timeout: int = 60) -> Path:
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
+            fh = None
             try:
-                fh = dest.open("wb")
-            except OSError as exc:
-                raise AgentCutError("E-agentcut-core-005", f"Cannot open download destination {dest}: {exc}", exit_code=2) from exc
-            with fh:
+                try:
+                    fh = dest.open("wb")
+                except OSError as exc:
+                    raise AgentCutError(
+                        "E-agentcut-core-005",
+                        f"Cannot open download destination {dest}: {exc}",
+                        exit_code=2,
+                    ) from exc
                 while True:
                     try:
                         chunk = resp.read(65536)
@@ -77,7 +93,27 @@ def _download_file(url: str, dest: Path, timeout: int = 60) -> Path:
                     try:
                         fh.write(chunk)
                     except OSError as exc:
-                        raise AgentCutError("E-agentcut-core-005", f"Cannot write download {dest}: {exc}", exit_code=2) from exc
+                        raise AgentCutError(
+                            "E-agentcut-core-005",
+                            f"Cannot write download {dest}: {exc}",
+                            exit_code=2,
+                        ) from exc
+                try:
+                    fh.flush()
+                    fh.close()
+                    fh = None
+                except OSError as exc:
+                    raise AgentCutError(
+                        "E-agentcut-core-005",
+                        f"Cannot finalize download {dest}: {exc}",
+                        exit_code=2,
+                    ) from exc
+            finally:
+                if fh is not None:
+                    try:
+                        fh.close()
+                    except OSError:
+                        pass
     except AgentCutError:
         raise
     except (urllib.error.URLError, TimeoutError, OSError) as exc:

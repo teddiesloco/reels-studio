@@ -64,8 +64,8 @@ def detect_dual_faces(video_path: Path, start: float, end: float, samples: int =
                 cap.release()
                 if left_xs and right_xs:
                     engine = "opencv-haar"
-                elif left_xs or right_xs:
-                    engine = "opencv-partial-fallback"
+                else:
+                    engine = "fallback"
     except Exception:
         engine = "fallback"
 
