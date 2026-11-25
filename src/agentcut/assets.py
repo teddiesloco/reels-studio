@@ -14,10 +14,12 @@ from pathlib import Path
 from typing import Any
 
 from . import AgentCutError
-from .media import guard_not_overwrite_source, probe_media, require_ffmpeg, run_cmd
+from .media import guard_not_overwrite_source, probe_media, require_ffmpeg, run_cmd, safe_write_text
 from .transcript import parse_srt_or_vtt, write_srt
 
 USER_AGENT = "AgentCutCLI/0.1.0 (+https://github.com/agentsea/agentcut)"
+_URL_IN_TEXT_RE = re.compile(r"https?://[^\s'\"<>]+")
+_SECRET_PARAM_RE = re.compile(r"(?i)([?&](?:key|api_key|apikey|token)=)([^&\s'\"<>]+)")
 
 
 def _redact_url(url: str) -> str:
@@ -29,14 +31,23 @@ def _redact_url(url: str) -> str:
     return urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, parsed.path, urllib.parse.urlencode(redacted), ""))
 
 
+def _redact_text(text: str) -> str:
+    masked = _URL_IN_TEXT_RE.sub(lambda m: _redact_url(m.group(0)), text)
+    return _SECRET_PARAM_RE.sub(r"\1***", masked)
+
+
 def _http_json(url: str, headers: dict[str, str] | None = None, timeout: int = 15) -> dict[str, Any]:
     req_headers = {"User-Agent": USER_AGENT, **(headers or {})}
     req = urllib.request.Request(url, headers=req_headers)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return json.loads(resp.read().decode("utf-8", errors="replace"))
-    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
-        raise AgentCutError("E-agentcut-core-006", f"Network/API error fetching {_redact_url(url)}: {exc}", exit_code=1) from exc
+    except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+        raise AgentCutError(
+            "E-agentcut-core-006",
+            f"Network/API error fetching {_redact_url(url)}: {_redact_text(str(exc))}",
+            exit_code=1,
+        ) from exc
 
 
 def _download_file(url: str, dest: Path, timeout: int = 60) -> Path:
@@ -48,12 +59,33 @@ def _download_file(url: str, dest: Path, timeout: int = 60) -> Path:
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             try:
-                with dest.open("wb") as fh:
-                    shutil.copyfileobj(resp, fh)
+                fh = dest.open("wb")
             except OSError as exc:
-                raise AgentCutError("E-agentcut-core-005", f"Cannot write download {dest}: {exc}", exit_code=2) from exc
-    except (urllib.error.URLError, TimeoutError) as exc:
-        raise AgentCutError("E-agentcut-core-006", f"Download failed for {_redact_url(url)}: {exc}", exit_code=1) from exc
+                raise AgentCutError("E-agentcut-core-005", f"Cannot open download destination {dest}: {exc}", exit_code=2) from exc
+            with fh:
+                while True:
+                    try:
+                        chunk = resp.read(65536)
+                    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+                        raise AgentCutError(
+                            "E-agentcut-core-006",
+                            f"Download read failed for {_redact_url(url)}: {_redact_text(str(exc))}",
+                            exit_code=1,
+                        ) from exc
+                    if not chunk:
+                        break
+                    try:
+                        fh.write(chunk)
+                    except OSError as exc:
+                        raise AgentCutError("E-agentcut-core-005", f"Cannot write download {dest}: {exc}", exit_code=2) from exc
+    except AgentCutError:
+        raise
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise AgentCutError(
+            "E-agentcut-core-006",
+            f"Download failed for {_redact_url(url)}: {_redact_text(str(exc))}",
+            exit_code=1,
+        ) from exc
     return dest
 
 
@@ -193,7 +225,10 @@ def search_and_download_broll(
     results = results[:limit]
     if download_dir is not None:
         dl_root = download_dir.expanduser().resolve()
-        dl_root.mkdir(parents=True, exist_ok=True)
+        try:
+            dl_root.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            raise AgentCutError("E-agentcut-core-005", f"Cannot create download directory: {exc}", exit_code=2) from exc
         for idx, item in enumerate(results, 1):
             url = item.get("url")
             if not url:
@@ -205,8 +240,12 @@ def search_and_download_broll(
             dest = dl_root / f"broll_{idx:02d}_{safe_slug}{ext}"
             _download_file(url, dest)
             item["local_path"] = str(dest)
-        manifest = dl_root / "broll-results.json"
-        manifest.write_text(json.dumps({"query": query, "items": results}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    for item in results:
+        if item.get("url"):
+            item["url"] = _redact_url(str(item["url"]))
+    if download_dir is not None:
+        manifest = download_dir.expanduser().resolve() / "broll-results.json"
+        safe_write_text(manifest, json.dumps({"query": query, "items": results}, indent=2, ensure_ascii=False) + "\n")
 
     return {
         "ok": True,
@@ -231,6 +270,7 @@ def generate_voiceover(
     provider: str = "auto",
     voice: str = "vi-VN-HoaiMyNeural",
     rate: str = "+0%",
+    protected_sources: list[Path | None] | None = None,
 ) -> dict[str, Any]:
     """Generate voiceover MP3 + synchronized SRT captions using edge-tts (or offline say/espeak-ng)."""
     clean_text = text.strip()
@@ -238,9 +278,10 @@ def generate_voiceover(
         raise AgentCutError("E-agentcut-core-003", "Voiceover text must not be empty.", exit_code=2)
 
     ffmpeg, _ = require_ffmpeg()
-    resolved_out = guard_not_overwrite_source(out_path)
-    srt_out = resolved_out.with_suffix(".srt")
-    json_out = resolved_out.with_suffix(".json")
+    protected = [p for p in (protected_sources or []) if p is not None]
+    resolved_out = guard_not_overwrite_source(out_path, *protected)
+    srt_out = guard_not_overwrite_source(resolved_out.with_suffix(".srt"), *protected)
+    json_out = guard_not_overwrite_source(resolved_out.with_suffix(".json"), *protected)
 
     edge_bin = shutil.which("edge-tts")
     say_bin = shutil.which("say")
@@ -323,7 +364,7 @@ def generate_voiceover(
             segments.append({"start": round(cursor, 3), "end": round(cursor + span, 3), "text": s})
             cursor += span
 
-    write_srt(segments, srt_out)
+    write_srt(segments, srt_out, *protected)
     payload = {
         "ok": True,
         "command": "voice",
@@ -335,5 +376,5 @@ def generate_voiceover(
         "segment_count": len(segments),
         "segments": segments,
     }
-    json_out.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    safe_write_text(json_out, json.dumps(payload, indent=2, ensure_ascii=False) + "\n", *protected)
     return payload

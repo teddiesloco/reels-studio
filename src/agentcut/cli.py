@@ -193,12 +193,23 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if cmd == "voice":
             raw_text = args.text
+            script_source: Path | None = None
             if raw_text.startswith("@"):
                 tpath = Path(raw_text[1:]).expanduser().resolve()
                 if not tpath.is_file():
                     raise AgentCutError("E-agentcut-core-002", f"Script file not found: {tpath}", exit_code=2)
                 raw_text = tpath.read_text(encoding="utf-8")
-            _emit(generate_voiceover(raw_text, args.out, provider=args.provider, voice=args.voice, rate=args.rate))
+                script_source = tpath
+            _emit(
+                generate_voiceover(
+                    raw_text,
+                    args.out,
+                    provider=args.provider,
+                    voice=args.voice,
+                    rate=args.rate,
+                    protected_sources=[script_source],
+                )
+            )
             return 0
         if cmd == "sub":
             hl = [w.strip() for w in args.highlight.split(",") if w.strip()]

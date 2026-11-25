@@ -9,7 +9,7 @@ from typing import Any
 
 from . import AgentCutError
 from .media import guard_not_overwrite_source, probe_media, require_ffmpeg, run_cmd, write_provenance
-from .subtitles import build_ass_file, stage_ass_for_ffmpeg
+from .subtitles import build_ass_file, safe_ffmpeg_tempdir, stage_ass_for_ffmpeg
 from .transcript import parse_srt_or_vtt
 
 
@@ -192,7 +192,7 @@ def render_split_podcast(
         fc = f"[0:v]crop={cw}:{ch}:{cx0}:{cy0},scale=1080:1920:flags=lanczos,setsar=1"
         crop_info = {"single": [cw, ch, cx0, cy0]}
 
-    with tempfile.TemporaryDirectory(prefix="agentcut_pod_") as td:
+    with safe_ffmpeg_tempdir(prefix="agentcut_pod_") as td:
         if ass_path is not None:
             staged_ass = stage_ass_for_ffmpeg(ass_path, Path(td))
             fc += f",ass='{staged_ass}'"
@@ -264,7 +264,8 @@ def render_split_podcast(
         "ass_path": str(ass_path) if ass_path else None,
         "provenance": str(prov),
         "layout": layout,
-        "face_tracking": faces,
+        "face_tracking": faces["engine"],
+        "face_tracking_detail": faces,
         "crops": crop_info,
         "video": probe_media(resolved_out),
     }

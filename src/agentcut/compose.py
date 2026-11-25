@@ -9,7 +9,7 @@ from typing import Any
 
 from . import AgentCutError
 from .media import IMAGE_EXTS, guard_not_overwrite_source, probe_media, require_ffmpeg, run_cmd, write_provenance
-from .subtitles import build_ass_file, stage_ass_for_ffmpeg
+from .subtitles import build_ass_file, safe_ffmpeg_tempdir, stage_ass_for_ffmpeg
 from .transcript import parse_srt_or_vtt
 
 ASPECT_SIZES: dict[str, tuple[int, int]] = {
@@ -54,22 +54,36 @@ def compose_from_plan(
     if not isinstance(clips, list) or not clips:
         raise AgentCutError("E-agentcut-core-003", "edit-plan.json must contain a non-empty 'clips' array.", exit_code=2)
 
+    def _opt_path(key: str) -> Path | None:
+        raw = plan.get(key)
+        if raw is None or raw == "":
+            return None
+        if not isinstance(raw, str):
+            raise AgentCutError("E-agentcut-core-003", f"Plan field '{key}' must be a file path string.", exit_code=2)
+        return Path(raw).expanduser().resolve()
+
     width, height = ASPECT_SIZES[aspect]
-    voice_path = Path(plan["voiceover"]).expanduser().resolve() if plan.get("voiceover") else None
-    music_path = Path(plan["music"]).expanduser().resolve() if plan.get("music") else None
-    subs_path = Path(plan["subtitles"]).expanduser().resolve() if plan.get("subtitles") else None
-    overlay_path = Path(plan["overlay"]).expanduser().resolve() if plan.get("overlay") else None
-    sub_style = str(plan.get("subtitle_style", "karaoke"))
+    voice_path = _opt_path("voiceover")
+    music_path = _opt_path("music")
+    subs_path = _opt_path("subtitles")
+    overlay_path = _opt_path("overlay")
+    sub_style = plan.get("subtitle_style", "karaoke")
+    if not isinstance(sub_style, str):
+        raise AgentCutError("E-agentcut-core-003", "Plan field 'subtitle_style' must be a string.", exit_code=2)
     highlight_words = plan.get("highlight_words") or []
+    if not isinstance(highlight_words, list) or any(not isinstance(w, str) for w in highlight_words):
+        raise AgentCutError("E-agentcut-core-003", "Plan field 'highlight_words' must be an array of strings.", exit_code=2)
     title_banner = plan.get("title")
+    if title_banner is not None and not isinstance(title_banner, str):
+        raise AgentCutError("E-agentcut-core-003", "Plan field 'title' must be a string.", exit_code=2)
 
     source_paths: list[Path] = []
     for c in clips:
         if not isinstance(c, dict):
             raise AgentCutError("E-agentcut-core-003", "Each clip entry must be a JSON object.", exit_code=2)
         src = c.get("source")
-        if not src:
-            raise AgentCutError("E-agentcut-core-003", "Each clip entry must specify 'source'.", exit_code=2)
+        if not isinstance(src, str) or not src.strip():
+            raise AgentCutError("E-agentcut-core-003", "Each clip entry must specify a non-empty string 'source'.", exit_code=2)
         sp = Path(src).expanduser().resolve()
         if not sp.is_file():
             raise AgentCutError("E-agentcut-core-002", f"Clip source not found: {sp}", exit_code=2)
@@ -82,7 +96,7 @@ def compose_from_plan(
     resolved_out = guard_not_overwrite_source(out_path, *all_protected)
 
     # Normalize each clip segment to uniform 30fps h264 yuv420p (images get smooth Ken Burns zoom)
-    with tempfile.TemporaryDirectory(prefix="agentcut_comp_") as td:
+    with safe_ffmpeg_tempdir(prefix="agentcut_comp_") as td:
         tmp = Path(td)
         seg_files: list[Path] = []
         total_dur = 0.0
@@ -100,6 +114,12 @@ def compose_from_plan(
                 raise AgentCutError("E-agentcut-core-003", f"Clip #{idx + 1} has negative in-point.", exit_code=2)
             if not is_img:
                 cmeta = probe_media(sp)
+                if cmeta["duration_sec"] > 0 and start_s >= cmeta["duration_sec"]:
+                    raise AgentCutError(
+                        "E-agentcut-core-003",
+                        f"Clip #{idx + 1} in-point {start_s}s exceeds source duration {cmeta['duration_sec']}s.",
+                        exit_code=2,
+                    )
                 if end_s is not None:
                     dur_s = end_s - start_s
                 elif dur_s <= 0:
@@ -186,6 +206,11 @@ def compose_from_plan(
         if cproc.returncode != 0:
             raise AgentCutError("E-agentcut-core-004", "Failed concatenating clips.", exit_code=1, detail=cproc.stderr)
 
+        # Anchor audio/subtitle duration to the actual concatenated video track duration
+        vtrack_meta = probe_media(vtrack)
+        if vtrack_meta["duration_sec"] > 0:
+            total_dur = round(float(vtrack_meta["duration_sec"]), 3)
+
         # Build final assembly: optional transparent Remotion/HyperFrames overlay + ASS subtitles + audio mix
         inputs: list[str] = ["-i", str(vtrack)]
         idx_map: dict[str, int] = {"video": 0}
@@ -254,7 +279,7 @@ def compose_from_plan(
         elif "voice" in idx_map:
             vi = idx_map["voice"]
             fc_parts.append(
-                f"[{vi}:a]aformat=sample_rates=48000:channel_layouts=stereo"
+                f"[{vi}:a]aformat=sample_rates=48000:channel_layouts=stereo,atrim=0:{total_dur:.3f}"
                 + (",loudnorm=I=-14:TP=-1.5:LRA=11" if loudnorm else "")
                 + "[aout]"
             )
@@ -300,7 +325,7 @@ def compose_from_plan(
     prov = write_provenance(
         resolved_out,
         command="compose",
-        inputs=[str(pfile)] + [str(s) for s in source_paths],
+        inputs=[str(p) for p in all_protected if p is not None],
         params={"aspect": aspect, "concept": concept, "loudnorm": loudnorm, "clip_count": len(clips)},
     )
     return {

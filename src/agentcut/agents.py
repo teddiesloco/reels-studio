@@ -3,13 +3,36 @@
 from __future__ import annotations
 
 import json
+import os
+import re
 import shlex
 import shutil
+import tempfile
 from pathlib import Path
 from typing import Any
 
 from . import AgentCutError
 from .media import run_cmd, validate_ssh_host
+
+_SAFE_REMOTE_PATH_RE = re.compile(r"^[A-Za-z0-9._/][A-Za-z0-9._/-]*$")
+
+
+def _validate_remote_path(raw: str, label: str, require_leaf: bool = False) -> str:
+    """Validate remote SSH/SCP paths strictly so legacy SCP cannot trigger shell/glob injection."""
+    val = raw.strip()
+    if not val or not _SAFE_REMOTE_PATH_RE.fullmatch(val) or ".." in Path(val).parts:
+        raise AgentCutError(
+            "E-agentcut-core-005",
+            f"Unsafe {label} '{raw}': only [A-Za-z0-9._/-] without '..' or leading '-' allowed.",
+            exit_code=2,
+        )
+    if require_leaf and Path(val).name in ("", ".", ".."):
+        raise AgentCutError(
+            "E-agentcut-core-005",
+            f"Unsafe {label} '{raw}': must reference a valid file or directory name.",
+            exit_code=2,
+        )
+    return val
 
 SKILL_TARGETS: dict[str, list[str]] = {
     "claude": [".claude/skills/agentcut"],
@@ -108,7 +131,25 @@ def install_skills(
                     for src_file in files_to_copy:
                         dst_file = dest_dir / src_file.name
                         _ensure_contained_non_symlink(dst_file, dest_dir)
-                        shutil.copy2(src_file, dst_file)
+                        if dst_file.exists() and dst_file.stat().st_nlink > 1:
+                            raise AgentCutError(
+                                "E-agentcut-core-005",
+                                f"Refusing to overwrite hardlinked skill file: {dst_file}",
+                                exit_code=2,
+                            )
+                        tmp_path: Path | None = None
+                        try:
+                            with tempfile.NamedTemporaryFile(
+                                mode="wb", dir=dest_dir, prefix=".agentcut_tmp_", delete=False
+                            ) as tf:
+                                tmp_path = Path(tf.name)
+                                with src_file.open("rb") as sf:
+                                    shutil.copyfileobj(sf, tf)
+                            os.replace(tmp_path, dst_file)
+                            tmp_path = None
+                        finally:
+                            if tmp_path is not None and tmp_path.exists():
+                                tmp_path.unlink(missing_ok=True)
                         copied.append(str(dst_file))
                 except OSError as exc:
                     raise AgentCutError(
@@ -159,10 +200,12 @@ def run_remote(
     if not ssh or not scp:
         raise AgentCutError("E-agentcut-core-006", "ssh and scp binaries are required for remote mode.", exit_code=1)
     safe_host = validate_ssh_host(host)
-    full_remote = _build_safe_remote_command(remote_workdir, remote_cmd)
+    safe_workdir = _validate_remote_path(remote_workdir, "remote_workdir")
+    safe_pull = _validate_remote_path(pull_remote_path, "pull_remote_path", require_leaf=True) if pull_remote_path else None
+    full_remote = _build_safe_remote_command(safe_workdir, remote_cmd)
 
     mk = run_cmd(
-        [ssh, "-o", "ConnectTimeout=8", "-o", "BatchMode=yes", "--", safe_host, f"mkdir -p -- {shlex.quote(remote_workdir)}"],
+        [ssh, "-o", "ConnectTimeout=8", "-o", "BatchMode=yes", "--", safe_host, f"mkdir -p -- {shlex.quote(safe_workdir)}"],
         timeout=20,
         timeout_error_code="E-agentcut-core-006",
     )
@@ -175,13 +218,13 @@ def run_remote(
         if not up.exists():
             raise AgentCutError("E-agentcut-core-002", f"Upload path not found: {up}", exit_code=2)
         uproc = run_cmd(
-            [scp, "-r", "-o", "ConnectTimeout=10", "-o", "BatchMode=yes", "--", str(up), f"{safe_host}:{remote_workdir}/"],
+            [scp, "-r", "-o", "ConnectTimeout=10", "-o", "BatchMode=yes", "--", str(up), f"{safe_host}:{safe_workdir}/"],
             timeout=300,
             timeout_error_code="E-agentcut-core-006",
         )
         if uproc.returncode != 0:
             raise AgentCutError("E-agentcut-core-006", "SCP upload failed.", exit_code=1, detail=uproc.stderr)
-        uploaded = f"{remote_workdir}/{up.name}"
+        uploaded = f"{safe_workdir}/{up.name}"
 
     rproc = run_cmd(
         [ssh, "-o", "ConnectTimeout=10", "-o", "BatchMode=yes", "--", safe_host, full_remote],
@@ -192,13 +235,13 @@ def run_remote(
         raise AgentCutError("E-agentcut-core-006", "Remote agentcut command failed.", exit_code=1, detail=(rproc.stderr or rproc.stdout))
 
     pulled: str | None = None
-    if pull_remote_path and pull_local_dir is not None:
+    if safe_pull and pull_local_dir is not None:
         ldir = pull_local_dir.expanduser().resolve()
         try:
             ldir.mkdir(parents=True, exist_ok=True)
         except OSError as exc:
             raise AgentCutError("E-agentcut-core-005", f"Cannot create pull directory: {exc}", exit_code=2) from exc
-        src_spec = pull_remote_path if pull_remote_path.startswith("/") else f"{remote_workdir}/{pull_remote_path}"
+        src_spec = safe_pull if safe_pull.startswith("/") else f"{safe_workdir}/{safe_pull}"
         pproc = run_cmd(
             [scp, "-r", "-o", "ConnectTimeout=10", "-o", "BatchMode=yes", "--", f"{safe_host}:{src_spec}", str(ldir) + "/"],
             timeout=300,
@@ -206,7 +249,7 @@ def run_remote(
         )
         if pproc.returncode != 0:
             raise AgentCutError("E-agentcut-core-006", "SCP pull failed.", exit_code=1, detail=pproc.stderr)
-        pulled = str(ldir / Path(pull_remote_path).name)
+        pulled = str(ldir / Path(safe_pull).name)
 
     parsed_stdout: Any = rproc.stdout.strip()
     try:
@@ -218,7 +261,7 @@ def run_remote(
         "ok": True,
         "command": "remote",
         "host": safe_host,
-        "remote_workdir": remote_workdir,
+        "remote_workdir": safe_workdir,
         "uploaded": uploaded,
         "pulled": pulled,
         "remote_output": parsed_stdout,

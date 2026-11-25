@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import tempfile
@@ -76,11 +77,22 @@ def _escape_ass_text(text: str) -> str:
     return text.replace("\\", "\\\\").replace("{", "\\{").replace("}", "\\}").replace("\n", "\\N")
 
 
+def safe_ffmpeg_tempdir(prefix: str = "agentcut_") -> tempfile.TemporaryDirectory[str]:
+    """Create a temp directory whose path has no FFmpeg filtergraph metacharacters even if TMPDIR has apostrophes."""
+    base = os.environ.get("TMPDIR") or tempfile.gettempdir()
+    unsafe_chars = "':;,[]\\"
+    if any(ch in base for ch in unsafe_chars):
+        posix_tmp = Path("/tmp")
+        if posix_tmp.is_dir() and os.access(posix_tmp, os.W_OK):
+            return tempfile.TemporaryDirectory(prefix=prefix, dir=str(posix_tmp))
+    return tempfile.TemporaryDirectory(prefix=prefix)
+
+
 def stage_ass_for_ffmpeg(ass_path: Path, tmp_dir: Path) -> str:
-    """Copy ASS file to a punctuation-free temp path so apostrophes/colons in user paths never break FFmpeg."""
+    """Copy ASS file to a punctuation-free temp path so apostrophes/colons in user paths or TMPDIR never break FFmpeg."""
     staged = tmp_dir / "subs.ass"
     shutil.copy2(ass_path, staged)
-    return str(staged).replace("\\", "/").replace(":", "\\:")
+    return str(staged).replace("\\", "/").replace(":", "\\:").replace("'", "'\\\\\\''")
 
 
 def _normalize_kw(token: str) -> str:
@@ -209,7 +221,7 @@ def burn_subtitles(
         duration_sec=meta["duration_sec"],
         protected_sources=[video_path, srt_path],
     )
-    with tempfile.TemporaryDirectory(prefix="agentcut_sub_") as td:
+    with safe_ffmpeg_tempdir(prefix="agentcut_sub_") as td:
         staged_ass = stage_ass_for_ffmpeg(ass_path, Path(td))
         vf = f"ass='{staged_ass}'"
         cmd = [

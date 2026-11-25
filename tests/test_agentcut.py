@@ -191,6 +191,9 @@ def test_split_podcast_2face_real_render_and_qc(
     )
     assert rc == 0 and res["ok"] is True
     assert out_mp4.is_file() and Path(res["provenance"]).is_file()
+    assert isinstance(res["face_tracking"], str)
+    assert res["face_tracking"] in ("opencv-haar", "opencv-partial-fallback", "fallback")
+    assert isinstance(res["face_tracking_detail"], dict)
     assert res["video"]["width"] == 1080 and res["video"]["height"] == 1920
     assert res["video"]["video_codec"] == "h264" and res["video"]["has_audio"] is True
 
@@ -326,7 +329,26 @@ def test_remotion_install_skills_and_remote_fail_closed(tmp_path: Path, capsys: 
     rc_cmd, err_cmd = _run_cli(["remote", "--host", "vps-cloud", "--cmd", "sh -c id"], capsys)
     assert rc_cmd == 2 and err_cmd["error"] == "E-agentcut-core-003"
 
-    # P1 security: symlink escape in install-skills is refused with E-agentcut-core-005
+    # P0 security: reject unsafe remote_workdir and pull_remote_path for legacy SCP safety
+    rc_wd, err_wd = _run_cli(
+        ["remote", "--host", "vps-cloud", "--cmd", "doctor", "--remote-workdir", "/tmp/a;id"],
+        capsys,
+    )
+    assert rc_wd == 2 and err_wd["error"] == "E-agentcut-core-005"
+
+    rc_pl, err_pl = _run_cli(
+        ["remote", "--host", "vps-cloud", "--cmd", "doctor", "--pull", "$(id).mp4"],
+        capsys,
+    )
+    assert rc_pl == 2 and err_pl["error"] == "E-agentcut-core-005"
+
+    rc_trv, err_trv = _run_cli(
+        ["remote", "--host", "vps-cloud", "--cmd", "doctor", "--pull", "../secret.mp4"],
+        capsys,
+    )
+    assert rc_trv == 2 and err_trv["error"] == "E-agentcut-core-005"
+
+    # P1 security: symlink escape AND hardlink overwrite in install-skills refused with E-agentcut-core-005
     sym_home = tmp_path / "sym_home"
     escape_dir = tmp_path / "outside"
     escape_dir.mkdir()
@@ -335,12 +357,27 @@ def test_remotion_install_skills_and_remote_fail_closed(tmp_path: Path, capsys: 
     rc_sym, err_sym = _run_cli(["install-skills", "--target", "claude", "--base-home", str(sym_home)], capsys)
     assert rc_sym == 2 and err_sym["error"] == "E-agentcut-core-005"
 
+    hl_home = tmp_path / "hl_home"
+    victim = tmp_path / "victim.txt"
+    victim.write_text("KEEP-ME", encoding="utf-8")
+    hl_dir = hl_home / ".claude" / "skills" / "agentcut"
+    hl_dir.mkdir(parents=True)
+    import os as _os
+
+    _os.link(victim, hl_dir / "SKILL.md")
+    rc_hl_sk, err_hl_sk = _run_cli(["install-skills", "--target", "claude", "--base-home", str(hl_home)], capsys)
+    assert rc_hl_sk == 2 and err_hl_sk["error"] == "E-agentcut-core-005"
+    assert victim.read_text(encoding="utf-8") == "KEEP-ME"
+
 
 def test_security_hardlink_apostrophe_highlight_and_json_parse_errors(
-    sample_media: dict[str, Path], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    sample_media: dict[str, Path], tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import os
-    from agentcut.assets import _redact_url
+    import tempfile
+    import urllib.request
+    from agentcut import AgentCutError
+    from agentcut.assets import _download_file, _redact_text, _redact_url, search_and_download_broll
 
     # Hardlink overwrite protection (P1)
     hardlink = tmp_path / "hardlink.mp4"
@@ -351,7 +388,21 @@ def test_security_hardlink_apostrophe_highlight_and_json_parse_errors(
     )
     assert rc_hl == 2 and err_hl["error"] == "E-agentcut-core-005"
 
-    # Apostrophe in output path + punctuation-bearing highlight keyword '90%' (P1/P2)
+    # Voice @script input overwrite protection (P1)
+    script_file = tmp_path / "my_voice.srt"
+    script_file.write_text("Xin chao dai ca.", encoding="utf-8")
+    rc_vs, err_vs = _run_cli(
+        ["voice", "--text", f"@{script_file}", "--out", str(tmp_path / "my_voice.mp3")],
+        capsys,
+    )
+    assert rc_vs == 2 and err_vs["error"] == "E-agentcut-core-005"
+    assert script_file.read_text(encoding="utf-8") == "Xin chao dai ca."
+
+    # Apostrophe in BOTH output path AND TMPDIR + punctuation-bearing highlight keyword '90%' (P1/P2)
+    apos_tmp = tmp_path / "it's_tmp"
+    apos_tmp.mkdir()
+    monkeypatch.setenv("TMPDIR", str(apos_tmp))
+    monkeypatch.setattr(tempfile, "tempdir", None)
     apos_out = tmp_path / "it's_podcast.mp4"
     rc_ap, res_ap = _run_cli(
         [
@@ -374,15 +425,63 @@ def test_security_hardlink_apostrophe_highlight_and_json_parse_errors(
     ass_text = Path(res_ap["ass_path"]).read_text(encoding="utf-8")
     assert r"\c&H0022EEFF&}90%" in ass_text
 
-    # Non-object plan + invalid CLI args return structured JSON E-agentcut-core-003 (P1)
+    # Non-object plan, non-string clip source, and invalid CLI args return structured JSON E-agentcut-core-003 (P1)
     list_plan = tmp_path / "list_plan.json"
     list_plan.write_text("[]", encoding="utf-8")
     rc_lp, err_lp = _run_cli(["compose", "--plan", str(list_plan), "--out", str(tmp_path / "o.mp4")], capsys)
     assert rc_lp == 2 and err_lp["error"] == "E-agentcut-core-003"
 
+    bad_src_plan = tmp_path / "bad_src_plan.json"
+    bad_src_plan.write_text(json.dumps({"clips": [{"source": 12345}]}), encoding="utf-8")
+    rc_bs, err_bs = _run_cli(["compose", "--plan", str(bad_src_plan), "--out", str(tmp_path / "o2.mp4")], capsys)
+    assert rc_bs == 2 and err_bs["error"] == "E-agentcut-core-003"
+
     rc_arg, err_arg = _run_cli(["split-podcast"], capsys)
     assert rc_arg == 2 and err_arg["error"] == "E-agentcut-core-003"
 
-    # API key redaction in URLs (P1)
+    # Compose audio duration must match actual video duration even if clip asks for longer duration (P1)
+    short_plan = tmp_path / "short_clip_plan.json"
+    short_plan.write_text(
+        json.dumps(
+            {
+                "voiceover": str(sample_media["bgm"]),
+                "music": str(sample_media["bgm"]),
+                "clips": [{"source": str(sample_media["podcast"]), "in": 2.5, "duration": 9.0}],
+            }
+        ),
+        encoding="utf-8",
+    )
+    short_out = tmp_path / "short_composed.mp4"
+    rc_sc, res_sc = _run_cli(["compose", "--plan", str(short_plan), "--out", str(short_out)], capsys)
+    assert rc_sc == 0 and res_sc["ok"] is True
+    assert res_sc["video"]["duration_sec"] <= 2.3
+    prov_data = json.loads(Path(res_sc["provenance"]).read_text(encoding="utf-8"))
+    assert str(sample_media["bgm"].resolve()) in prov_data["inputs"]
+
+    # API key redaction in URLs, exception text, returned broll items, and network read timeout -> E-agentcut-core-006 (P1)
     redacted = _redact_url("https://pixabay.com/api/videos/?key=SECRET123&q=coffee")
     assert "SECRET123" not in redacted and "q=coffee" in redacted
+    assert "SECRET123" not in _redact_text("HTTP Error 403 for https://pixabay.com/api/videos/?key=SECRET123&q=coffee")
+
+    class _TimeoutResp:
+        def __enter__(self) -> "_TimeoutResp":
+            return self
+
+        def __exit__(self, *args: object) -> bool:
+            return False
+
+        def read(self, _n: int = -1) -> bytes:
+            raise TimeoutError("timed out at https://pixabay.com/api/?key=SECRET123")
+
+    monkeypatch.setattr(urllib.request, "urlopen", lambda req, timeout=60: _TimeoutResp())
+    with pytest.raises(AgentCutError) as exc_info:
+        _download_file("https://pixabay.com/api/?key=SECRET123", tmp_path / "dl.mp4")
+    assert exc_info.value.code == "E-agentcut-core-006"
+    assert "SECRET123" not in exc_info.value.message
+
+    monkeypatch.setattr(
+        "agentcut.assets._search_wikimedia",
+        lambda q, lim: [{"source": "wikimedia", "title": "t", "kind": "image", "url": "https://ex.test/v?token=TOPSECRET"}],
+    )
+    broll_res = search_and_download_broll("coffee", source="wikimedia", limit=1)
+    assert "TOPSECRET" not in broll_res["items"][0]["url"]
