@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import re
@@ -18,10 +19,10 @@ from .media import guard_not_overwrite_source, probe_media, require_ffmpeg, run_
 from .transcript import parse_srt_or_vtt, write_srt
 
 USER_AGENT = "AgentCutCLI/0.1.0 (+https://github.com/agentsea/agentcut)"
-_URL_IN_TEXT_RE = re.compile(r"https?://[^\s'\"<>]+")
+_URL_IN_TEXT_RE = re.compile(r"(?i)https?://[^\s\"<>]+")
 _SENSITIVE_KEY_TOKENS = ("key", "token", "secret", "auth", "pass", "sig", "cred")
 _SECRET_PARAM_RE = re.compile(
-    r"(?i)([?&][^=&\s'\"<>]*(?:key|token|secret|auth|pass|sig|cred)[^=&\s'\"<>]*=)([^&\s'\"<>]+)"
+    r"(?i)([?&][^=&\s\"<>]*(?:key|token|secret|auth|pass|sig|cred)[^=&\s\"<>]*=)([^&\s\"<>]+)"
 )
 
 
@@ -43,7 +44,15 @@ def _redact_url(url: str) -> str:
 
 
 def _redact_text(text: str) -> str:
-    masked = _URL_IN_TEXT_RE.sub(lambda m: _redact_url(m.group(0)), text)
+    def _mask_match(m: re.Match[str]) -> str:
+        raw = m.group(0)
+        suffix = ""
+        while raw and raw[-1] in "'\"),.;":
+            suffix = raw[-1] + suffix
+            raw = raw[:-1]
+        return _redact_url(raw) + suffix
+
+    masked = _URL_IN_TEXT_RE.sub(_mask_match, text)
     return _SECRET_PARAM_RE.sub(r"\1***", masked)
 
 
@@ -53,7 +62,7 @@ def _http_json(url: str, headers: dict[str, str] | None = None, timeout: int = 1
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return json.loads(resp.read().decode("utf-8", errors="replace"))
-    except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+    except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, json.JSONDecodeError) as exc:
         raise AgentCutError(
             "E-agentcut-core-006",
             f"Network/API error fetching {_redact_url(url)}: {_redact_text(str(exc))}",
@@ -82,7 +91,7 @@ def _download_file(url: str, dest: Path, timeout: int = 60) -> Path:
                 while True:
                     try:
                         chunk = resp.read(65536)
-                    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+                    except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as exc:
                         raise AgentCutError(
                             "E-agentcut-core-006",
                             f"Download read failed for {_redact_url(url)}: {_redact_text(str(exc))}",
@@ -116,7 +125,7 @@ def _download_file(url: str, dest: Path, timeout: int = 60) -> Path:
                         pass
     except AgentCutError:
         raise
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+    except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as exc:
         raise AgentCutError(
             "E-agentcut-core-006",
             f"Download failed for {_redact_url(url)}: {_redact_text(str(exc))}",

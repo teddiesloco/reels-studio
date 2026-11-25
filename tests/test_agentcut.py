@@ -466,10 +466,29 @@ def test_security_hardlink_apostrophe_highlight_and_json_parse_errors(
     prov_data = json.loads(Path(res_sc["provenance"]).read_text(encoding="utf-8"))
     assert str(sample_media["bgm"].resolve()) in prov_data["inputs"]
 
-    # API key redaction in URLs (userinfo + access_token + key), exception text, returned broll items, and timeout vs disk close error
+    # API key redaction in URLs (userinfo + uppercase HTTPS + apostrophe + access_token + key), IncompleteRead -> 006, close OSError -> 005
+    import http.client
+
     redacted = _redact_url("https://alice:pw123@pixabay.com/api/videos/?key=SECRET123&access_token=TOK999&q=coffee")
     assert "SECRET123" not in redacted and "TOK999" not in redacted and "pw123" not in redacted and "q=coffee" in redacted
-    assert "TOK999" not in _redact_text("HTTP Error 403 for https://u:p@ex.test/?access_token=TOK999&q=ok")
+    assert "TOK999" not in _redact_text("HTTP Error 403 for HTTPS://u:pw99@ex.test/?q=it's&access_token=TOK999")
+    assert "pw99" not in _redact_text("HTTP Error 403 for HTTPS://u:pw99@ex.test/?q=it's&access_token=TOK999")
+
+    class _IncompleteResp:
+        def __enter__(self) -> "_IncompleteResp":
+            return self
+
+        def __exit__(self, *args: object) -> bool:
+            return False
+
+        def read(self, _n: int = -1) -> bytes:
+            raise http.client.IncompleteRead(b"part", 10)
+
+    monkeypatch.setattr(urllib.request, "urlopen", lambda req, timeout=60: _IncompleteResp())
+    with pytest.raises(AgentCutError) as exc_ir:
+        _download_file("https://pixabay.com/api/?key=SECRET123", tmp_path / "dl_ir.mp4")
+    assert exc_ir.value.code == "E-agentcut-core-006"
+    assert "SECRET123" not in exc_ir.value.message
 
     class _TimeoutResp:
         def __enter__(self) -> "_TimeoutResp":
