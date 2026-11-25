@@ -1,14 +1,14 @@
-// AgentCut v2.0 — Comprehensive End-to-End Test Suite (AC-01..AC-05 + Security & Clean-Room Guards)
+// AgentCut v2.0 — Comprehensive End-to-End Test Suite (AC-01..AC-05 + Codex Review Regression Guards)
 
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { runCmd } from '../engine/core/exec.mjs';
 import { createKernel } from '../engine/core/kernel.mjs';
 import {
   guardNotOverwriteSource,
@@ -17,7 +17,7 @@ import {
   sha256File,
   withSafeTempDir,
 } from '../engine/core/paths.mjs';
-import { downloadToFile } from '../engine/modules/media.mjs';
+import { downloadToFile, fetchJson } from '../engine/modules/media.mjs';
 import { measureLoudness } from '../engine/modules/video.mjs';
 import { createStudioServer } from '../engine/modules/workbench.mjs';
 
@@ -115,7 +115,6 @@ describe('AC-01: Plugin Kernel, Doctor, Fault Isolation & MCP Stdio', () => {
 
   test('doctor returns E-agentcut-v2-001 (exit 2) when ffmpeg is missing from PATH', () => {
     const emptyPath = path.dirname(process.execPath);
-    // Only run missing-ffmpeg check if ffmpeg is not inside node's exact bin dir
     if (!fs.existsSync(path.join(emptyPath, 'ffmpeg'))) {
       const r = runCli(['doctor', '--json'], { env: { PATH: emptyPath } });
       assert.equal(r.status, 2);
@@ -144,7 +143,6 @@ describe('AC-01: Plugin Kernel, Doctor, Fault Isolation & MCP Stdio', () => {
     assert.equal(en.status, 0);
     assert.ok(!en.json.disabled_plugins.includes('scenes'));
 
-    // Fault isolation unit check
     const k = await createKernel({
       config: { disabledPlugins: [] },
       moduleEntries: [
@@ -315,7 +313,6 @@ describe('AC-02: Offline DSP Synth (bed + 7 sfx) & FFmpeg Sidechain Mix', () => 
     const probe = ffprobeJson(masterWav);
     assert.ok(Math.abs(Number(probe.format.duration) - 3.0) < 0.15);
 
-    // Invalid mix schema -> E-agentcut-v2-003
     const badPlan = path.join(WORK_DIR, 'bad-mix.json');
     fs.writeFileSync(badPlan, JSON.stringify({ cues: 'not-an-array' }));
     const badRes = runCli(['mix', '--plan', badPlan, '--out', path.join(WORK_DIR, 'bad-master.wav')]);
@@ -325,9 +322,8 @@ describe('AC-02: Offline DSP Synth (bed + 7 sfx) & FFmpeg Sidechain Mix', () => 
 });
 
 describe('AC-03: Podcast 2-Face Split (Pixel Proof), Compose Timeline, 2-Pass Loudnorm & Source Protection', () => {
-  test('split-podcast produces 1080x1920 top=LEFT/bottom=RIGHT (verified by RGB pixels), face_tracking="fallback", -14 LUFS & provenance', async () => {
+  test('split-podcast produces 1080x1920 top=LEFT/bottom=RIGHT (verified by RGB pixels), face_tracking="fallback", truthful 2-pass loudnorm & provenance', async () => {
     const podcastIn = path.join(WORK_DIR, 'podcast-16x9.mp4');
-    // Left half = vivid RED (#E02020), Right half = vivid BLUE (#2040E0), audio = -22dB tone
     runFfmpeg([
       '-f', 'lavfi', '-i', 'color=c=0xE02020:s=960x1080:d=3:r=30',
       '-f', 'lavfi', '-i', 'color=c=0x2040E0:s=960x1080:d=3:r=30',
@@ -358,6 +354,8 @@ describe('AC-03: Podcast 2-Face Split (Pixel Proof), Compose Timeline, 2-Pass Lo
     assert.equal(r.json.face_tracking, 'fallback');
     assert.equal(typeof r.json.face_tracking_detail, 'object');
     assert.equal(r.json.loudnorm.applied, true);
+    assert.ok(['linear', 'dynamic'].includes(r.json.loudnorm.normalization_type));
+    assert.equal(r.json.loudnorm.linear, r.json.loudnorm.normalization_type === 'linear');
     assert.ok(fs.existsSync(r.json.provenance));
 
     const probe = ffprobeJson(shortOut);
@@ -365,7 +363,7 @@ describe('AC-03: Podcast 2-Face Split (Pixel Proof), Compose Timeline, 2-Pass Lo
     assert.equal(vs.width, 1080);
     assert.equal(vs.height, 1920);
 
-    // Pixel proof: extract 1 raw RGB24 frame at t=1.0s and sample top (540,300) and bottom (540,1500)
+    // Pixel proof: top (540,300) = RED (left half), bottom (540,1500) = BLUE (right half)
     const rawRgb = path.join(WORK_DIR, 'frame.rgb');
     runFfmpeg(['-ss', '1.0', '-i', shortOut, '-frames:v', '1', '-pix_fmt', 'rgb24', '-f', 'rawvideo', rawRgb]);
     const pixels = fs.readFileSync(rawRgb);
@@ -378,10 +376,48 @@ describe('AC-03: Podcast 2-Face Split (Pixel Proof), Compose Timeline, 2-Pass Lo
     assert.ok(topPx.r > 170 && topPx.b < 90, `Top panel should be RED from left half, got ${JSON.stringify(topPx)}`);
     assert.ok(botPx.b > 170 && botPx.r < 90, `Bottom panel should be BLUE from right half, got ${JSON.stringify(botPx)}`);
 
-    // Loudness verification around -14 LUFS
     const measured = await measureLoudness(shortOut);
     assert.equal(measured.silent, false);
     assert.ok(measured.input_i > -17.0 && measured.input_i < -11.0, `Expected ~ -14 LUFS, got ${measured.input_i}`);
+  });
+
+  test('measureLoudness throws E-agentcut-v2-004 on FFmpeg failure or missing JSON (never masks as silence) and rejects out-of-range LUFS', async () => {
+    await assert.rejects(
+      () =>
+        measureLoudness(path.join(WORK_DIR, 'voice.wav'), {
+          runCmdImpl: async () => ({ ok: false, code: 1, stdout: '', stderr: 'ffmpeg crash' }),
+        }),
+      (err) => err.code === 'E-agentcut-v2-004',
+    );
+
+    await assert.rejects(
+      () =>
+        measureLoudness(path.join(WORK_DIR, 'voice.wav'), {
+          runCmdImpl: async () => ({ ok: true, code: 0, stdout: '', stderr: 'no json block here' }),
+        }),
+      (err) => err.code === 'E-agentcut-v2-004',
+    );
+
+    // Valid -inf JSON IS treated cleanly as digital silence
+    const sil = await measureLoudness(path.join(WORK_DIR, 'voice.wav'), {
+      runCmdImpl: async () => ({
+        ok: true,
+        code: 0,
+        stdout: '',
+        stderr: '{"input_i":"-inf","input_tp":"-inf","input_lra":"0.00","input_thresh":"-inf","target_offset":"0.00"}',
+      }),
+    });
+    assert.equal(sil.silent, true);
+
+    // Invalid target LUFS outside [-24, -9] -> E-agentcut-v2-003
+    await assert.rejects(
+      () => measureLoudness(path.join(WORK_DIR, 'voice.wav'), { targetLufs: -5 }),
+      (err) => err.code === 'E-agentcut-v2-003',
+    );
+    await assert.rejects(
+      () => measureLoudness(path.join(WORK_DIR, 'voice.wav'), { targetLufs: -30 }),
+      (err) => err.code === 'E-agentcut-v2-003',
+    );
   });
 
   test('compose compiles video + image Ken Burns + overlay + voiceover + music + subs with schema & source guards', async () => {
@@ -435,7 +471,7 @@ describe('AC-03: Podcast 2-Face Split (Pixel Proof), Compose Timeline, 2-Pass Lo
     assert.equal(wmRes.status, 2);
     assert.equal(wmRes.json.error.code, 'E-agentcut-v2-003');
 
-    // Reject falsy non-list highlight_words ("", false, 0) -> E-agentcut-v2-003
+    // Reject falsy non-list highlight_words ("", false, 0, null) -> E-agentcut-v2-003
     for (const badHw of ['', false, 0, null]) {
       const hwPlan = path.join(WORK_DIR, 'hw-plan.json');
       fs.writeFileSync(hwPlan, JSON.stringify({ clips: [{ src: clipIn }], highlight_words: badHw }));
@@ -468,7 +504,7 @@ describe('AC-03: Podcast 2-Face Split (Pixel Proof), Compose Timeline, 2-Pass Lo
     assert.equal(hardRes.status, 2);
     assert.equal(hardRes.json.error.code, 'E-agentcut-v2-005');
 
-    // Also verify withSafeTempDir avoids apostrophe-containing TMPDIR
+    // withSafeTempDir avoids apostrophe/colon TMPDIR
     const uglyTmp = path.join(WORK_DIR, "bad'tmp:dir");
     fs.mkdirSync(uglyTmp, { recursive: true });
     const prevTmp = process.env.TMPDIR;
@@ -485,8 +521,8 @@ describe('AC-03: Podcast 2-Face Split (Pixel Proof), Compose Timeline, 2-Pass Lo
   });
 });
 
-describe('AC-04: Deep QC (check), SHA-256 Review Gates, Deliver, Redact, Safe-Zones & Viral Score', () => {
-  test('check is read-only, review detects self-approval & 1-byte SHA-256 staleness, deliver outputs MP4 + 12-frame contact sheet', () => {
+describe('AC-04: Deep QC (check), SHA-256 Review Gates, Deliver Gate Enforcement, Redact, Safe-Zones & Fetch Guards', () => {
+  test('check is read-only; review flags self-approval, invalid empty-files, and 1-byte staleness; deliver blocks stale gate and succeeds after re-stamp', () => {
     const srcVideo = path.join(WORK_DIR, 'composed.mp4');
     const hashBefore = sha256File(srcVideo);
 
@@ -495,13 +531,13 @@ describe('AC-04: Deep QC (check), SHA-256 Review Gates, Deliver, Redact, Safe-Zo
     assert.ok(['ready', 'look', 'not_ready'].includes(chk.json.verdict));
     assert.equal(sha256File(srcVideo), hashBefore, 'check must be strictly read-only');
 
-    // Review gates
+    // Review project setup
     const projDir = path.join(WORK_DIR, 'review-proj');
     fs.mkdirSync(projDir, { recursive: true });
     const artifactFile = path.join(projDir, 'cut.mp4');
     fs.copyFileSync(srcVideo, artifactFile);
 
-    // Author == Reviewer forbidden -> E-agentcut-v2-003
+    // 1. Author == Reviewer forbidden at stamp time -> E-agentcut-v2-003
     const selfRev = runCli([
       'review', 'stamp', '--project', projDir, '--gate', 'B',
       '--author', 'Alice', '--reviewer', 'alice', '--files', artifactFile,
@@ -509,7 +545,30 @@ describe('AC-04: Deep QC (check), SHA-256 Review Gates, Deliver, Redact, Safe-Zo
     assert.equal(selfRev.status, 2);
     assert.equal(selfRev.json.error.code, 'E-agentcut-v2-003');
 
-    // Valid independent stamp
+    // 2. Tampered gates.json (empty files array OR author===reviewer) reported strictly as status="invalid"
+    const gatesFile = path.join(projDir, 'review', 'gates.json');
+    fs.mkdirSync(path.dirname(gatesFile), { recursive: true });
+    fs.writeFileSync(
+      gatesFile,
+      JSON.stringify({
+        version: '2.0.0',
+        gates: {
+          A: { gate: 'A', status: 'stamped', author: 'alice', reviewer: 'bob', files: [] },
+          B0: { gate: 'B0', status: 'stamped', author: 'Alice', reviewer: 'alice', files: [{ path: artifactFile, sha256: sha256File(artifactFile) }] },
+        },
+      }),
+    );
+    const invStatus = runCli(['review', 'status', '--project', projDir]);
+    assert.equal(invStatus.status, 0, invStatus.stdout);
+    assert.equal(invStatus.json.gates.A.status, 'invalid');
+    assert.equal(invStatus.json.gates.B0.status, 'invalid');
+    assert.equal(invStatus.json.has_invalid, true);
+    assert.equal(invStatus.json.all_fresh, false);
+
+    // Clean gates file before valid stamp
+    fs.rmSync(gatesFile, { force: true });
+
+    // 3. Valid independent stamp
     const okRev = runCli([
       'review', 'stamp', '--project', projDir, '--gate', 'B',
       '--author', 'alice', '--reviewer', 'bob', '--files', artifactFile, '--notes', 'LGTM',
@@ -520,14 +579,11 @@ describe('AC-04: Deep QC (check), SHA-256 Review Gates, Deliver, Redact, Safe-Zo
     assert.equal(stFresh.status, 0);
     assert.equal(stFresh.json.gates.B.status, 'stamped');
     assert.equal(stFresh.json.has_stale, false);
+    assert.equal(stFresh.json.has_invalid, false);
 
-    // Mutate 1 byte -> must become stale immediately!
-    const fd = fs.openSync(artifactFile, 'r+');
-    const b = Buffer.alloc(1);
-    fs.readSync(fd, b, 0, 1, 0);
-    b[0] = b[0] ^ 0xff;
-    fs.writeSync(fd, b, 0, 1, 0);
-    fs.closeSync(fd);
+    // 4. Mutate 1 byte of a trailing metadata copy (or append 1 harmless null byte so MP4 stays decodable) -> becomes stale!
+    const origBuf = fs.readFileSync(artifactFile);
+    fs.writeFileSync(artifactFile, Buffer.concat([origBuf, Buffer.from([0x00])]));
 
     const stStale = runCli(['review', 'status', '--project', projDir]);
     assert.equal(stStale.status, 0);
@@ -535,22 +591,80 @@ describe('AC-04: Deep QC (check), SHA-256 Review Gates, Deliver, Redact, Safe-Zo
     assert.equal(stStale.json.has_stale, true);
     assert.equal(stStale.json.gates.B.changed_files.length, 1);
 
-    // Deliver + 12-frame contact sheet
+    // 5. deliver MUST REJECT stale review gate (both auto-discovered and explicit --review-project) with E-agentcut-v2-003
     const delivered = path.join(WORK_DIR, 'final-delivered.mp4');
     const sheet = path.join(WORK_DIR, 'final-sheet.jpg');
-    const del = runCli(['deliver', srcVideo, '--out', delivered, '--contact-sheet', sheet, '--lufs', '-14']);
-    assert.equal(del.status, 0, del.stdout);
-    assert.equal(del.json.watermark, false);
+    const delBlockedAuto = runCli(['deliver', artifactFile, '--out', delivered, '--contact-sheet', sheet]);
+    assert.equal(delBlockedAuto.status, 2);
+    assert.equal(delBlockedAuto.json.error.code, 'E-agentcut-v2-003');
+
+    const delBlockedExplicit = runCli([
+      'deliver', artifactFile, '--out', delivered, '--contact-sheet', sheet, '--review-project', projDir,
+    ]);
+    assert.equal(delBlockedExplicit.status, 2);
+    assert.equal(delBlockedExplicit.json.error.code, 'E-agentcut-v2-003');
+
+    // Out-of-range --lufs rejected with E-agentcut-v2-003
+    const badLufs = runCli(['deliver', srcVideo, '--out', delivered, '--lufs', '-4']);
+    assert.equal(badLufs.status, 2);
+    assert.equal(badLufs.json.error.code, 'E-agentcut-v2-003');
+
+    // 6. Re-stamp fresh on updated SHA-256 -> deliver MUST SUCCEED with 2-pass loudnorm + 12-frame contact sheet!
+    const restamp = runCli([
+      'review', 'stamp', '--project', projDir, '--gate', 'B',
+      '--author', 'alice', '--reviewer', 'carol', '--files', artifactFile,
+    ]);
+    assert.equal(restamp.status, 0, restamp.stdout);
+
+    const delOk = runCli([
+      'deliver', artifactFile, '--out', delivered, '--contact-sheet', sheet, '--review-project', projDir, '--lufs', '-14',
+    ]);
+    assert.equal(delOk.status, 0, delOk.stdout);
+    assert.equal(delOk.json.watermark, false);
+    assert.deepEqual(delOk.json.review.verified_gates, ['B']);
     assert.ok(fs.existsSync(delivered));
     assert.ok(fs.existsSync(sheet));
-    assert.ok(fs.existsSync(del.json.provenance));
+    assert.ok(fs.existsSync(delOk.json.provenance));
 
     const sheetProbe = ffprobeJson(sheet);
     const sv = sheetProbe.streams.find((s) => s.codec_type === 'video');
     assert.ok(sv.width >= 720 && sv.height >= 400, 'Contact sheet should be a 4x3 multi-frame grid');
   });
 
-  test('redact blur + gate, safe-zones collisions, transcribe + viral-score, fetch + inspect work end-to-end', () => {
+  test('fetch refuses to overwrite meta.json source or linked frame destination; redact, safe-zones, transcribe & viral-score work', () => {
+    // Regression: fetch MUST refuse overwriting meta.json when source IS meta.json
+    const metaDir = path.join(WORK_DIR, 'fetch-meta-trap');
+    fs.mkdirSync(metaDir, { recursive: true });
+    const srcMeta = path.join(metaDir, 'meta.json');
+    fs.writeFileSync(srcMeta, '{"precious":true}\n');
+    const trapRes = runCli(['fetch', srcMeta, '--out', metaDir]);
+    assert.equal(trapRes.status, 2);
+    assert.equal(trapRes.json.error.code, 'E-agentcut-v2-005');
+    assert.equal(fs.readFileSync(srcMeta, 'utf8'), '{"precious":true}\n');
+
+    // Regression: fetch MUST refuse clobbering pre-existing hardlinked frame target
+    const frameTrapDir = path.join(WORK_DIR, 'fetch-frame-trap');
+    fs.mkdirSync(path.join(frameTrapDir, 'frames'), { recursive: true });
+    const victimFrame = path.join(WORK_DIR, 'victim-frame.jpg');
+    fs.writeFileSync(victimFrame, 'IMMUTABLE_FRAME');
+    fs.linkSync(victimFrame, path.join(frameTrapDir, 'frames', 'frame-01.jpg'));
+    const fTrap = runCli(['fetch', path.join(WORK_DIR, 'clip1.mp4'), '--out', frameTrapDir, '--frames', '2']);
+    assert.equal(fTrap.status, 2);
+    assert.equal(fTrap.json.error.code, 'E-agentcut-v2-005');
+    assert.equal(fs.readFileSync(victimFrame, 'utf8'), 'IMMUTABLE_FRAME');
+
+    // Normal fetch + inspect
+    const fetchDir = path.join(WORK_DIR, 'fetched');
+    const fRes = runCli(['fetch', path.join(WORK_DIR, 'clip1.mp4'), '--out', fetchDir, '--frames', '2']);
+    assert.equal(fRes.status, 0, fRes.stdout);
+    assert.ok(fs.existsSync(fRes.json.meta));
+    assert.ok(fRes.json.frames.length >= 1);
+
+    const ins = runCli(['inspect', path.join(WORK_DIR, 'clip1.mp4'), '--no-sheet']);
+    assert.equal(ins.status, 0, ins.stdout);
+    assert.equal(ins.json.video.width, 640);
+
+    // Redact apply + gate
     const proj = path.join(WORK_DIR, 'privacy-proj');
     fs.mkdirSync(proj, { recursive: true });
     const rawImg = path.join(WORK_DIR, 'still.png');
@@ -589,7 +703,7 @@ describe('AC-04: Deep QC (check), SHA-256 Review Gates, Deliver, Redact, Safe-Zo
     assert.equal(sz.json.collisions.length, 1);
     assert.equal(sz.json.collisions[0].id, 'danger-bottom');
 
-    // Transcribe (--srt-in + --script) & viral-score non-overlapping windows
+    // Transcribe + viral-score non-overlapping windows
     const multiSrt = path.join(WORK_DIR, 'multi.srt');
     fs.writeFileSync(
       multiSrt,
@@ -613,21 +727,11 @@ describe('AC-04: Deep QC (check), SHA-256 Review Gates, Deliver, Redact, Safe-Zo
     assert.equal(vs.json.clips.length, 2);
     const [c1, c2] = vs.json.clips;
     assert.ok(c1.end <= c2.start || c2.end <= c1.start, 'Selected viral clips must not overlap');
-
-    // Fetch + inspect
-    const fetchDir = path.join(WORK_DIR, 'fetched');
-    const fRes = runCli(['fetch', path.join(WORK_DIR, 'clip1.mp4'), '--out', fetchDir, '--frames', '2']);
-    assert.equal(fRes.status, 0, fRes.stdout);
-    assert.ok(fs.existsSync(fRes.json.meta));
-
-    const ins = runCli(['inspect', path.join(WORK_DIR, 'clip1.mp4'), '--no-sheet']);
-    assert.equal(ins.status, 0, ins.stdout);
-    assert.equal(ins.json.video.width, 640);
   });
 });
 
-describe('AC-05: Local Studio Security, Multi-Agent Skills, Keys Guard, Remote Injection & URL Redaction', () => {
-  test('Studio binds 127.0.0.1, enforces token/Host/Origin, serves UI data-testid & timestamped comments', async () => {
+describe('AC-05: Local Studio Security, Multi-Agent Skills, Keys Guard, Remote Confinement & URL Redaction', () => {
+  test('Studio binds 127.0.0.1, enforces token/Host/Origin, returns 400 on malformed %E0%A4%A URL/cookie & 403 on symlinked comments.json', async () => {
     const proj = path.join(WORK_DIR, 'studio-proj');
     fs.mkdirSync(proj, { recursive: true });
     fs.copyFileSync(path.join(WORK_DIR, 'composed.mp4'), path.join(proj, 'cut.mp4'));
@@ -638,11 +742,9 @@ describe('AC-05: Local Studio Security, Multi-Agent Skills, Keys Guard, Remote I
       assert.ok(studio.port > 0);
       const validHost = `127.0.0.1:${studio.port}`;
 
-      // Missing token -> 401
       const noTok = await rawHttpRequest({ port: studio.port, path: '/api/state', headers: { Host: validHost } });
       assert.equal(noTok.status, 401);
 
-      // Wrong token -> 401
       const badTok = await rawHttpRequest({
         port: studio.port,
         path: '/api/state',
@@ -650,7 +752,6 @@ describe('AC-05: Local Studio Security, Multi-Agent Skills, Keys Guard, Remote I
       });
       assert.equal(badTok.status, 401);
 
-      // DNS rebinding Host attack -> 403
       const badHost = await rawHttpRequest({
         port: studio.port,
         path: '/api/state',
@@ -658,7 +759,6 @@ describe('AC-05: Local Studio Security, Multi-Agent Skills, Keys Guard, Remote I
       });
       assert.equal(badHost.status, 403);
 
-      // Cross-origin CSRF attack -> 403
       const badOrigin = await rawHttpRequest({
         port: studio.port,
         method: 'POST',
@@ -672,6 +772,24 @@ describe('AC-05: Local Studio Security, Multi-Agent Skills, Keys Guard, Remote I
         body: JSON.stringify({ time_sec: 1.5, text: 'csrf attempt' }),
       });
       assert.equal(badOrigin.status, 403);
+
+      // Regression: malformed percent-encoding in URL path -> HTTP 400 JSON (never crashes!)
+      const badUrl = await rawHttpRequest({
+        port: studio.port,
+        path: '/api/media/%E0%A4%A',
+        headers: { Host: validHost, Authorization: `Bearer ${studio.token}` },
+      });
+      assert.equal(badUrl.status, 400);
+      assert.equal(badUrl.json.ok, false);
+
+      // Regression: malformed percent-encoding in Cookie header -> HTTP 400 JSON
+      const badCookie = await rawHttpRequest({
+        port: studio.port,
+        path: '/api/state',
+        headers: { Host: validHost, Cookie: 'agentcut_token=%E0%A4%A' },
+      });
+      assert.equal(badCookie.status, 400);
+      assert.equal(badCookie.json.ok, false);
 
       // UI page contains all 4 required data-testid markers
       const ui = await rawHttpRequest({
@@ -722,13 +840,27 @@ describe('AC-05: Local Studio Security, Multi-Agent Skills, Keys Guard, Remote I
       assert.equal(patched.status, 200);
       assert.equal(patched.json.comment.resolved, true);
 
-      // Path traversal on /api/media/ blocked with 403
       const trav = await rawHttpRequest({
         port: studio.port,
         path: '/api/media/..%2F..%2Fetc%2Fpasswd',
         headers: { Host: validHost, Authorization: `Bearer ${studio.token}` },
       });
       assert.equal(trav.status, 403);
+
+      // Regression: symlinked review/comments.json -> HTTP 403 (E-agentcut-v2-005)
+      const outsideComments = path.join(WORK_DIR, 'outside-comments.json');
+      fs.writeFileSync(outsideComments, '{"comments":[]}');
+      const commentsLink = path.join(proj, 'review', 'comments.json');
+      fs.rmSync(commentsLink, { force: true });
+      fs.symlinkSync(outsideComments, commentsLink);
+
+      const symState = await rawHttpRequest({
+        port: studio.port,
+        path: '/api/state',
+        headers: { Host: validHost, Authorization: `Bearer ${studio.token}` },
+      });
+      assert.equal(symState.status, 403);
+      assert.equal(symState.json.error.code, 'E-agentcut-v2-005');
     } finally {
       await studio.close();
     }
@@ -749,7 +881,6 @@ describe('AC-05: Local Studio Security, Multi-Agent Skills, Keys Guard, Remote I
     assert.ok(fs.existsSync(path.join(cleanHome, '.gemini/skills/agentcut/SKILL.md')));
     assert.ok(fs.existsSync(path.join(cleanHome, '.dsh/skills/agentcut/SKILL.md')));
 
-    // Symlink escape refusal -> E-agentcut-v2-005
     const symHome = path.join(WORK_DIR, 'skills-sym-home');
     const outsideDir = path.join(WORK_DIR, 'outside-target');
     fs.mkdirSync(path.join(symHome, '.claude/skills'), { recursive: true });
@@ -759,7 +890,6 @@ describe('AC-05: Local Studio Security, Multi-Agent Skills, Keys Guard, Remote I
     assert.equal(symRes.status, 2);
     assert.equal(symRes.json.error.code, 'E-agentcut-v2-005');
 
-    // Hardlink clobber refusal -> E-agentcut-v2-005
     const hlHome = path.join(WORK_DIR, 'skills-hl-home');
     const hlDir = path.join(hlHome, '.claude/skills/agentcut');
     fs.mkdirSync(hlDir, { recursive: true });
@@ -795,49 +925,80 @@ describe('AC-05: Local Studio Security, Multi-Agent Skills, Keys Guard, Remote I
     assert.equal(rm.json.removed, true);
   });
 
-  test('remote rejects SSH/SCP flag injection, traversal & shell metachars, and plans safe --dry-run', () => {
-    // Leading-dash host -> E-agentcut-v2-006
+  test('remote rejects SSH/SCP flag injection, absolute paths in --cmd & uploaded JSON plans, and plans safe --dry-run', () => {
     const h1 = runCli(['remote', '--host', '-oProxyCommand=id', '--cmd', 'doctor']);
     assert.equal(h1.status, 1);
     assert.equal(h1.json.error.code, 'E-agentcut-v2-006');
 
-    // Host metachar -> E-agentcut-v2-006
     const h2 = runCli(['remote', '--host', 'vps;whoami', '--cmd', 'doctor']);
     assert.equal(h2.status, 1);
     assert.equal(h2.json.error.code, 'E-agentcut-v2-006');
 
-    // Traversal in remote-workdir -> E-agentcut-v2-005
     const p1 = runCli(['remote', '--host', 'vps-cloud', '--remote-workdir', '../../etc', '--cmd', 'doctor']);
     assert.equal(p1.status, 2);
     assert.equal(p1.json.error.code, 'E-agentcut-v2-005');
 
-    // Leading-dash pull -> E-agentcut-v2-005
     const p2 = runCli(['remote', '--host', 'vps-cloud', '--pull', '-rf', '--cmd', 'doctor']);
     assert.equal(p2.status, 2);
     assert.equal(p2.json.error.code, 'E-agentcut-v2-005');
 
-    // Shell metachar in --cmd -> E-agentcut-v2-005
     const c1 = runCli(['remote', '--host', 'vps-cloud', '--cmd', 'doctor; rm -rf /']);
     assert.equal(c1.status, 2);
     assert.equal(c1.json.error.code, 'E-agentcut-v2-005');
 
-    // Disallowed subcommand -> E-agentcut-v2-003
     const c2 = runCli(['remote', '--host', 'vps-cloud', '--cmd', 'keys ls']);
     assert.equal(c2.status, 2);
     assert.equal(c2.json.error.code, 'E-agentcut-v2-003');
 
-    // Safe dry-run
-    const ok = runCli(['remote', '--host', 'vps-cloud', '--cmd', 'doctor --json', '--dry-run']);
+    // Regression: absolute path /etc/passwd and ~/secret in --cmd -> E-agentcut-v2-005
+    const absCmd = runCli(['remote', '--host', 'vps-cloud', '--cmd', 'inspect /etc/passwd']);
+    assert.equal(absCmd.status, 2);
+    assert.equal(absCmd.json.error.code, 'E-agentcut-v2-005');
+
+    const homeCmd = runCli(['remote', '--host', 'vps-cloud', '--cmd', 'inspect ~/.ssh/id_rsa']);
+    assert.equal(homeCmd.status, 2);
+    assert.equal(homeCmd.json.error.code, 'E-agentcut-v2-005');
+
+    // Regression: uploaded .json plan with absolute /etc/passwd or ../escape -> E-agentcut-v2-005
+    const badPlanAbs = path.join(WORK_DIR, 'remote-bad-abs.json');
+    fs.writeFileSync(badPlanAbs, JSON.stringify({ clips: [{ src: '/etc/passwd' }] }));
+    const upAbs = runCli([
+      'remote', '--host', 'vps-cloud', '--upload', badPlanAbs, '--cmd', 'compose --plan remote-bad-abs.json --out out.mp4', '--dry-run',
+    ]);
+    assert.equal(upAbs.status, 2);
+    assert.equal(upAbs.json.error.code, 'E-agentcut-v2-005');
+
+    const badPlanTrav = path.join(WORK_DIR, 'remote-bad-trav.json');
+    fs.writeFileSync(badPlanTrav, JSON.stringify({ voiceover: '../secret.wav', clips: [{ src: 'clip.mp4' }] }));
+    const upTrav = runCli([
+      'remote', '--host', 'vps-cloud', '--upload', badPlanTrav, '--cmd', 'compose --plan remote-bad-trav.json --out out.mp4', '--dry-run',
+    ]);
+    assert.equal(upTrav.status, 2);
+    assert.equal(upTrav.json.error.code, 'E-agentcut-v2-005');
+
+    // Safe relative JSON plan passes dry-run
+    const okPlan = path.join(WORK_DIR, 'remote-ok.json');
+    fs.writeFileSync(okPlan, JSON.stringify({ clips: [{ src: 'clip.mp4' }], music: { src: 'bed.wav' } }));
+    const ok = runCli([
+      'remote', '--host', 'vps-cloud', '--upload', okPlan, '--cmd', 'compose --plan remote-ok.json --out out.mp4', '--dry-run',
+    ]);
     assert.equal(ok.status, 0, ok.stdout);
     const ddIdx = ok.json.ssh_args.indexOf('--');
     assert.ok(ddIdx !== -1 && ok.json.ssh_args[ddIdx + 1] === 'vps-cloud');
   });
 
-  test('redactUrl & redactText handle adjacent single-quoted URLs, uppercase, apostrophes & userinfo; downloadToFile separates 006 vs 005', async () => {
-    // Adjacent single-quoted URLs must NEVER merge and BOTH secrets must be redacted
-    const adj = "'https://a.example/x?api_key=123''https://b.example/y?token=456'";
-    const adjOut = redactText(adj);
-    assert.equal(adjOut, "'https://a.example/x?api_key=REDACTED''https://b.example/y?token=REDACTED'");
+  test('redactUrl strips #access_token fragments; redactText, exec redaction, fetchJson & downloadToFile error codes hold', async () => {
+    // Fragment stripping regression
+    const withFrag = redactUrl('https://u:p@cdn.example/v.mp4?api_key=k1&ok=1#access_token=fragsecret999');
+    assert.equal(withFrag, 'https://***@cdn.example/v.mp4?api_key=REDACTED&ok=1');
+    assert.ok(!withFrag.includes('fragsecret999') && !withFrag.includes('#'));
+
+    // Adjacent single-quoted URLs must NEVER merge
+    const adj = "'https://a.example/x?api_key=123#token=aaa''https://b.example/y?token=456#secret=bbb'";
+    assert.equal(
+      redactText(adj),
+      "'https://a.example/x?api_key=REDACTED''https://b.example/y?token=REDACTED'",
+    );
 
     const commaAdj = "'https://a.example/p?key=1','https://b.example/q?secret=2'";
     assert.equal(
@@ -845,26 +1006,53 @@ describe('AC-05: Local Studio Security, Multi-Agent Skills, Keys Guard, Remote I
       "'https://a.example/p?key=REDACTED','https://b.example/q?secret=REDACTED'",
     );
 
-    // Uppercase scheme + userinfo + apostrophe inside URL + multiple sensitive keys
-    const tricky = "Fetch HTTPS://alice:p4ss@Example.com/o'reilly?API_KEY=abc&sig=def&safe=ok now";
+    const tricky = "Fetch HTTPS://alice:p4ss@Example.com/o'reilly?API_KEY=abc&sig=def&safe=ok#access_token=zzz now";
     const trickyOut = redactText(tricky);
-    assert.ok(trickyOut.includes('https://***@example.com/o\'reilly?API_KEY=REDACTED&sig=REDACTED&safe=ok'), trickyOut);
-    assert.ok(!trickyOut.includes('p4ss') && !trickyOut.includes('abc') && !trickyOut.includes('def'));
+    assert.ok(trickyOut.includes("https://***@example.com/o'reilly?API_KEY=REDACTED&sig=REDACTED&safe=ok"), trickyOut);
+    assert.ok(!trickyOut.includes('p4ss') && !trickyOut.includes('abc') && !trickyOut.includes('def') && !trickyOut.includes('zzz'));
 
-    assert.equal(
-      redactUrl('https://user:pw@cdn.example/v.mp4?auth=xyz&cred=999&v=1'),
-      'https://***@cdn.example/v.mp4?auth=REDACTED&cred=REDACTED&v=1',
-    );
-
-    // downloadToFile error separation: network/HTTP -> E-agentcut-v2-006 (redacted), disk -> E-agentcut-v2-005
+    // Subprocess stderr redaction before truncation
     await assert.rejects(
       () =>
-        downloadToFile('https://u:p@api.example/x?api_key=topsecret', path.join(WORK_DIR, 'net-fail.bin'), {
+        runCmd(process.execPath, [
+          '-e',
+          'process.stderr.write("boom https://bob:pw99@api.example/x?token=topsecret99#access_token=frag88"); process.exit(1);',
+        ]),
+      (err) => {
+        assert.ok(!err.message.includes('topsecret99') && !err.message.includes('pw99') && !err.message.includes('frag88'));
+        assert.ok(!err.detail.stderr.includes('topsecret99') && !err.detail.stderr.includes('frag88'));
+        return true;
+      },
+    );
+
+    // fetchJson wraps body-read errors strictly as E-agentcut-v2-006
+    await assert.rejects(
+      () =>
+        fetchJson('https://api.example/search?api_key=hide123', {
+          fetchImpl: async () => ({
+            ok: true,
+            status: 200,
+            text: async () => {
+              throw new Error('socket reset');
+            },
+          }),
+        }),
+      (err) => {
+        assert.equal(err.code, 'E-agentcut-v2-006');
+        assert.ok(!err.message.includes('hide123'));
+        return true;
+      },
+    );
+
+    // downloadToFile separates network -> E-agentcut-v2-006 vs disk -> E-agentcut-v2-005
+    await assert.rejects(
+      () =>
+        downloadToFile('https://u:p@api.example/x?api_key=topsecret#access_token=frag', path.join(WORK_DIR, 'net-fail.bin'), {
           fetchImpl: async () => ({ ok: false, status: 503, statusText: 'Unavailable' }),
         }),
       (err) => {
         assert.equal(err.code, 'E-agentcut-v2-006');
-        assert.ok(!err.message.includes('topsecret') && !err.message.includes(':p@'));
+        assert.ok(!err.message.includes('topsecret') && !err.message.includes(':p@') && !err.message.includes('frag'));
         return true;
       },
     );
@@ -876,13 +1064,9 @@ describe('AC-05: Local Studio Security, Multi-Agent Skills, Keys Guard, Remote I
         downloadToFile('https://api.example/ok?token=hide', dirAsFile, {
           fetchImpl: async () => ({ ok: true, status: 200, arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer }),
         }),
-      (err) => {
-        assert.equal(err.code, 'E-agentcut-v2-005');
-        return true;
-      },
+      (err) => err.code === 'E-agentcut-v2-005',
     );
 
-    // Direct unit check on guardNotOverwriteSource hardlink refusal
     const srcA = path.join(WORK_DIR, 'guard-src.txt');
     const hlA = path.join(WORK_DIR, 'guard-hl.txt');
     fs.writeFileSync(srcA, 'immutable');

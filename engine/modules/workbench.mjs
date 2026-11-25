@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { AgentCutError, ERROR_CODES } from '../core/errors.mjs';
-import { ensureContainedNonSymlink, safeWriteText } from '../core/paths.mjs';
+import { ensureContainedNonSymlink, ensureDirSafe, safeWriteText } from '../core/paths.mjs';
 import { getReviewStatus } from './quality.mjs';
 
 const STUDIO_BIND_HOST = '127.0.0.1';
@@ -26,19 +26,22 @@ const MIME_MAP = Object.freeze({
 
 export function loadProjectComments(projectDir) {
   const absProj = path.resolve(projectDir);
-  const filePath = path.join(absProj, 'review', 'comments.json');
+  // Enforce non-symlink containment before reading review/comments.json
+  const filePath = ensureContainedNonSymlink(path.join('review', 'comments.json'), absProj);
   try {
     const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
     return Array.isArray(parsed?.comments) ? parsed.comments : [];
-  } catch {
-    return [];
+  } catch (err) {
+    if (err instanceof AgentCutError) throw err;
+    if (err.code === 'ENOENT') return [];
+    throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Cannot read project comments: ${err.message}`);
   }
 }
 
 export function saveProjectComments(projectDir, comments) {
   const absProj = path.resolve(projectDir);
-  fs.mkdirSync(path.join(absProj, 'review'), { recursive: true });
   const filePath = ensureContainedNonSymlink(path.join('review', 'comments.json'), absProj);
+  ensureDirSafe(path.join(absProj, 'review'), absProj);
   safeWriteText(filePath, `${JSON.stringify({ version: '2.0.0', comments }, null, 2)}\n`, { rootDir: absProj });
   return filePath;
 }
@@ -48,32 +51,38 @@ function timingSafeCompare(candidate, expected) {
   const a = Buffer.from(candidate, 'utf8');
   const b = Buffer.from(expected, 'utf8');
   if (a.length !== b.length) {
-    // Compare against dummy equal-length buffer to keep work uniform
     crypto.timingSafeEqual(b, b);
     return false;
   }
   return crypto.timingSafeEqual(a, b);
 }
 
-function parseCookies(header) {
+function parseCookiesStrict(header) {
   const map = {};
-  for (const part of String(header || '').split(';')) {
+  if (!header) return map;
+  for (const part of String(header).split(';')) {
     const eq = part.indexOf('=');
     if (eq > 0) {
-      map[part.slice(0, eq).trim()] = decodeURIComponent(part.slice(eq + 1).trim());
+      const k = part.slice(0, eq).trim();
+      const rawVal = part.slice(eq + 1).trim();
+      try {
+        map[k] = decodeURIComponent(rawVal);
+      } catch {
+        throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'Malformed percent-encoding in Cookie header');
+      }
     }
   }
   return map;
 }
 
 function extractToken(req, urlObj) {
+  const cookies = parseCookiesStrict(req.headers.cookie);
   const auth = req.headers.authorization;
   if (typeof auth === 'string' && auth.startsWith('Bearer ')) {
     return auth.slice(7).trim();
   }
   const qTok = urlObj.searchParams.get('token');
   if (qTok) return qTok;
-  const cookies = parseCookies(req.headers.cookie);
   if (cookies.agentcut_token) return cookies.agentcut_token;
   return null;
 }
@@ -135,7 +144,7 @@ function renderStudioHtml(port) {
     .badges { display: flex; flex-wrap: wrap; gap: 6px; }
     .badge { display: inline-block; padding: 4px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #1e293b; color: #e2e8f0; }
     .badge.stamped { background: var(--ok); color: #ecfeff; }
-    .badge.stale { background: var(--err); color: #fef2f2; }
+    .badge.stale, .badge.invalid { background: var(--err); color: #fef2f2; }
     .badge.pending { background: #334155; color: #cbd5e1; }
     video { width: 100%; max-height: 560px; border-radius: 8px; background: #020617; }
     img.sheet { width: 100%; border-radius: 8px; margin-top: 10px; border: 1px solid var(--border); }
@@ -313,39 +322,57 @@ export async function createStudioServer({ projectDir, port = STUDIO_DEFAULT_POR
   };
 
   const server = http.createServer(async (req, res) => {
-    const allowedHosts = new Set([`${STUDIO_BIND_HOST}:${actualPort}`, `localhost:${actualPort}`]);
-    const allowedOrigins = new Set([`http://${STUDIO_BIND_HOST}:${actualPort}`, `http://localhost:${actualPort}`]);
-
-    // 1. Host header check (blocks DNS rebinding)
-    const reqHost = String(req.headers.host || '').toLowerCase();
-    if (!allowedHosts.has(reqHost)) {
-      return sendJson(res, 403, {
-        ok: false,
-        error: { code: ERROR_CODES.INPUT_INVALID, message: 'Forbidden Host header' },
-      });
-    }
-
-    // 2. Origin header check (blocks CSRF)
-    const reqOrigin = req.headers.origin;
-    if (reqOrigin !== undefined && !allowedOrigins.has(String(reqOrigin).toLowerCase())) {
-      return sendJson(res, 403, {
-        ok: false,
-        error: { code: ERROR_CODES.INPUT_INVALID, message: 'Forbidden Origin header' },
-      });
-    }
-
-    const urlObj = new URL(req.url || '/', `http://${STUDIO_BIND_HOST}:${actualPort}`);
-
-    // 3. Constant-time session token check
-    const providedToken = extractToken(req, urlObj);
-    if (!providedToken || !timingSafeCompare(providedToken, sessionToken)) {
-      return sendJson(res, 401, {
-        ok: false,
-        error: { code: ERROR_CODES.INPUT_INVALID, message: 'Unauthorized: missing or invalid session token' },
-      });
-    }
-
     try {
+      const allowedHosts = new Set([`${STUDIO_BIND_HOST}:${actualPort}`, `localhost:${actualPort}`]);
+      const allowedOrigins = new Set([`http://${STUDIO_BIND_HOST}:${actualPort}`, `http://localhost:${actualPort}`]);
+
+      // 1. Host header check (blocks DNS rebinding)
+      const reqHost = String(req.headers.host || '').toLowerCase();
+      if (!allowedHosts.has(reqHost)) {
+        return sendJson(res, 403, {
+          ok: false,
+          error: { code: ERROR_CODES.INPUT_INVALID, message: 'Forbidden Host header' },
+        });
+      }
+
+      // 2. Origin header check (blocks CSRF)
+      const reqOrigin = req.headers.origin;
+      if (reqOrigin !== undefined && !allowedOrigins.has(String(reqOrigin).toLowerCase())) {
+        return sendJson(res, 403, {
+          ok: false,
+          error: { code: ERROR_CODES.INPUT_INVALID, message: 'Forbidden Origin header' },
+        });
+      }
+
+      // 3. Parse URL safely (return 400 on malformed URL or invalid percent-encoding)
+      let urlObj;
+      try {
+        urlObj = new URL(req.url || '/', `http://${STUDIO_BIND_HOST}:${actualPort}`);
+        decodeURIComponent(urlObj.pathname);
+      } catch {
+        return sendJson(res, 400, {
+          ok: false,
+          error: { code: ERROR_CODES.INPUT_INVALID, message: 'Malformed request URL' },
+        });
+      }
+
+      // 4. Constant-time session token check (strict cookie percent-decoding -> 400 on malformed cookie)
+      let providedToken;
+      try {
+        providedToken = extractToken(req, urlObj);
+      } catch (err) {
+        return sendJson(res, 400, {
+          ok: false,
+          error: { code: ERROR_CODES.INPUT_INVALID, message: err.message || 'Malformed request headers' },
+        });
+      }
+      if (!providedToken || !timingSafeCompare(providedToken, sessionToken)) {
+        return sendJson(res, 401, {
+          ok: false,
+          error: { code: ERROR_CODES.INPUT_INVALID, message: 'Unauthorized: missing or invalid session token' },
+        });
+      }
+
       if (req.method === 'GET' && urlObj.pathname === '/') {
         const html = renderStudioHtml(actualPort);
         const hdrs = {
@@ -377,7 +404,15 @@ export async function createStudioServer({ projectDir, port = STUDIO_DEFAULT_POR
       }
 
       if (req.method === 'GET' && urlObj.pathname.startsWith('/api/media/')) {
-        const rawName = decodeURIComponent(urlObj.pathname.slice('/api/media/'.length));
+        let rawName;
+        try {
+          rawName = decodeURIComponent(urlObj.pathname.slice('/api/media/'.length));
+        } catch {
+          return sendJson(res, 400, {
+            ok: false,
+            error: { code: ERROR_CODES.INPUT_INVALID, message: 'Malformed media path encoding' },
+          });
+        }
         if (!rawName || rawName.includes('/') || rawName.includes('\\') || rawName.includes('..')) {
           return sendJson(res, 403, {
             ok: false,
@@ -447,7 +482,15 @@ export async function createStudioServer({ projectDir, port = STUDIO_DEFAULT_POR
       }
 
       if (req.method === 'PATCH' && urlObj.pathname.startsWith('/api/comments/')) {
-        const commentId = decodeURIComponent(urlObj.pathname.slice('/api/comments/'.length));
+        let commentId;
+        try {
+          commentId = decodeURIComponent(urlObj.pathname.slice('/api/comments/'.length));
+        } catch {
+          return sendJson(res, 400, {
+            ok: false,
+            error: { code: ERROR_CODES.INPUT_INVALID, message: 'Malformed comment ID encoding' },
+          });
+        }
         const body = await readJsonBody(req);
         const comments = loadProjectComments(absProj);
         const target = comments.find((c) => c.id === commentId);

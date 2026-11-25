@@ -1,5 +1,6 @@
 // AgentCut v2.0 — Hosts Module: skills, mcp (serve & register), remote (SSH/SCP)
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,7 +12,9 @@ import { startStdioMcpServer } from '../core/mcp-server.mjs';
 import {
   atomicWriteFile,
   ensureContainedNonSymlink,
+  ensureDirSafe,
   guardNotOverwriteSource,
+  publishStagedFile,
   redactText,
   safeWriteText,
   shellQuotePosix,
@@ -47,6 +50,24 @@ const REMOTE_ALLOWED_SUBCOMMANDS = new Set([
 ]);
 
 const REMOTE_METACHAR_RE = /[;&|$`><()\r\n\\]/;
+const PLAN_PATH_KEYS = new Set([
+  'source',
+  'src',
+  'voiceover',
+  'voice',
+  'music',
+  'subtitles',
+  'overlay',
+  'file',
+  'path',
+  'srt',
+  'dict',
+  'script',
+  'boxes',
+  'input',
+  'out',
+]);
+const LOCAL_DISK_ERR_RE = /(permission denied|read-only file system|no space left on device|not a directory|is a directory|cannot create|errno 13|errno 28|errno 30)/i;
 
 function resolveSkillDestinations(target, baseHome) {
   const root = path.resolve(baseHome || os.homedir());
@@ -94,12 +115,10 @@ export function installSkills({ target = 'all', baseHome, dryRun = false } = {})
   const installed = [];
 
   for (const d of dests) {
-    // Reject symlink anywhere along path under baseHome
     ensureContainedNonSymlink(d.rel, root);
     const writtenFiles = [];
     for (const f of files) {
       const destFile = ensureContainedNonSymlink(path.join(d.rel, f.name), root);
-      // Pre-check existing hardlinks/symlinks even on dry-run
       try {
         const st = fs.lstatSync(destFile);
         if (st.isSymbolicLink()) {
@@ -247,6 +266,26 @@ function registerMcpHost({ host = 'all', baseHome, dryRun = false } = {}) {
   return { action: 'register', dry_run: dryRun, registered };
 }
 
+function assertConfinedRemoteArg(value, label) {
+  const trimmed = String(value || '').trim();
+  const stripped = trimmed.startsWith('@') ? trimmed.slice(1) : trimmed;
+  if (!stripped) return;
+  if (stripped.startsWith('/') || stripped.startsWith('~') || stripped.includes('\\')) {
+    throw new AgentCutError(
+      ERROR_CODES.PATH_FORBIDDEN,
+      `Disallowed absolute or home-relative path in ${label}: "${value}"`,
+      { hint: 'Confine remote worker paths to relative paths inside remote_workdir.' },
+    );
+  }
+  const segs = stripped.split('/');
+  if (segs.includes('..') || stripped.includes('..')) {
+    throw new AgentCutError(
+      ERROR_CODES.PATH_FORBIDDEN,
+      `Parent traversal ("..") forbidden in ${label}: "${value}"`,
+    );
+  }
+}
+
 function tokenizeRemoteCmd(cmdStr) {
   if (typeof cmdStr !== 'string' || !cmdStr.trim()) {
     throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'Remote --cmd string is required');
@@ -297,12 +336,52 @@ function tokenizeRemoteCmd(cmdStr) {
       { hint: `Allowed remote subcommands: ${[...REMOTE_ALLOWED_SUBCOMMANDS].join(', ')}` },
     );
   }
-  for (const tok of tokens) {
-    if (tok.includes('..')) {
-      throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Parent traversal forbidden in remote --cmd token: "${tok}"`);
+
+  for (let i = 1; i < tokens.length; i++) {
+    const tok = tokens[i];
+    if (tok.startsWith('--')) {
+      const eq = tok.indexOf('=');
+      if (eq !== -1) {
+        assertConfinedRemoteArg(tok.slice(eq + 1), `remote --cmd (${tok.slice(0, eq)})`);
+      }
+    } else {
+      assertConfinedRemoteArg(tok, 'remote --cmd');
     }
   }
+
   return tokens;
+}
+
+function validateUploadedPlanJson(absLocal) {
+  let parsed;
+  try {
+    parsed = JSON.parse(fs.readFileSync(absLocal, 'utf8'));
+  } catch {
+    throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `Uploaded JSON plan is malformed: ${path.basename(absLocal)}`);
+  }
+
+  function inspectNode(node, currentKey = '') {
+    if (node === null || node === undefined) return;
+    if (typeof node === 'string') {
+      if (PLAN_PATH_KEYS.has(currentKey.toLowerCase())) {
+        assertConfinedRemoteArg(node, `uploaded JSON plan (${currentKey})`);
+      }
+      return;
+    }
+    if (Array.isArray(node)) {
+      for (const item of node) {
+        inspectNode(item, currentKey);
+      }
+      return;
+    }
+    if (typeof node === 'object') {
+      for (const [k, v] of Object.entries(node)) {
+        inspectNode(v, k);
+      }
+    }
+  }
+
+  inspectNode(parsed, '');
 }
 
 function buildBuiltinMcpTools(kernel) {
@@ -604,8 +683,11 @@ export default {
         const uploadOps = [];
         for (const u of uploads) {
           const absLocal = path.resolve(u);
-          if (!fs.existsSync(absLocal)) {
+          if (!fs.existsSync(absLocal) || !fs.statSync(absLocal).isFile()) {
             throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Upload file not found: ${u}`);
+          }
+          if (/\.json$/i.test(absLocal)) {
+            validateUploadedPlanJson(absLocal);
           }
           const base = path.basename(absLocal);
           validateRemotePath(base, 'upload filename', true);
@@ -621,15 +703,22 @@ export default {
         let pullOp = null;
         if (flags.pull) {
           const pullRel = validateRemotePath(String(flags.pull), 'pull path', true);
+          if (pullRel.startsWith('/') || pullRel.startsWith('~')) {
+            throw new AgentCutError(
+              ERROR_CODES.PATH_FORBIDDEN,
+              `Remote --pull path must be relative inside remote_workdir: "${pullRel}"`,
+            );
+          }
           const pullDir = path.resolve(String(flags['pull-dir'] || '.'));
           const leafName = path.basename(pullRel);
           const localDest = ensureContainedNonSymlink(leafName, pullDir);
           guardNotOverwriteSource(localDest, uploadOps.map((o) => o.local));
-          const remoteSrc = pullRel.startsWith('/') ? pullRel : `${remoteWorkdir}/${pullRel}`;
+          const remoteSrc = `${remoteWorkdir}/${pullRel}`;
           validateRemotePath(remoteSrc, 'pull source', true);
           pullOp = {
             remote: remoteSrc,
             local: localDest,
+            leafName,
             pullDir,
             scpArgs: ['-o', 'BatchMode=yes', '--', `${host}:${remoteSrc}`, localDest],
           };
@@ -650,7 +739,6 @@ export default {
           };
         }
 
-        // Execute uploads, remote command, and optional pull
         for (const op of uploadOps) {
           await runCmd('ssh', ['-o', 'BatchMode=yes', '--', host, `mkdir -p ${shellQuotePosix(remoteWorkdir)}`], {
             timeoutMs: 20_000,
@@ -672,13 +760,36 @@ export default {
 
         let pulledFile = null;
         if (pullOp) {
-          fs.mkdirSync(pullOp.pullDir, { recursive: true });
-          await runCmd('scp', pullOp.scpArgs, {
-            timeoutMs: 120_000,
-            timeoutCode: ERROR_CODES.NETWORK_OR_REMOTE,
-            errorCode: ERROR_CODES.NETWORK_OR_REMOTE,
-          });
-          pulledFile = pullOp.local;
+          ensureDirSafe(pullOp.pullDir);
+          // Re-check linked destination before staging SCP pull
+          guardNotOverwriteSource(pullOp.local, uploadOps.map((o) => o.local));
+          const stageDirName = `.agentcut-pull-${process.pid}-${crypto.randomBytes(6).toString('hex')}`;
+          const stageDir = ensureDirSafe(path.join(pullOp.pullDir, stageDirName), pullOp.pullDir);
+          const stagedFile = path.join(stageDir, pullOp.leafName);
+          try {
+            const pullRes = await runCmd('scp', ['-o', 'BatchMode=yes', '--', `${host}:${pullOp.remote}`, stagedFile], {
+              timeoutMs: 120_000,
+              timeoutCode: ERROR_CODES.NETWORK_OR_REMOTE,
+              errorCode: ERROR_CODES.NETWORK_OR_REMOTE,
+              allowFail: true,
+            });
+            if (!pullRes.ok) {
+              const diag = redactText(`${pullRes.stderr}\n${pullRes.stdout}`);
+              const isLocalDisk = LOCAL_DISK_ERR_RE.test(diag) && diag.includes(stagedFile);
+              throw new AgentCutError(
+                isLocalDisk ? ERROR_CODES.PATH_FORBIDDEN : ERROR_CODES.NETWORK_OR_REMOTE,
+                `SCP pull failed: ${diag.slice(-500)}`,
+              );
+            }
+            pulledFile = publishStagedFile(stagedFile, pullOp.local, {
+              rootDir: pullOp.pullDir,
+              sources: uploadOps.map((o) => o.local),
+            });
+          } finally {
+            try {
+              fs.rmSync(stageDir, { recursive: true, force: true });
+            } catch {}
+          }
         }
 
         return {

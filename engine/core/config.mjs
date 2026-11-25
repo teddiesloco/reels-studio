@@ -16,7 +16,11 @@ export function getAgentCutHome() {
 
 export function ensureHomeDir() {
   const home = getAgentCutHome();
-  fs.mkdirSync(home, { recursive: true, mode: 0o700 });
+  try {
+    fs.mkdirSync(home, { recursive: true, mode: 0o700 });
+  } catch (err) {
+    throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Cannot create AgentCut home dir "${home}": ${err.message}`);
+  }
   return home;
 }
 

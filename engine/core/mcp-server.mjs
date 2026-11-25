@@ -2,13 +2,27 @@
 
 import readline from 'node:readline';
 import { asAgentCutError } from './errors.mjs';
+import { redactDeep, redactText } from './paths.mjs';
 
 const SUPPORTED_PROTOCOLS = new Set(['2025-03-26', '2024-11-05']);
 const DEFAULT_PROTOCOL = '2024-11-05';
 
+function sanitizeAgentCutError(ace) {
+  const raw = ace.toJSON();
+  const out = {
+    code: raw.code,
+    message: redactText(raw.message || ''),
+    hint: redactText(raw.hint || ''),
+  };
+  if (raw.detail !== undefined) {
+    out.detail = redactDeep(raw.detail);
+  }
+  return out;
+}
+
 function makeError(id, code, message, data) {
-  const err = { code, message };
-  if (data !== undefined) err.data = data;
+  const err = { code, message: redactText(String(message || '')) };
+  if (data !== undefined) err.data = redactDeep(data);
   return { jsonrpc: '2.0', id: id ?? null, error: err };
 }
 
@@ -80,10 +94,11 @@ export async function handleJsonRpcMessage(msg, ctx) {
           });
     } catch (err) {
       const ace = asAgentCutError(err);
+      const safeErr = sanitizeAgentCutError(ace);
       return isNotification
         ? null
         : makeResult(id, {
-            content: [{ type: 'text', text: JSON.stringify({ ok: false, error: ace.toJSON() }) }],
+            content: [{ type: 'text', text: JSON.stringify({ ok: false, error: safeErr }) }],
             isError: true,
           });
     }
@@ -120,7 +135,8 @@ export async function handleJsonRpcMessage(msg, ctx) {
           });
     } catch (err) {
       const ace = asAgentCutError(err);
-      return isNotification ? null : makeError(id, -32603, ace.message, ace.toJSON());
+      const safeErr = sanitizeAgentCutError(ace);
+      return isNotification ? null : makeError(id, -32603, safeErr.message, safeErr);
     }
   }
 

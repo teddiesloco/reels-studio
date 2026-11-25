@@ -5,7 +5,9 @@ import path from 'node:path';
 import { AgentCutError, ERROR_CODES } from '../core/errors.mjs';
 import { runCmd, whichBin } from '../core/exec.mjs';
 import {
+  ensureDirSafe,
   guardNotOverwriteSource,
+  publishStagedFile,
   safeWriteText,
   withSafeTempDir,
 } from '../core/paths.mjs';
@@ -180,7 +182,6 @@ function scoreWindow(segments) {
   let score = 0;
   const reasons = [];
 
-  // 1. Hook patterns across window
   let hookHits = 0;
   for (const re of HOOK_PATTERNS) {
     if (re.test(text)) hookHits++;
@@ -188,7 +189,6 @@ function scoreWindow(segments) {
   score += Math.min(35, hookHits * 10);
   if (hookHits > 0) reasons.push(`hook_signals:${hookHits}`);
 
-  // 2. Opening 3-second punch
   const openText = segments
     .filter((s) => s.start - segments[0].start <= 3.5)
     .map((s) => s.text)
@@ -200,7 +200,6 @@ function scoreWindow(segments) {
   score += Math.min(25, openHits * 12);
   if (openHits > 0) reasons.push('strong_opening');
 
-  // 3. Pacing sweet spot (2.0 - 4.0 words/sec)
   if (wps >= 2.0 && wps <= 4.0) {
     score += 20;
     reasons.push('optimal_pacing');
@@ -208,13 +207,11 @@ function scoreWindow(segments) {
     score += 10;
   }
 
-  // 4. Clean sentence ending
   if (/[.!?。]$/.test(text)) {
     score += 10;
     reasons.push('clean_ending');
   }
 
-  // 5. Ideal short-form window length bonus (20-45s)
   if (duration >= 18 && duration <= 45) {
     score += 10;
   }
@@ -281,11 +278,10 @@ export default {
             if (!term || typeof replacement !== 'string') continue;
             const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
             const re = new RegExp(escaped, 'gi');
-            const next = spokenText.replace(re, () => {
+            spokenText = spokenText.replace(re, () => {
               replacementsApplied++;
               return replacement;
             });
-            spokenText = next;
           }
         }
 
@@ -299,7 +295,7 @@ export default {
         const srtPath = `${baseNoExt}.srt`;
         const jsonPath = `${baseNoExt}.json`;
 
-        // Protect @script and --dict from being overwritten by audio, srt, or json sidecars
+        // Protect @script, --dict, and linked destinations for audio + srt + json sidecars
         guardNotOverwriteSource(absOut, sources);
         guardNotOverwriteSource(srtPath, sources);
         guardNotOverwriteSource(jsonPath, sources);
@@ -335,12 +331,11 @@ export default {
         }
 
         const voice = flags.voice ? String(flags.voice) : 'vi-VN-HoaiMyNeural';
-        fs.mkdirSync(path.dirname(absOut), { recursive: true });
 
         await withSafeTempDir('agentcut-tts', async (tmpDir) => {
           const tmpOut = path.join(tmpDir, path.basename(absOut));
           await ttsAdapters.get(chosenName).synth({ text: spokenText, voice, outPath: tmpOut, tmpDir });
-          fs.copyFileSync(tmpOut, absOut);
+          publishStagedFile(tmpOut, absOut, { sources });
         });
 
         const probe = await runCmd(
@@ -351,10 +346,11 @@ export default {
         const duration = Number.parseFloat(probe.stdout) || 1.0;
         const segments = splitIntoTimingSegments(spokenText, duration);
 
-        safeWriteText(srtPath, buildSrtFromSegments(segments));
+        safeWriteText(srtPath, buildSrtFromSegments(segments), { sources });
         safeWriteText(
           jsonPath,
           `${JSON.stringify({ provider: chosenName, voice, duration: Number(duration.toFixed(3)), segments }, null, 2)}\n`,
+          { sources },
         );
 
         return {
@@ -451,7 +447,7 @@ export default {
           };
         }
 
-        fs.mkdirSync(outDir, { recursive: true });
+        ensureDirSafe(outDir);
         const jsonOut = guardNotOverwriteSource(path.join(outDir, 'transcript.json'), sources);
         const srtOut = guardNotOverwriteSource(path.join(outDir, 'transcript.srt'), sources);
 
@@ -463,8 +459,8 @@ export default {
           segments,
           script_coverage: scriptCoverage,
         };
-        safeWriteText(jsonOut, `${JSON.stringify(payload, null, 2)}\n`, { rootDir: outDir });
-        safeWriteText(srtOut, buildSrtFromSegments(segments), { rootDir: outDir });
+        safeWriteText(jsonOut, `${JSON.stringify(payload, null, 2)}\n`, { rootDir: outDir, sources });
+        safeWriteText(srtOut, buildSrtFromSegments(segments), { rootDir: outDir, sources });
 
         return {
           out: outDir,
@@ -542,7 +538,9 @@ export default {
         let outPath = null;
         if (flags.out) {
           outPath = guardNotOverwriteSource(String(flags.out), [absIn]);
-          safeWriteText(outPath, `${JSON.stringify({ source: absIn, top, min_sec: minSec, max_sec: maxSec, clips: selected }, null, 2)}\n`);
+          safeWriteText(outPath, `${JSON.stringify({ source: absIn, top, min_sec: minSec, max_sec: maxSec, clips: selected }, null, 2)}\n`, {
+            sources: [absIn],
+          });
         }
 
         return {

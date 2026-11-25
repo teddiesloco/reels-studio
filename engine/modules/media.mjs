@@ -8,15 +8,68 @@ import { runCmd, whichBin } from '../core/exec.mjs';
 import {
   atomicWriteFile,
   ensureContainedNonSymlink,
+  ensureDirSafe,
   guardNotOverwriteSource,
+  publishStagedFile,
   redactText,
   redactUrl,
   safeWriteText,
   sha256File,
+  withSafeTempDir,
 } from '../core/paths.mjs';
 
 const HTTP_URL_RE = /^https?:\/\//i;
 const REGION_RE = /^\d+,\d+,\d+,\d+$/;
+const DISK_ERR_RE = /(permission denied|read-only file system|no space left on device|unable to open for writing|cannot create directory|not a directory|is a directory|errno 13|errno 28|errno 30|eacces|eperm|enospc|erofs)/i;
+
+export async function fetchJson(url, opts = {}) {
+  const { timeoutMs = 20_000, headers = {}, fetchImpl = fetch, label = 'remote service' } = opts;
+  const safeUrl = redactUrl(url);
+
+  let resp;
+  try {
+    resp = await fetchImpl(url, {
+      headers: { 'User-Agent': 'AgentCut/2.0 (MIT; open-source)', ...headers },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (err) {
+    throw new AgentCutError(
+      ERROR_CODES.NETWORK_OR_REMOTE,
+      `${label} request failed for ${safeUrl}: ${redactText(err?.message || String(err))}`,
+      { exitCode: 1 },
+    );
+  }
+
+  if (!resp || !resp.ok) {
+    const status = resp ? `${resp.status} ${resp.statusText || ''}`.trim() : 'no response';
+    throw new AgentCutError(
+      ERROR_CODES.NETWORK_OR_REMOTE,
+      `${label} returned HTTP ${status} for ${safeUrl}`,
+      { exitCode: 1 },
+    );
+  }
+
+  let bodyText;
+  try {
+    bodyText = await resp.text();
+  } catch (err) {
+    throw new AgentCutError(
+      ERROR_CODES.NETWORK_OR_REMOTE,
+      `${label} response read failed for ${safeUrl}: ${redactText(err?.message || String(err))}`,
+      { exitCode: 1 },
+    );
+  }
+
+  try {
+    return JSON.parse(bodyText);
+  } catch (err) {
+    throw new AgentCutError(
+      ERROR_CODES.NETWORK_OR_REMOTE,
+      `${label} returned invalid JSON for ${safeUrl}: ${redactText(err?.message || String(err))}`,
+      { exitCode: 1 },
+    );
+  }
+}
 
 export async function downloadToFile(url, destPath, opts = {}) {
   const { timeoutMs = 20_000, headers = {}, fetchImpl = fetch } = opts;
@@ -166,13 +219,19 @@ function parseRegions(rawRegions) {
 }
 
 function loadRedactionRegistry(projectDir) {
-  const regPath = path.join(path.resolve(projectDir), 'review', 'redaction.json');
+  const absProj = path.resolve(projectDir);
+  const regPath = ensureContainedNonSymlink(path.join('review', 'redaction.json'), absProj);
   try {
     const parsed = JSON.parse(fs.readFileSync(regPath, 'utf8'));
     if (parsed && typeof parsed === 'object' && parsed.files && typeof parsed.files === 'object') {
       return { regPath, data: parsed };
     }
-  } catch {}
+  } catch (err) {
+    if (err instanceof AgentCutError) throw err;
+    if (err.code !== 'ENOENT') {
+      throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Cannot read redaction registry: ${err.message}`);
+    }
+  }
   return { regPath, data: { version: '2.0.0', files: {} } };
 }
 
@@ -195,23 +254,7 @@ async function searchWikimedia(query, limit, fetchImpl = fetch) {
     format: 'json',
   });
   const url = `https://commons.wikimedia.org/w/api.php?${params.toString()}`;
-  let resp;
-  try {
-    resp = await fetchImpl(url, {
-      headers: { 'User-Agent': 'AgentCut/2.0 (MIT; open-source)' },
-      signal: AbortSignal.timeout(20_000),
-    });
-  } catch (err) {
-    throw new AgentCutError(
-      ERROR_CODES.NETWORK_OR_REMOTE,
-      `Wikimedia query failed: ${redactText(err?.message || String(err))}`,
-      { exitCode: 1 },
-    );
-  }
-  if (!resp.ok) {
-    throw new AgentCutError(ERROR_CODES.NETWORK_OR_REMOTE, `Wikimedia returned HTTP ${resp.status}`, { exitCode: 1 });
-  }
-  const payload = await resp.json();
+  const payload = await fetchJson(url, { fetchImpl, label: 'Wikimedia' });
   const pages = Object.values(payload?.query?.pages || {});
   const items = [];
   for (const page of pages) {
@@ -240,19 +283,7 @@ async function searchPexels(query, limit, orientation, apiKey, fetchImpl = fetch
   });
   if (orientation) params.set('orientation', orientation);
   const url = `https://api.pexels.com/videos/search?${params.toString()}`;
-  let resp;
-  try {
-    resp = await fetchImpl(url, {
-      headers: { Authorization: apiKey, 'User-Agent': 'AgentCut/2.0 (MIT)' },
-      signal: AbortSignal.timeout(20_000),
-    });
-  } catch (err) {
-    throw new AgentCutError(ERROR_CODES.NETWORK_OR_REMOTE, `Pexels request failed: ${redactText(err?.message || '')}`);
-  }
-  if (!resp.ok) {
-    throw new AgentCutError(ERROR_CODES.NETWORK_OR_REMOTE, `Pexels HTTP ${resp.status}`);
-  }
-  const data = await resp.json();
+  const data = await fetchJson(url, { headers: { Authorization: apiKey }, fetchImpl, label: 'Pexels' });
   return (data.videos || []).slice(0, limit).map((v) => {
     const file = (v.video_files || []).sort((a, b) => (b.width || 0) - (a.width || 0))[0];
     return {
@@ -276,19 +307,7 @@ async function searchPixabay(query, limit, apiKey, fetchImpl = fetch) {
     per_page: String(Math.min(Math.max(limit, 3), 20)),
   });
   const url = `https://pixabay.com/api/videos/?${params.toString()}`;
-  let resp;
-  try {
-    resp = await fetchImpl(url, {
-      headers: { 'User-Agent': 'AgentCut/2.0 (MIT)' },
-      signal: AbortSignal.timeout(20_000),
-    });
-  } catch (err) {
-    throw new AgentCutError(ERROR_CODES.NETWORK_OR_REMOTE, `Pixabay request failed: ${redactText(err?.message || '')}`);
-  }
-  if (!resp.ok) {
-    throw new AgentCutError(ERROR_CODES.NETWORK_OR_REMOTE, `Pixabay HTTP ${resp.status}`);
-  }
-  const data = await resp.json();
+  const data = await fetchJson(url, { fetchImpl, label: 'Pixabay' });
   return (data.hits || []).slice(0, limit).map((h) => {
     const file = h.videos?.medium || h.videos?.small || h.videos?.large;
     return {
@@ -312,7 +331,7 @@ export default {
   needs: ['env'],
 
   register(api) {
-    api.registerService('media', { downloadToFile, extractLoudnormJson, parseSilences, parseScenes });
+    api.registerService('media', { fetchJson, downloadToFile, extractLoudnormJson, parseSilences, parseScenes });
 
     api.registerCommand({
       name: 'fetch',
@@ -332,7 +351,7 @@ export default {
           throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--frames must be an integer between 0 and 30');
         }
 
-        fs.mkdirSync(outDir, { recursive: true });
+        ensureDirSafe(outDir);
 
         if (HTTP_URL_RE.test(source)) {
           let parsedUrl;
@@ -342,24 +361,38 @@ export default {
             throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Malformed URL: ${redactText(source)}`);
           }
           const safeUrl = redactUrl(parsedUrl.toString());
-          const mediaDir = path.join(outDir, 'media');
-          fs.mkdirSync(mediaDir, { recursive: true });
+          const mediaDir = ensureDirSafe(path.join(outDir, 'media'), outDir);
+          const metaDest = guardNotOverwriteSource(path.join(outDir, 'meta.json'), []);
 
           const ytdlp = whichBin(['yt-dlp']);
           let downloaded = null;
           if (ytdlp && !/\.(mp4|mov|webm|mp3|wav|jpg|jpeg|png|txt|json|srt)(\?|$)/i.test(parsedUrl.pathname)) {
-            const template = path.join(mediaDir, 'source.%(ext)s');
-            await runCmd(ytdlp, ['--no-playlist', '-o', template, source], {
-              timeoutMs: 90_000,
-              timeoutCode: ERROR_CODES.NETWORK_OR_REMOTE,
-              errorCode: ERROR_CODES.NETWORK_OR_REMOTE,
+            await withSafeTempDir('agentcut-ytdlp', async (tmpDir) => {
+              const template = path.join(tmpDir, 'source.%(ext)s');
+              const res = await runCmd(ytdlp, ['--no-playlist', '-o', template, source], {
+                timeoutMs: 90_000,
+                timeoutCode: ERROR_CODES.NETWORK_OR_REMOTE,
+                errorCode: ERROR_CODES.NETWORK_OR_REMOTE,
+                allowFail: true,
+              });
+              if (!res.ok) {
+                const errText = redactText(`${res.stderr}\n${res.stdout}`);
+                const code = DISK_ERR_RE.test(errText)
+                  ? ERROR_CODES.PATH_FORBIDDEN
+                  : ERROR_CODES.NETWORK_OR_REMOTE;
+                throw new AgentCutError(code, `yt-dlp failed for ${safeUrl}: ${errText.slice(-500)}`);
+              }
+              const found = fs.readdirSync(tmpDir).filter((f) => f.startsWith('source.'));
+              if (found.length) {
+                const target = ensureContainedNonSymlink(path.join('media', found[0]), outDir);
+                downloaded = publishStagedFile(path.join(tmpDir, found[0]), target, { rootDir: outDir });
+              }
             });
-            const found = fs.readdirSync(mediaDir).filter((f) => f.startsWith('source.'));
-            downloaded = found.length ? path.join(mediaDir, found[0]) : null;
           } else {
             const rawLeaf = path.basename(parsedUrl.pathname) || 'source.bin';
             const cleanLeaf = rawLeaf.replace(/[^A-Za-z0-9._-]/g, '_') || 'source.bin';
             const dest = ensureContainedNonSymlink(path.join('media', cleanLeaf), outDir);
+            guardNotOverwriteSource(dest, []);
             const dl = await downloadToFile(source, dest, { timeoutMs: 60_000 });
             downloaded = dl.path;
           }
@@ -371,7 +404,7 @@ export default {
             media: downloaded,
             frames: [],
           };
-          const metaPath = safeWriteText(path.join(outDir, 'meta.json'), `${JSON.stringify(meta, null, 2)}\n`, {
+          const metaPath = safeWriteText(metaDest, `${JSON.stringify(meta, null, 2)}\n`, {
             rootDir: outDir,
           });
           return { out: outDir, meta: metaPath, media: downloaded, source_url: safeUrl };
@@ -384,7 +417,7 @@ export default {
         const st = fs.statSync(absSrc);
 
         if (st.isDirectory()) {
-          const files = fs
+          const folderFiles = fs
             .readdirSync(absSrc, { withFileTypes: true })
             .filter((d) => d.isFile())
             .map((d) => {
@@ -392,31 +425,40 @@ export default {
               const fst = fs.statSync(p);
               return { name: d.name, path: p, size_bytes: fst.size };
             });
+          const metaDest = guardNotOverwriteSource(
+            path.join(outDir, 'meta.json'),
+            [absSrc, ...folderFiles.map((f) => f.path)],
+          );
           const meta = {
             source_type: 'folder',
             source_dir: absSrc,
             fetched_at: new Date().toISOString(),
-            files,
+            files: folderFiles,
           };
-          const metaPath = safeWriteText(path.join(outDir, 'meta.json'), `${JSON.stringify(meta, null, 2)}\n`, {
+          const metaPath = safeWriteText(metaDest, `${JSON.stringify(meta, null, 2)}\n`, {
             rootDir: outDir,
+            sources: folderFiles.map((f) => f.path),
           });
-          return { out: outDir, meta: metaPath, files_count: files.length, files };
+          return { out: outDir, meta: metaPath, files_count: folderFiles.length, files: folderFiles };
         }
 
-        // Local single file: copy into out/media without touching source
-        const mediaDir = path.join(outDir, 'media');
-        fs.mkdirSync(mediaDir, { recursive: true });
-        const destFile = path.join(mediaDir, path.basename(absSrc));
+        // Local single file: protect source against overwriting media copy, meta.json, and all extracted frames
+        const metaDest = guardNotOverwriteSource(path.join(outDir, 'meta.json'), [absSrc]);
+        ensureDirSafe(path.join(outDir, 'media'), outDir);
+        const destFile = ensureContainedNonSymlink(path.join('media', path.basename(absSrc)), outDir);
         guardNotOverwriteSource(destFile, [absSrc]);
-        const buf = fs.readFileSync(absSrc);
-        atomicWriteFile(destFile, buf, { rootDir: outDir, rejectHardlink: true });
+
+        let buf;
+        try {
+          buf = fs.readFileSync(absSrc);
+        } catch (err) {
+          throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Cannot read source file "${absSrc}": ${err.message}`);
+        }
+        atomicWriteFile(destFile, buf, { rootDir: outDir, rejectHardlink: true, sources: [absSrc] });
 
         const frames = [];
         if (framesCount > 0 && /\.(mp4|mov|mkv|webm|avi)$/i.test(absSrc)) {
-          const framesDir = path.join(outDir, 'frames');
-          fs.mkdirSync(framesDir, { recursive: true });
-          const pattern = path.join(framesDir, 'frame-%02d.jpg');
+          ensureDirSafe(path.join(outDir, 'frames'), outDir);
           const probe = await runCmd(
             'ffprobe',
             ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', destFile],
@@ -424,16 +466,27 @@ export default {
           );
           const dur = Number.parseFloat(probe.stdout) || 3;
           const fpsRate = (framesCount / Math.max(dur, 0.5)).toFixed(4);
-          const res = await runCmd(
-            'ffmpeg',
-            ['-y', '-hide_banner', '-loglevel', 'error', '-i', destFile, '-vf', `fps=${fpsRate}`, '-vframes', String(framesCount), pattern],
-            { allowFail: true, timeoutMs: 30_000 },
-          );
-          if (res.ok) {
-            for (const f of fs.readdirSync(framesDir).sort()) {
-              frames.push(path.join(framesDir, f));
+
+          await withSafeTempDir('agentcut-fetch-frames', async (tmpDir) => {
+            const pattern = path.join(tmpDir, 'frame-%02d.jpg');
+            const res = await runCmd(
+              'ffmpeg',
+              ['-y', '-hide_banner', '-loglevel', 'error', '-i', destFile, '-vf', `fps=${fpsRate}`, '-vframes', String(framesCount), pattern],
+              { allowFail: true, timeoutMs: 30_000 },
+            );
+            if (res.ok) {
+              const extracted = fs.readdirSync(tmpDir).filter((f) => f.endsWith('.jpg')).sort();
+              for (const fname of extracted) {
+                const frameTarget = ensureContainedNonSymlink(path.join('frames', fname), outDir);
+                guardNotOverwriteSource(frameTarget, [absSrc, destFile]);
+                const published = publishStagedFile(path.join(tmpDir, fname), frameTarget, {
+                  rootDir: outDir,
+                  sources: [absSrc, destFile],
+                });
+                frames.push(published);
+              }
             }
-          }
+          });
         }
 
         const meta = {
@@ -444,8 +497,9 @@ export default {
           media: destFile,
           frames,
         };
-        const metaPath = safeWriteText(path.join(outDir, 'meta.json'), `${JSON.stringify(meta, null, 2)}\n`, {
+        const metaPath = safeWriteText(metaDest, `${JSON.stringify(meta, null, 2)}\n`, {
           rootDir: outDir,
+          sources: [absSrc],
         });
         return { out: outDir, meta: metaPath, media: destFile, frames };
       },
@@ -515,25 +569,26 @@ export default {
           scenes = parseScenes(scRes.stderr);
 
           if (!flags['no-sheet'] && flags['out-dir']) {
-            const outDir = path.resolve(String(flags['out-dir']));
-            fs.mkdirSync(outDir, { recursive: true });
-            const sheetPath = path.join(outDir, 'contact-sheet.jpg');
-            guardNotOverwriteSource(sheetPath, [absIn]);
+            const outDir = ensureDirSafe(String(flags['out-dir']));
+            const sheetPath = guardNotOverwriteSource(path.join(outDir, 'contact-sheet.jpg'), [absIn]);
             const fpsRate = (12 / Math.max(duration, 0.5)).toFixed(4);
-            const shRes = await runCmd(
-              'ffmpeg',
-              [
-                '-y', '-hide_banner', '-loglevel', 'error',
-                '-i', absIn,
-                '-vf', `fps=${fpsRate},scale=320:-1,tile=4x3`,
-                '-frames:v', '1',
-                sheetPath,
-              ],
-              { timeoutMs: 45_000, allowFail: true },
-            );
-            if (shRes.ok && fs.existsSync(sheetPath)) {
-              contactSheet = sheetPath;
-            }
+            await withSafeTempDir('agentcut-inspect-sheet', async (tmpDir) => {
+              const tmpSheet = path.join(tmpDir, 'contact-sheet.jpg');
+              const shRes = await runCmd(
+                'ffmpeg',
+                [
+                  '-y', '-hide_banner', '-loglevel', 'error',
+                  '-i', absIn,
+                  '-vf', `fps=${fpsRate},scale=320:-1,tile=4x3`,
+                  '-frames:v', '1',
+                  tmpSheet,
+                ],
+                { timeoutMs: 45_000, allowFail: true },
+              );
+              if (shRes.ok && fs.existsSync(tmpSheet)) {
+                contactSheet = publishStagedFile(tmpSheet, sheetPath, { rootDir: outDir, sources: [absIn] });
+              }
+            });
           }
         }
 
@@ -615,8 +670,7 @@ export default {
         let creditsPath = null;
 
         if (flags.download) {
-          const dlDir = path.resolve(String(flags.download));
-          fs.mkdirSync(dlDir, { recursive: true });
+          const dlDir = ensureDirSafe(String(flags.download));
           for (let i = 0; i < trimmed.length; i++) {
             const item = trimmed[i];
             const ext = item.mime.includes('mp4')
@@ -628,6 +682,7 @@ export default {
                   : '.jpg';
             const fname = `broll-${String(i + 1).padStart(2, '0')}${ext}`;
             const dest = ensureContainedNonSymlink(fname, dlDir);
+            guardNotOverwriteSource(dest, []);
             const res = await downloadToFile(item.raw_url, dest);
             downloaded.push({
               file: res.path,
@@ -691,21 +746,25 @@ export default {
             currentBase = nextBase;
           });
 
-          fs.mkdirSync(path.dirname(absOut), { recursive: true });
           const isImage = /\.(png|jpg|jpeg|webp|bmp)$/i.test(absOut);
-          const ffArgs = [
-            '-y', '-hide_banner', '-loglevel', 'error',
-            '-i', absIn,
-            '-filter_complex', filterParts.join(';'),
-            '-map', '[vout]',
-          ];
-          if (isImage) {
-            ffArgs.push('-frames:v', '1', absOut);
-          } else {
-            ffArgs.push('-map', '0:a?', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'copy', '-movflags', '+faststart', absOut);
-          }
+          await withSafeTempDir('agentcut-redact', async (tmpDir) => {
+            const tmpOut = path.join(tmpDir, path.basename(absOut));
+            const ffArgs = [
+              '-y', '-hide_banner', '-loglevel', 'error',
+              '-i', absIn,
+              '-filter_complex', filterParts.join(';'),
+              '-map', '[vout]',
+            ];
+            if (isImage) {
+              ffArgs.push('-frames:v', '1', tmpOut);
+            } else {
+              ffArgs.push('-map', '0:a?', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'copy', '-movflags', '+faststart', tmpOut);
+            }
 
-          await runCmd('ffmpeg', ffArgs, { timeoutMs: 120_000, errorCode: ERROR_CODES.RENDER_FAILED });
+            await runCmd('ffmpeg', ffArgs, { timeoutMs: 120_000, errorCode: ERROR_CODES.RENDER_FAILED });
+            publishStagedFile(tmpOut, absOut, { sources: [absIn] });
+          });
+
           const digest = sha256File(absOut);
 
           if (flags.project) {

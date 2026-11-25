@@ -82,12 +82,13 @@ export function guardNotOverwriteSource(outPath, sources = []) {
   }
   const absOut = path.resolve(outPath);
 
-  // Also check if outPath is a pre-existing symlink pointing to a source or anywhere unsafe
   let outLstat = null;
   try {
     outLstat = fs.lstatSync(absOut);
-  } catch {
-    // does not exist yet
+  } catch (err) {
+    if (err.code !== 'ENOENT') {
+      throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Cannot inspect output path "${outPath}": ${err.message}`);
+    }
   }
 
   for (const src of sources) {
@@ -101,21 +102,27 @@ export function guardNotOverwriteSource(outPath, sources = []) {
     }
   }
 
-  if (outLstat && outLstat.isSymbolicLink()) {
-    // Resolve symlink target and re-check against all sources
-    try {
-      const linkReal = fs.realpathSync(absOut);
-      for (const src of sources) {
-        if (src && sameFileIdentity(linkReal, src)) {
-          throw new AgentCutError(
-            ERROR_CODES.PATH_FORBIDDEN,
-            `Refusing to overwrite source file through symlink: ${outPath}`,
-            { hint: 'Remove the symlink or choose a fresh output path.' },
-          );
-        }
-      }
-    } catch (err) {
-      if (err instanceof AgentCutError) throw err;
+  // Always refuse linked destinations (symlinks or nlink > 1 hardlinks) or directories
+  if (outLstat) {
+    if (outLstat.isSymbolicLink()) {
+      throw new AgentCutError(
+        ERROR_CODES.PATH_FORBIDDEN,
+        `Refusing to write through symlink destination: ${outPath}`,
+        { hint: 'Remove the symlink or choose a fresh output path.' },
+      );
+    }
+    if (outLstat.isDirectory()) {
+      throw new AgentCutError(
+        ERROR_CODES.PATH_FORBIDDEN,
+        `Output path is an existing directory: ${outPath}`,
+      );
+    }
+    if (outLstat.nlink > 1) {
+      throw new AgentCutError(
+        ERROR_CODES.PATH_FORBIDDEN,
+        `Refusing to clobber hardlinked destination (nlink=${outLstat.nlink}): ${outPath}`,
+        { hint: 'Remove the hardlinked file or write to a new filename.' },
+      );
     }
   }
 
@@ -149,7 +156,6 @@ export function ensureContainedNonSymlink(targetPath, rootDir) {
     );
   }
 
-  // Walk every segment from root to target and reject symlinks
   const segments = rel ? rel.split(path.sep).filter(Boolean) : [];
   let cur = realRoot;
   for (const seg of segments) {
@@ -163,12 +169,12 @@ export function ensureContainedNonSymlink(targetPath, rootDir) {
         throw new AgentCutError(
           ERROR_CODES.PATH_FORBIDDEN,
           `Refusing to traverse or write through symlink: ${cur}`,
-          { hint: 'Remove the symlink before writing.' },
+          { hint: 'Remove the symlink before accessing.' },
         );
       }
     } catch (err) {
       if (err instanceof AgentCutError) throw err;
-      // Non-existent suffix segment is fine to create later
+      // Non-existent suffix segment is fine
     }
   }
 
@@ -181,28 +187,38 @@ export function ensureContainedNonSymlink(targetPath, rootDir) {
   return absTarget;
 }
 
+export function ensureDirSafe(dirPath, rootDir = null) {
+  const absDir = rootDir ? ensureContainedNonSymlink(dirPath, rootDir) : path.resolve(dirPath);
+  try {
+    fs.mkdirSync(absDir, { recursive: true });
+  } catch (err) {
+    throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Failed to create directory "${absDir}": ${err.message}`);
+  }
+  if (rootDir) {
+    ensureContainedNonSymlink(absDir, rootDir);
+  }
+  return absDir;
+}
+
 export function atomicWriteFile(targetPath, data, opts = {}) {
-  const { mode, rejectHardlink = true, rootDir } = opts;
+  const { mode, rejectHardlink = true, rootDir, sources = [] } = opts;
   const absTarget = rootDir
     ? ensureContainedNonSymlink(targetPath, rootDir)
     : path.resolve(targetPath);
 
+  if (sources.length > 0) {
+    guardNotOverwriteSource(absTarget, sources);
+  }
+
   const dir = path.dirname(absTarget);
 
-  // Check existing target before writing
   try {
     const st = fs.lstatSync(absTarget);
     if (st.isSymbolicLink()) {
-      throw new AgentCutError(
-        ERROR_CODES.PATH_FORBIDDEN,
-        `Refusing to overwrite symlink: ${absTarget}`,
-      );
+      throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Refusing to overwrite symlink: ${absTarget}`);
     }
     if (st.isDirectory()) {
-      throw new AgentCutError(
-        ERROR_CODES.PATH_FORBIDDEN,
-        `Target path is a directory: ${absTarget}`,
-      );
+      throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Target path is a directory: ${absTarget}`);
     }
     if (rejectHardlink && st.nlink > 1) {
       throw new AgentCutError(
@@ -218,15 +234,7 @@ export function atomicWriteFile(targetPath, data, opts = {}) {
     }
   }
 
-  try {
-    fs.mkdirSync(dir, { recursive: true });
-  } catch (err) {
-    throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Failed to create parent directory: ${err.message}`);
-  }
-
-  if (rootDir) {
-    ensureContainedNonSymlink(absTarget, rootDir);
-  }
+  ensureDirSafe(dir, rootDir || null);
 
   const tmpName = `.${path.basename(absTarget)}.tmp-${process.pid}-${crypto.randomBytes(6).toString('hex')}`;
   const tmpPath = path.join(dir, tmpName);
@@ -271,6 +279,39 @@ export function atomicWriteFile(targetPath, data, opts = {}) {
   }
 }
 
+export function publishStagedFile(srcTmpFile, destPath, opts = {}) {
+  const { rootDir = null, sources = [], mode } = opts;
+  const absDest = rootDir
+    ? ensureContainedNonSymlink(destPath, rootDir)
+    : path.resolve(destPath);
+
+  guardNotOverwriteSource(absDest, sources);
+
+  const dir = path.dirname(absDest);
+  ensureDirSafe(dir, rootDir);
+
+  const stagePath = path.join(
+    dir,
+    `.${path.basename(absDest)}.tmp-${process.pid}-${crypto.randomBytes(6).toString('hex')}`,
+  );
+  try {
+    fs.copyFileSync(srcTmpFile, stagePath, fs.constants.COPYFILE_EXCL);
+    if (mode !== undefined) {
+      fs.chmodSync(stagePath, mode);
+    }
+    // Re-check destination immediately before atomic rename
+    guardNotOverwriteSource(absDest, sources);
+    fs.renameSync(stagePath, absDest);
+    return absDest;
+  } catch (err) {
+    try {
+      fs.rmSync(stagePath, { force: true });
+    } catch {}
+    if (err instanceof AgentCutError) throw err;
+    throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Failed to finalize output "${absDest}": ${err.message}`);
+  }
+}
+
 export function safeWriteText(targetPath, text, opts = {}) {
   return atomicWriteFile(targetPath, Buffer.from(String(text), 'utf8'), opts);
 }
@@ -282,7 +323,12 @@ export async function withSafeTempDir(prefix, fn) {
   if (!candidate || FFMPEG_UNSAFE_DIR_RE.test(candidate) || !fs.existsSync(candidate)) {
     base = fs.existsSync('/tmp') ? '/tmp' : os.tmpdir();
   }
-  const tmpDir = fs.mkdtempSync(path.join(base, `${safePrefix}-`));
+  let tmpDir;
+  try {
+    tmpDir = fs.mkdtempSync(path.join(base, `${safePrefix}-`));
+  } catch (err) {
+    throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Failed to create temporary workspace: ${err.message}`);
+  }
   try {
     return await fn(tmpDir);
   } finally {
@@ -311,17 +357,18 @@ export function redactUrl(rawUrl) {
           decodedKey = decodeURIComponent(rawKey);
         } catch {}
         if (SENSITIVE_QUERY_KEY_RE.test(decodedKey)) {
-          return eq === -1 ? `${rawKey}=REDACTED` : `${rawKey}=REDACTED`;
+          return `${rawKey}=REDACTED`;
         }
         return pair;
       });
       searchOut = `?${parts.join('&')}`;
     }
 
-    return `${u.protocol}//${authority}${u.pathname}${searchOut}${u.hash}`;
+    // Strip URL fragment (#...) to prevent leaking tokens such as #access_token=...
+    return `${u.protocol}//${authority}${u.pathname}${searchOut}`;
   } catch {
-    // Fallback string redaction for malformed URL-like strings
-    let out = rawUrl.replace(/^(https?:\/\/)([^/@\s]+)@/i, '$1***@');
+    let out = rawUrl.replace(/#.*$/, '');
+    out = out.replace(/^(https?:\/\/)([^/@\s]+)@/i, '$1***@');
     out = out.replace(/([?&])([^=&?#]*?(?:key|token|secret|auth|pass|sig|cred)[^=&?#]*)=([^&#]*)/gi, '$1$2=REDACTED');
     return out;
   }
@@ -334,7 +381,6 @@ const URL_IN_TEXT_RE = /https?:\/\/(?:(?!https?:\/\/)(?!'(?:\s|$|[.,;:\])}]|'?ht
 export function redactText(text) {
   if (typeof text !== 'string' || !text) return text;
   return text.replace(URL_IN_TEXT_RE, (match) => {
-    // Preserve unbalanced trailing sentence punctuation outside URL
     let urlPart = match;
     let suffix = '';
     while (urlPart.length > 0) {
@@ -357,6 +403,21 @@ export function redactText(text) {
     }
     return redactUrl(urlPart) + suffix;
   });
+}
+
+export function redactDeep(value, seen = new WeakSet()) {
+  if (typeof value === 'string') return redactText(value);
+  if (value === null || typeof value !== 'object') return value;
+  if (seen.has(value)) return '[Circular]';
+  seen.add(value);
+  if (Array.isArray(value)) {
+    return value.map((item) => redactDeep(item, seen));
+  }
+  const out = {};
+  for (const [k, v] of Object.entries(value)) {
+    out[k] = redactDeep(v, seen);
+  }
+  return out;
 }
 
 function countChar(str, ch) {
@@ -423,8 +484,12 @@ export function shellQuotePosix(token) {
 }
 
 export function sha256File(filePath) {
-  const buf = fs.readFileSync(filePath);
-  return crypto.createHash('sha256').update(buf).digest('hex');
+  try {
+    const buf = fs.readFileSync(filePath);
+    return crypto.createHash('sha256').update(buf).digest('hex');
+  } catch (err) {
+    throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Cannot read file for SHA-256 "${filePath}": ${err.message}`);
+  }
 }
 
 export function sha256Buffer(buf) {

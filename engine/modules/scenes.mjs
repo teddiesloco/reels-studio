@@ -7,6 +7,7 @@ import { runCmd, whichBin } from '../core/exec.mjs';
 import {
   atomicWriteFile,
   ensureContainedNonSymlink,
+  ensureDirSafe,
   guardNotOverwriteSource,
   safeWriteText,
   withSafeTempDir,
@@ -310,8 +311,7 @@ export default {
           );
         }
 
-        const absDir = path.resolve(dirArg);
-        fs.mkdirSync(absDir, { recursive: true });
+        const absDir = ensureDirSafe(dirArg);
 
         const htmlPath = ensureContainedNonSymlink('scene.html', absDir);
         const tsxPath = ensureContainedNonSymlink('remotion-template.tsx', absDir);

@@ -6,17 +6,21 @@ import { AgentCutError, ERROR_CODES } from '../core/errors.mjs';
 import { runCmd } from '../core/exec.mjs';
 import {
   ensureContainedNonSymlink,
+  ensureDirSafe,
   guardNotOverwriteSource,
+  publishStagedFile,
   safeWriteText,
+  sameFileIdentity,
   sha256File,
   withSafeTempDir,
 } from '../core/paths.mjs';
 import { parseSilences } from './media.mjs';
 import {
-  atomicMoveToOutput,
-  buildLinearLoudnormFilter,
+  applyPass2Loudnorm,
+  DEFAULT_TARGET_LUFS,
   measureLoudness,
   probeMedia,
+  validateTargetLufs,
   writeProvenance,
 } from './video.mjs';
 
@@ -64,19 +68,29 @@ function parseFreezeSegments(stderrText) {
 
 export function getReviewStatus(projectDir) {
   const absProj = path.resolve(projectDir);
-  const gatesPath = path.join(absProj, 'review', 'gates.json');
+  // Enforce non-symlink containment before reading review/gates.json
+  const gatesPath = ensureContainedNonSymlink(path.join('review', 'gates.json'), absProj);
   let stored = { version: '2.0.0', gates: {} };
   if (fs.existsSync(gatesPath)) {
+    let raw;
     try {
-      const parsed = JSON.parse(fs.readFileSync(gatesPath, 'utf8'));
-      if (parsed && typeof parsed === 'object' && parsed.gates) {
+      raw = fs.readFileSync(gatesPath, 'utf8');
+    } catch (err) {
+      throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Cannot read review gates file: ${err.message}`);
+    }
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && parsed.gates && typeof parsed.gates === 'object') {
         stored = parsed;
       }
-    } catch {}
+    } catch {
+      throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `Malformed JSON in ${gatesPath}`);
+    }
   }
 
   const gatesOut = {};
   let hasStale = false;
+  let hasInvalid = false;
   let allFresh = true;
 
   for (const gateName of VALID_GATES) {
@@ -87,12 +101,41 @@ export function getReviewStatus(projectDir) {
       continue;
     }
 
+    const filesArr = Array.isArray(rec.files) ? rec.files : [];
+    const authorNorm = typeof rec.author === 'string' ? rec.author.trim().toLowerCase() : '';
+    const reviewerNorm = typeof rec.reviewer === 'string' ? rec.reviewer.trim().toLowerCase() : '';
+
+    // Reject tampered/empty-files or self-approved records strictly as "invalid"
+    if (filesArr.length === 0 || !authorNorm || !reviewerNorm || authorNorm === reviewerNorm) {
+      hasInvalid = true;
+      allFresh = false;
+      const reason =
+        filesArr.length === 0
+          ? 'empty_files'
+          : !authorNorm || !reviewerNorm
+            ? 'missing_author_or_reviewer'
+            : 'self_approval_forbidden';
+      gatesOut[gateName] = {
+        gate: gateName,
+        status: 'invalid',
+        invalid_reason: reason,
+        author: rec.author || '',
+        reviewer: rec.reviewer || '',
+        notes: rec.notes || '',
+        stamped_at: rec.stamped_at || null,
+        files: filesArr,
+        verified_count: 0,
+        changed_files: [],
+      };
+      continue;
+    }
+
     const changedFiles = [];
     const verifiedFiles = [];
-    for (const f of rec.files || []) {
-      const absFile = path.resolve(f.path);
-      if (!fs.existsSync(absFile)) {
-        changedFiles.push({ path: absFile, reason: 'missing', expected: f.sha256, actual: null });
+    for (const f of filesArr) {
+      const absFile = f && typeof f.path === 'string' ? path.resolve(f.path) : '';
+      if (!absFile || !fs.existsSync(absFile)) {
+        changedFiles.push({ path: absFile, reason: 'missing', expected: f?.sha256 || null, actual: null });
       } else {
         const currentHash = sha256File(absFile);
         if (currentHash !== f.sha256) {
@@ -116,7 +159,7 @@ export function getReviewStatus(projectDir) {
       reviewer: rec.reviewer,
       notes: rec.notes || '',
       stamped_at: rec.stamped_at,
-      files: rec.files || [],
+      files: filesArr,
       verified_count: verifiedFiles.length,
       changed_files: changedFiles,
     };
@@ -128,7 +171,89 @@ export function getReviewStatus(projectDir) {
     gates: gatesOut,
     all_fresh: allFresh,
     has_stale: hasStale,
+    has_invalid: hasInvalid,
   };
+}
+
+function enforceDeliverReviewGate(absVideo, explicitProject) {
+  const autoProjectDir = path.dirname(absVideo);
+  const autoGatesPath = path.join(autoProjectDir, 'review', 'gates.json');
+  let autoGatesPresent = false;
+  try {
+    fs.lstatSync(autoGatesPath);
+    autoGatesPresent = true;
+  } catch {
+    // Also check if `review` itself is a symlink in autoProjectDir
+    try {
+      const revLst = fs.lstatSync(path.join(autoProjectDir, 'review'));
+      if (revLst.isSymbolicLink()) autoGatesPresent = true;
+    } catch {}
+  }
+
+  if (!explicitProject && !autoGatesPresent) {
+    return null;
+  }
+
+  const projectDir = explicitProject ? path.resolve(explicitProject) : autoProjectDir;
+  const status = getReviewStatus(projectDir);
+
+  const coveringGates = Object.values(status.gates).filter((g) =>
+    Array.isArray(g.files) && g.files.some((f) => f?.path && sameFileIdentity(f.path, absVideo)),
+  );
+  const invalidGates = Object.values(status.gates).filter((g) => g.status === 'invalid');
+
+  if (explicitProject) {
+    if (status.has_invalid || status.has_stale) {
+      throw new AgentCutError(
+        ERROR_CODES.INPUT_INVALID,
+        'Delivery blocked: review project contains stale or invalid gate(s)',
+        {
+          exitCode: 2,
+          hint: 'Re-stamp review gates on current files with an independent reviewer before delivering.',
+          detail: { project: projectDir, has_stale: status.has_stale, has_invalid: status.has_invalid },
+        },
+      );
+    }
+    const freshCovering = coveringGates.filter((g) => g.status === 'stamped');
+    if (freshCovering.length === 0) {
+      throw new AgentCutError(
+        ERROR_CODES.INPUT_INVALID,
+        `Delivery blocked: no fresh stamped review gate covers "${path.basename(absVideo)}" in ${projectDir}`,
+        {
+          exitCode: 2,
+          hint: 'Run `agentcut review stamp --project <dir> --gate B --author <a> --reviewer <r> --files <video>` first.',
+        },
+      );
+    }
+    return { project: projectDir, verified_gates: freshCovering.map((g) => g.gate) };
+  }
+
+  // Auto-discovered review/gates.json next to the video: block if covering gate is stale/invalid or any gate is invalid
+  if (coveringGates.length > 0) {
+    const bad = coveringGates.filter((g) => g.status !== 'stamped');
+    if (bad.length > 0) {
+      throw new AgentCutError(
+        ERROR_CODES.INPUT_INVALID,
+        `Delivery blocked: review gate(s) [${bad.map((g) => `${g.gate}:${g.status}`).join(', ')}] for "${path.basename(absVideo)}" are not fresh`,
+        {
+          exitCode: 2,
+          hint: 'Re-stamp the gate after modifying the file before running deliver.',
+          detail: { project: projectDir, failed_gates: bad.map((g) => ({ gate: g.gate, status: g.status })) },
+        },
+      );
+    }
+    return { project: projectDir, verified_gates: coveringGates.map((g) => g.gate) };
+  }
+
+  if (invalidGates.length > 0) {
+    throw new AgentCutError(
+      ERROR_CODES.INPUT_INVALID,
+      `Delivery blocked: invalid review gate record(s) found in ${projectDir}`,
+      { exitCode: 2 },
+    );
+  }
+
+  return null;
 }
 
 export async function runCheck(videoArg, flags = {}) {
@@ -138,7 +263,7 @@ export async function runCheck(videoArg, flags = {}) {
     throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Video not found: ${videoArg}`);
   }
 
-  const targetLufs = Number.parseFloat(String(flags.lufs ?? '-14'));
+  const targetLufs = validateTargetLufs(flags.lufs ?? DEFAULT_TARGET_LUFS);
   const silenceMin = Number.parseFloat(String(flags['silence-min'] ?? '2.5'));
   const expectFps = flags.fps !== undefined ? Number.parseFloat(String(flags.fps)) : null;
   let expectSize = null;
@@ -147,8 +272,8 @@ export async function runCheck(videoArg, flags = {}) {
     if (!m) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `Invalid --size "${flags.size}" (expected WxH)`);
     expectSize = { width: Number.parseInt(m[1], 10), height: Number.parseInt(m[2], 10) };
   }
-  if (!Number.isFinite(targetLufs) || !Number.isFinite(silenceMin) || silenceMin <= 0) {
-    throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'Invalid --lufs or --silence-min value');
+  if (!Number.isFinite(silenceMin) || silenceMin <= 0) {
+    throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'Invalid --silence-min value');
   }
 
   const info = await probeMedia(absVideo);
@@ -174,7 +299,6 @@ export async function runCheck(videoArg, flags = {}) {
     });
   }
 
-  // Run read-only FFmpeg checks in parallel
   const [blackRes, freezeRes, silenceRes, loudness] = await Promise.all([
     runCmd(
       'ffmpeg',
@@ -335,7 +459,6 @@ export default {
           if (!author || !reviewer) {
             throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--author and --reviewer are required');
           }
-          // Enforce BR-agentcut-v2-004: reviewer != author
           if (author.toLowerCase() === reviewer.toLowerCase()) {
             throw new AgentCutError(
               ERROR_CODES.INPUT_INVALID,
@@ -357,9 +480,9 @@ export default {
             return { path: absFile, sha256: sha256File(absFile) };
           });
 
-          fs.mkdirSync(path.join(absProj, 'review'), { recursive: true });
           const gatesRel = path.join('review', 'gates.json');
           const gatesPath = ensureContainedNonSymlink(gatesRel, absProj);
+          ensureDirSafe(path.join(absProj, 'review'), absProj);
 
           let stored = { version: '2.0.0', gates: {} };
           if (fs.existsSync(gatesPath)) {
@@ -395,8 +518,8 @@ export default {
 
     api.registerCommand({
       name: 'deliver',
-      summary: 'Final delivery pack: 2-pass linear loudnorm, optional --max-mb cap, +faststart, provenance & 12-frame contact sheet',
-      usage: 'agentcut deliver <video> --out <file.mp4> [--audio <wav>] [--contact-sheet <jpg>] [--max-mb <N>] [--lufs -14]',
+      summary: 'Final delivery pack: review gate check, 2-pass linear loudnorm, --max-mb cap, +faststart, provenance & 12-frame contact sheet',
+      usage: 'agentcut deliver <video> --out <file.mp4> [--audio <wav>] [--contact-sheet <jpg>] [--review-project <dir>] [--max-mb <N>] [--lufs -14]',
       async run({ args, flags }) {
         const videoArg = args[0];
         const outArg = flags.out ? String(flags.out) : '';
@@ -418,14 +541,17 @@ export default {
           sources.push(absAudio);
         }
 
-        const targetLufs = Number.parseFloat(String(flags.lufs ?? '-14'));
-        if (!Number.isFinite(targetLufs)) {
-          throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--lufs must be a finite number');
-        }
+        const targetLufs = validateTargetLufs(flags.lufs ?? DEFAULT_TARGET_LUFS);
         const maxMb = flags['max-mb'] !== undefined ? Number.parseFloat(String(flags['max-mb'])) : null;
         if (maxMb !== null && (!Number.isFinite(maxMb) || maxMb <= 0)) {
           throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--max-mb must be a positive number');
         }
+
+        // Enforce review gate freshness if --review-project passed or adjacent review/gates.json covers this video
+        const reviewCheck = enforceDeliverReviewGate(
+          absVideo,
+          flags['review-project'] ? String(flags['review-project']) : null,
+        );
 
         const absOut = guardNotOverwriteSource(outArg, sources);
         const sheetPath = guardNotOverwriteSource(
@@ -443,7 +569,7 @@ export default {
         const dur = Math.max(0.5, vInfo.videoDuration || vInfo.duration || 1);
         const audioSource = absAudio || (vInfo.audioStream ? absVideo : null);
 
-        let loudnormInfo = { applied: false, reason: 'no_audio' };
+        let loudnormInfo = { applied: false, linear: false, reason: 'no_audio' };
 
         await withSafeTempDir('agentcut-deliver', async (tmpDir) => {
           let normWav = null;
@@ -460,25 +586,13 @@ export default {
               { timeoutMs: 90_000 },
             );
             const measured = await measureLoudness(rawWav, { targetLufs, truePeak: -1.5, lra: 11 });
-            const lnFilter = buildLinearLoudnormFilter(measured, { targetLufs, truePeak: -1.5, lra: 11 });
-            if (lnFilter) {
-              normWav = path.join(tmpDir, 'deliver-norm.wav');
-              await runCmd(
-                'ffmpeg',
-                [
-                  '-y', '-hide_banner', '-loglevel', 'error',
-                  '-i', rawWav,
-                  '-af', `${lnFilter},atrim=0:${dur.toFixed(3)},asetpts=PTS-STARTPTS`,
-                  '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le',
-                  normWav,
-                ],
-                { timeoutMs: 90_000 },
-              );
-              loudnormInfo = { applied: true, linear: true, target_lufs: targetLufs, measured_i: measured.input_i };
-            } else {
-              normWav = rawWav;
-              loudnormInfo = { applied: false, reason: 'silent_audio' };
-            }
+            const pass2Wav = path.join(tmpDir, 'deliver-norm.wav');
+            loudnormInfo = await applyPass2Loudnorm(rawWav, pass2Wav, dur, measured, {
+              targetLufs,
+              truePeak: -1.5,
+              lra: 11,
+            });
+            normWav = loudnormInfo.applied ? pass2Wav : rawWav;
           }
 
           const tmpOut = path.join(tmpDir, 'delivered.mp4');
@@ -502,9 +616,8 @@ export default {
           ffArgs.push('-movflags', '+faststart', '-t', dur.toFixed(3), tmpOut);
 
           await runCmd('ffmpeg', ffArgs, { timeoutMs: 180_000 });
-          atomicMoveToOutput(tmpOut, absOut);
+          publishStagedFile(tmpOut, absOut, { sources });
 
-          // 12-frame contact sheet (4x3 grid)
           const tmpSheet = path.join(tmpDir, 'contact-sheet.jpg');
           const sampleFps = (12 / Math.max(dur, 0.25)).toFixed(4);
           await runCmd(
@@ -518,13 +631,19 @@ export default {
             ],
             { timeoutMs: 60_000 },
           );
-          atomicMoveToOutput(tmpSheet, sheetPath);
+          publishStagedFile(tmpSheet, sheetPath, { sources });
         });
 
         const provenance = writeProvenance(absOut, {
           command: 'deliver',
           sources,
-          settings: { target_lufs: targetLufs, max_mb: maxMb, loudnorm: loudnormInfo, contact_sheet: sheetPath },
+          settings: {
+            target_lufs: targetLufs,
+            max_mb: maxMb,
+            loudnorm: loudnormInfo,
+            contact_sheet: sheetPath,
+            review: reviewCheck,
+          },
         });
         const sizeBytes = fs.statSync(absOut).size;
 
@@ -536,6 +655,7 @@ export default {
           size_mb: Number((sizeBytes / (1024 * 1024)).toFixed(3)),
           watermark: false,
           loudnorm: loudnormInfo,
+          review: reviewCheck,
         };
       },
     });

@@ -3,9 +3,23 @@
 
 import { asAgentCutError, AgentCutError, ERROR_CODES } from '../engine/core/errors.mjs';
 import { createKernel, parseCliArgs, VERSION, ZERO_PAYWALL } from '../engine/core/kernel.mjs';
+import { redactDeep, redactText } from '../engine/core/paths.mjs';
 
 function formatJson(obj, pretty) {
   return pretty ? JSON.stringify(obj, null, 2) : JSON.stringify(obj);
+}
+
+function sanitizeErrorPayload(ace) {
+  const raw = ace.toJSON();
+  const out = {
+    code: raw.code,
+    message: redactText(raw.message || ''),
+    hint: redactText(raw.hint || ''),
+  };
+  if (raw.detail !== undefined) {
+    out.detail = redactDeep(raw.detail);
+  }
+  return out;
 }
 
 function buildHelpText(kernel) {
@@ -42,7 +56,7 @@ async function main() {
       `Node.js >= 20 required (detected ${process.versions.node})`,
       { exitCode: 2, hint: 'Upgrade Node.js to v20 or newer.' },
     );
-    process.stdout.write(`${formatJson({ ok: false, command: null, error: err.toJSON() }, pretty)}\n`);
+    process.stdout.write(`${formatJson({ ok: false, command: null, error: sanitizeErrorPayload(err) }, pretty)}\n`);
     process.exitCode = err.exitCode;
     return;
   }
@@ -83,7 +97,7 @@ async function main() {
     const cmd = kernel.commands.get(commandName);
     if (!cmd) {
       const err = new AgentCutError(ERROR_CODES.INPUT_INVALID, `Unknown command: "${commandName}"`);
-      process.stdout.write(`${formatJson({ ok: false, command: commandName, error: err.toJSON() }, pretty)}\n`);
+      process.stdout.write(`${formatJson({ ok: false, command: commandName, error: sanitizeErrorPayload(err) }, pretty)}\n`);
       process.exitCode = err.exitCode;
       return;
     }
@@ -100,7 +114,6 @@ async function main() {
 
   try {
     const result = await kernel.runCommand(commandName, commandArgs, flags, { rawArgv });
-    // Streaming commands like `mcp serve` return { __streamed: true } and manage stdout directly
     if (result && result.__streamed) {
       return;
     }
@@ -111,7 +124,7 @@ async function main() {
     const envelope = {
       ok: false,
       command: commandName,
-      error: ace.toJSON(),
+      error: sanitizeErrorPayload(ace),
     };
     process.stdout.write(`${formatJson(envelope, pretty)}\n`);
     process.exitCode = ace.exitCode || 1;

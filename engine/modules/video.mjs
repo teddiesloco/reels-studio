@@ -1,6 +1,5 @@
 // AgentCut v2.0 — Video Module: compose, split-podcast, sub, 2-pass linear loudnorm, ASS subtitles
 
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { AgentCutError, ERROR_CODES } from '../core/errors.mjs';
@@ -8,6 +7,7 @@ import { runCmd } from '../core/exec.mjs';
 import { VERSION, ZERO_PAYWALL, ZERO_WATERMARK } from '../core/kernel.mjs';
 import {
   guardNotOverwriteSource,
+  publishStagedFile,
   safeWriteText,
   sha256File,
   withSafeTempDir,
@@ -24,6 +24,22 @@ const SUB_STYLES = new Set(['karaoke', 'hormozi', 'editorial', 'clean']);
 const SUB_POSITIONS = new Set(['bottom_safe', 'center_seam']);
 const PODCAST_LAYOUTS = new Set(['split-2face', 'active-speaker', 'single-center']);
 const IMAGE_EXT_RE = /\.(png|jpg|jpeg|webp|bmp)$/i;
+
+export const DEFAULT_TARGET_LUFS = -14;
+export const MIN_TARGET_LUFS = -24;
+export const MAX_TARGET_LUFS = -9;
+
+export function validateTargetLufs(rawVal = DEFAULT_TARGET_LUFS) {
+  const num = Number(rawVal);
+  if (!Number.isFinite(num) || num < MIN_TARGET_LUFS || num > MAX_TARGET_LUFS) {
+    throw new AgentCutError(
+      ERROR_CODES.INPUT_INVALID,
+      `Invalid target LUFS "${rawVal}": must be within [${MIN_TARGET_LUFS}, ${MAX_TARGET_LUFS}]`,
+      { exitCode: 2, hint: 'Recommended target is -14 LUFS.' },
+    );
+  }
+  return num;
+}
 
 export async function probeMedia(filePath) {
   const abs = path.resolve(filePath);
@@ -66,50 +82,93 @@ export async function probeMedia(filePath) {
   };
 }
 
+export function parseLoudnormStderr(stderrText) {
+  const matches = [...String(stderrText || '').matchAll(/\{[\s\S]*?"input_i"[\s\S]*?\}/g)];
+  if (!matches.length) return null;
+  try {
+    return JSON.parse(matches[matches.length - 1][0]);
+  } catch {
+    return null;
+  }
+}
+
 export async function measureLoudness(filePath, opts = {}) {
-  const { targetLufs = -14, truePeak = -1.5, lra = 11 } = opts;
-  const res = await runCmd(
+  const { targetLufs = DEFAULT_TARGET_LUFS, truePeak = -1.5, lra = 11, runCmdImpl = runCmd } = opts;
+  const safeLufs = validateTargetLufs(targetLufs);
+
+  const res = await runCmdImpl(
     'ffmpeg',
     [
       '-hide_banner', '-nostats',
       '-i', path.resolve(filePath),
-      '-af', `loudnorm=I=${targetLufs}:TP=${truePeak}:LRA=${lra}:print_format=json`,
+      '-af', `loudnorm=I=${safeLufs}:TP=${truePeak}:LRA=${lra}:print_format=json`,
       '-f', 'null', '-',
     ],
     { timeoutMs: 90_000, allowFail: true },
   );
-  const matches = [...String(res.stderr || '').matchAll(/\{[\s\S]*?"input_i"[\s\S]*?\}/g)];
-  if (!matches.length) {
-    return { silent: true, input_i: null, input_tp: null, input_lra: null, input_thresh: null, target_offset: null };
+
+  if (!res || !res.ok) {
+    throw new AgentCutError(
+      ERROR_CODES.RENDER_FAILED,
+      `FFmpeg loudness measurement failed (exit ${res?.code ?? 'unknown'}): ${String(res?.stderr || '').trim().slice(-400)}`,
+      { exitCode: 1 },
+    );
   }
-  try {
-    const raw = JSON.parse(matches[matches.length - 1][0]);
-    const parsedI = Number.parseFloat(raw.input_i);
-    const parsedTp = Number.parseFloat(raw.input_tp);
-    const parsedLra = Number.parseFloat(raw.input_lra);
-    const parsedThresh = Number.parseFloat(raw.input_thresh);
-    const parsedOffset = Number.parseFloat(raw.target_offset);
-    const silent = !Number.isFinite(parsedI) || !Number.isFinite(parsedTp) || !Number.isFinite(parsedThresh);
+
+  const raw = parseLoudnormStderr(res.stderr);
+  if (!raw || typeof raw !== 'object' || raw.input_i === undefined) {
+    throw new AgentCutError(
+      ERROR_CODES.RENDER_FAILED,
+      'FFmpeg loudnorm did not emit a valid JSON measurement block',
+      { exitCode: 1 },
+    );
+  }
+
+  const rawI = String(raw.input_i).trim().toLowerCase();
+  const parsedI = Number(raw.input_i);
+  const parsedTp = Number(raw.input_tp);
+  const parsedLra = Number(raw.input_lra);
+  const parsedThresh = Number(raw.input_thresh);
+  const parsedOffset = Number(raw.target_offset);
+
+  // Only valid parsed JSON with "-inf" / non-finite input_i is treated as digital silence
+  if (rawI === '-inf' || !Number.isFinite(parsedI)) {
     return {
-      silent,
-      input_i: silent ? null : parsedI,
-      input_tp: silent ? null : parsedTp,
-      input_lra: Number.isFinite(parsedLra) ? parsedLra : 0,
-      input_thresh: silent ? null : parsedThresh,
-      target_offset: Number.isFinite(parsedOffset) ? parsedOffset : 0,
+      silent: true,
+      input_i: null,
+      input_tp: null,
+      input_lra: null,
+      input_thresh: null,
+      target_offset: null,
     };
-  } catch {
-    return { silent: true, input_i: null, input_tp: null, input_lra: null, input_thresh: null, target_offset: null };
   }
+
+  if (!Number.isFinite(parsedTp) || !Number.isFinite(parsedThresh)) {
+    throw new AgentCutError(
+      ERROR_CODES.RENDER_FAILED,
+      'FFmpeg loudnorm emitted incomplete numeric fields',
+      { exitCode: 1 },
+    );
+  }
+
+  return {
+    silent: false,
+    input_i: parsedI,
+    input_tp: parsedTp,
+    input_lra: Number.isFinite(parsedLra) ? parsedLra : 0,
+    input_thresh: parsedThresh,
+    target_offset: Number.isFinite(parsedOffset) ? parsedOffset : 0,
+  };
 }
 
 export function buildLinearLoudnormFilter(measured, opts = {}) {
-  const { targetLufs = -14, truePeak = -1.5, lra = 11 } = opts;
+  const { targetLufs = DEFAULT_TARGET_LUFS, truePeak = -1.5, lra = 11 } = opts;
+  const safeLufs = validateTargetLufs(targetLufs);
   if (!measured || measured.silent || !Number.isFinite(measured.input_i)) {
     return null;
   }
   return [
-    `loudnorm=I=${targetLufs}`,
+    `loudnorm=I=${safeLufs}`,
     `TP=${truePeak}`,
     `LRA=${lra}`,
     `measured_I=${measured.input_i}`,
@@ -118,8 +177,44 @@ export function buildLinearLoudnormFilter(measured, opts = {}) {
     `measured_thresh=${measured.input_thresh}`,
     `offset=${measured.target_offset}`,
     `linear=true`,
-    `print_format=summary`,
+    `print_format=json`,
   ].join(':');
+}
+
+export async function applyPass2Loudnorm(rawWav, normWav, totalDur, measured, opts = {}) {
+  const { targetLufs = DEFAULT_TARGET_LUFS, truePeak = -1.5, lra = 11 } = opts;
+  const safeLufs = validateTargetLufs(targetLufs);
+  const lnFilter = buildLinearLoudnormFilter(measured, { targetLufs: safeLufs, truePeak, lra });
+  if (!lnFilter) {
+    return { applied: false, linear: false, normalization_type: null, reason: 'silent_audio' };
+  }
+
+  const res = await runCmd(
+    'ffmpeg',
+    [
+      '-y', '-hide_banner', '-nostats',
+      '-i', rawWav,
+      '-af', `${lnFilter},atrim=0:${totalDur.toFixed(3)},asetpts=PTS-STARTPTS`,
+      '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le',
+      normWav,
+    ],
+    { timeoutMs: 90_000, errorCode: ERROR_CODES.RENDER_FAILED },
+  );
+
+  const pass2 = parseLoudnormStderr(res.stderr);
+  const normType = typeof pass2?.normalization_type === 'string' ? pass2.normalization_type.toLowerCase() : 'unknown';
+  const outI = Number(pass2?.output_i);
+  const outTp = Number(pass2?.output_tp);
+
+  return {
+    applied: true,
+    linear: normType === 'linear',
+    normalization_type: normType,
+    target_lufs: safeLufs,
+    measured_i: measured.input_i,
+    output_i: Number.isFinite(outI) ? outI : null,
+    output_tp: Number.isFinite(outTp) ? outTp : null,
+  };
 }
 
 function formatAssTime(sec) {
@@ -250,41 +345,8 @@ export function escapeFfmpegFilterPath(filePath) {
     .replace(/;/g, '\\;');
 }
 
-export function atomicMoveToOutput(srcTmpFile, destPath) {
-  const absDest = path.resolve(destPath);
-  const dir = path.dirname(absDest);
-
-  try {
-    const st = fs.lstatSync(absDest);
-    if (st.isSymbolicLink()) {
-      throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Refusing to overwrite symlink: ${absDest}`);
-    }
-    if (st.isDirectory()) {
-      throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Output path is a directory: ${absDest}`);
-    }
-    if (st.nlink > 1) {
-      throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Refusing to clobber hardlinked output: ${absDest}`);
-    }
-  } catch (err) {
-    if (err instanceof AgentCutError) throw err;
-    if (err.code !== 'ENOENT') {
-      throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Cannot inspect output path: ${err.message}`);
-    }
-  }
-
-  fs.mkdirSync(dir, { recursive: true });
-  const stagePath = path.join(dir, `.${path.basename(absDest)}.tmp-${process.pid}-${crypto.randomBytes(6).toString('hex')}`);
-  try {
-    fs.copyFileSync(srcTmpFile, stagePath, fs.constants.COPYFILE_EXCL);
-    fs.renameSync(stagePath, absDest);
-    return absDest;
-  } catch (err) {
-    try {
-      fs.rmSync(stagePath, { force: true });
-    } catch {}
-    if (err instanceof AgentCutError) throw err;
-    throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Failed to finalize output "${absDest}": ${err.message}`);
-  }
+export function atomicMoveToOutput(srcTmpFile, destPath, sources = []) {
+  return publishStagedFile(srcTmpFile, destPath, { sources });
 }
 
 export function writeProvenance(outPath, { command, sources = [], settings = {} }) {
@@ -312,7 +374,7 @@ export function writeProvenance(outPath, { command, sources = [], settings = {} 
     sources: sourceEntries,
     settings,
   };
-  safeWriteText(provPath, `${JSON.stringify(payload, null, 2)}\n`);
+  safeWriteText(provPath, `${JSON.stringify(payload, null, 2)}\n`, { sources });
   return provPath;
 }
 
@@ -458,8 +520,9 @@ function validateComposePlan(plan, baseDir, flags) {
   }
 
   const title = flags.concept ? String(flags.concept) : typeof plan.title === 'string' ? plan.title : '';
+  const targetLufs = validateTargetLufs(flags.lufs ?? plan.lufs ?? DEFAULT_TARGET_LUFS);
 
-  return { aspect, width: dims.width, height: dims.height, fps, clips, voiceover, music, subtitles, overlay, title };
+  return { aspect, width: dims.width, height: dims.height, fps, clips, voiceover, music, subtitles, overlay, title, targetLufs };
 }
 
 export default {
@@ -473,6 +536,9 @@ export default {
       probeMedia,
       measureLoudness,
       buildLinearLoudnormFilter,
+      applyPass2Loudnorm,
+      validateTargetLufs,
+      parseLoudnormStderr,
       buildAssContent,
       escapeFfmpegFilterPath,
       atomicMoveToOutput,
@@ -482,7 +548,7 @@ export default {
     api.registerCommand({
       name: 'compose',
       summary: 'Compile timeline.json into a 0-watermark MP4 with 2-pass linear -14 LUFS & provenance',
-      usage: 'agentcut compose --plan <timeline.json> --out <file.mp4> [--aspect 9:16|16:9|1:1] [--concept <text>] [--no-loudnorm]',
+      usage: 'agentcut compose --plan <timeline.json> --out <file.mp4> [--aspect 9:16|16:9|1:1] [--concept <text>] [--lufs -14] [--no-loudnorm]',
       async run({ flags }) {
         const planArg = flags.plan ? String(flags.plan) : '';
         const outArg = flags.out ? String(flags.out) : '';
@@ -528,7 +594,7 @@ export default {
         const noLoudnorm = Boolean(flags['no-loudnorm']);
 
         let totalDur = 0;
-        let loudnormInfo = { applied: false, reason: noLoudnorm ? 'disabled_by_flag' : 'not_run' };
+        let loudnormInfo = { applied: false, linear: false, reason: noLoudnorm ? 'disabled_by_flag' : 'not_run' };
 
         await withSafeTempDir('agentcut-compose', async (tmpDir) => {
           const segNames = [];
@@ -599,7 +665,6 @@ export default {
             segNames.push(segName);
           }
 
-          // Relative segment paths inside concat.txt (immune to quoting bugs)
           const concatTxt = path.join(tmpDir, 'concat.txt');
           fs.writeFileSync(concatTxt, `${segNames.map((n) => `file '${n}'`).join('\n')}\n`, 'utf8');
 
@@ -616,11 +681,9 @@ export default {
             { cwd: tmpDir, timeoutMs: 180_000 },
           );
 
-          // Anchor total_dur strictly to the probed concatenated video track duration
           const concatInfo = await probeMedia(concatMp4);
           totalDur = Number((concatInfo.videoDuration || concatInfo.duration || 1).toFixed(3));
 
-          // Build mixed master audio locked strictly to totalDur
           const rawAudioWav = path.join(tmpDir, 'audio-raw.wav');
           if (!cfg.voiceover && !cfg.music) {
             await runCmd(
@@ -653,7 +716,6 @@ export default {
                 mixInputs.push('[v_raw]');
               }
             } else {
-              // Keep original clip audio underneath music if no separate voiceover
               const cIdx = idx++;
               aInputs.push('-i', concatMp4);
               aFilters.push(
@@ -697,32 +759,20 @@ export default {
             );
           }
 
-          // 2-pass linear loudnorm (BR-agentcut-v2-002)
           let finalAudioWav = rawAudioWav;
           if (!noLoudnorm) {
-            const measured = await measureLoudness(rawAudioWav, { targetLufs: -14, truePeak: -1.5, lra: 11 });
-            const lnFilter = buildLinearLoudnormFilter(measured, { targetLufs: -14, truePeak: -1.5, lra: 11 });
-            if (lnFilter) {
-              const normWav = path.join(tmpDir, 'audio-norm.wav');
-              await runCmd(
-                'ffmpeg',
-                [
-                  '-y', '-hide_banner', '-loglevel', 'error',
-                  '-i', rawAudioWav,
-                  '-af', `${lnFilter},atrim=0:${totalDur.toFixed(3)},asetpts=PTS-STARTPTS`,
-                  '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le',
-                  normWav,
-                ],
-                { timeoutMs: 90_000 },
-              );
+            const measured = await measureLoudness(rawAudioWav, { targetLufs: cfg.targetLufs, truePeak: -1.5, lra: 11 });
+            const normWav = path.join(tmpDir, 'audio-norm.wav');
+            loudnormInfo = await applyPass2Loudnorm(rawAudioWav, normWav, totalDur, measured, {
+              targetLufs: cfg.targetLufs,
+              truePeak: -1.5,
+              lra: 11,
+            });
+            if (loudnormInfo.applied) {
               finalAudioWav = normWav;
-              loudnormInfo = { applied: true, linear: true, target_lufs: -14, measured_i: measured.input_i };
-            } else {
-              loudnormInfo = { applied: false, reason: 'silent_audio' };
             }
           }
 
-          // Optional ASS subtitles & title banner staged inside safe tmpDir
           let assPath = null;
           if (cfg.subtitles || cfg.title) {
             const cues = cfg.subtitles ? parseSrtOrVtt(fs.readFileSync(cfg.subtitles.src, 'utf8')) : [];
@@ -739,7 +789,6 @@ export default {
             fs.writeFileSync(assPath, assText, 'utf8');
           }
 
-          // Final video + overlay (eof_action=pass) + ASS + finalAudioWav
           const finalTmpMp4 = path.join(tmpDir, 'final.mp4');
           const ffArgs = ['-y', '-hide_banner', '-loglevel', 'error', '-i', concatMp4, '-i', finalAudioWav];
           const vFilters = [];
@@ -771,7 +820,7 @@ export default {
             finalTmpMp4,
           );
           await runCmd('ffmpeg', ffArgs, { timeoutMs: 180_000 });
-          atomicMoveToOutput(finalTmpMp4, absOut);
+          publishStagedFile(finalTmpMp4, absOut, { sources });
         });
 
         const provenance = writeProvenance(absOut, {
@@ -804,7 +853,7 @@ export default {
     api.registerCommand({
       name: 'split-podcast',
       summary: 'Split horizontal podcast into vertical 1080x1920 2-face Shorts with center-seam subs & -14 LUFS',
-      usage: 'agentcut split-podcast <video> --out <file.mp4> [--start 0] [--end N] [--layout split-2face|active-speaker|single-center] [--subs <srt>] [--style hormozi] [--highlight <w1,w2>] [--title <text>] [--no-loudnorm]',
+      usage: 'agentcut split-podcast <video> --out <file.mp4> [--start 0] [--end N] [--layout split-2face|active-speaker|single-center] [--subs <srt>] [--style hormozi] [--highlight <w1,w2>] [--title <text>] [--lufs -14] [--no-loudnorm]',
       async run({ args, flags }) {
         const videoArg = args[0];
         const outArg = flags.out ? String(flags.out) : '';
@@ -828,6 +877,8 @@ export default {
         if (!SUB_STYLES.has(style)) {
           throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `Invalid --style "${style}"`);
         }
+
+        const targetLufs = validateTargetLufs(flags.lufs ?? DEFAULT_TARGET_LUFS);
 
         const start = flags.start === undefined ? 0 : Number.parseFloat(String(flags.start));
         const end = flags.end === undefined ? null : Number.parseFloat(String(flags.end));
@@ -863,10 +914,9 @@ export default {
         const noLoudnorm = Boolean(flags['no-loudnorm']);
 
         let finalDur = 0;
-        let loudnormInfo = { applied: false, reason: noLoudnorm ? 'disabled_by_flag' : 'not_run' };
+        let loudnormInfo = { applied: false, linear: false, reason: noLoudnorm ? 'disabled_by_flag' : 'not_run' };
 
         await withSafeTempDir('agentcut-podcast', async (tmpDir) => {
-          // 1. Slice source segment cleanly
           const clipMp4 = path.join(tmpDir, 'slice.mp4');
           const sliceArgs = ['-y', '-hide_banner', '-loglevel', 'error'];
           if (start > 0) sliceArgs.push('-ss', start.toFixed(3));
@@ -890,7 +940,6 @@ export default {
           const sliceInfo = await probeMedia(clipMp4);
           finalDur = Number((sliceInfo.videoDuration || sliceInfo.duration || 1).toFixed(3));
 
-          // 2. Prepare 2-pass linear loudnorm audio
           const rawWav = path.join(tmpDir, 'audio-raw.wav');
           await runCmd(
             'ffmpeg',
@@ -905,29 +954,18 @@ export default {
 
           let audioWav = rawWav;
           if (!noLoudnorm) {
-            const measured = await measureLoudness(rawWav, { targetLufs: -14, truePeak: -1.5, lra: 11 });
-            const lnFilter = buildLinearLoudnormFilter(measured, { targetLufs: -14, truePeak: -1.5, lra: 11 });
-            if (lnFilter) {
-              const normWav = path.join(tmpDir, 'audio-norm.wav');
-              await runCmd(
-                'ffmpeg',
-                [
-                  '-y', '-hide_banner', '-loglevel', 'error',
-                  '-i', rawWav,
-                  '-af', `${lnFilter},atrim=0:${finalDur.toFixed(3)},asetpts=PTS-STARTPTS`,
-                  '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le',
-                  normWav,
-                ],
-                { timeoutMs: 90_000 },
-              );
+            const measured = await measureLoudness(rawWav, { targetLufs, truePeak: -1.5, lra: 11 });
+            const normWav = path.join(tmpDir, 'audio-norm.wav');
+            loudnormInfo = await applyPass2Loudnorm(rawWav, normWav, finalDur, measured, {
+              targetLufs,
+              truePeak: -1.5,
+              lra: 11,
+            });
+            if (loudnormInfo.applied) {
               audioWav = normWav;
-              loudnormInfo = { applied: true, linear: true, target_lufs: -14, measured_i: measured.input_i };
-            } else {
-              loudnormInfo = { applied: false, reason: 'silent_audio' };
             }
           }
 
-          // 3. Build layout filter graph (1080x1920)
           const vFilters = [];
           let outTag = 'v_layout';
           if (layout === 'split-2face') {
@@ -941,7 +979,6 @@ export default {
             vFilters.push('[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30,format=yuv420p[v_layout]');
           }
 
-          // 4. Optional center-seam ASS subs + hook title
           if (subsPath || title) {
             let cues = subsPath ? parseSrtOrVtt(fs.readFileSync(subsPath, 'utf8')) : [];
             if (start > 0 && cues.length > 0) {
@@ -982,7 +1019,7 @@ export default {
             ],
             { timeoutMs: 180_000 },
           );
-          atomicMoveToOutput(finalTmp, absOut);
+          publishStagedFile(finalTmp, absOut, { sources });
         });
 
         const provenance = writeProvenance(absOut, {
@@ -1076,7 +1113,7 @@ export default {
             ],
             { timeoutMs: 180_000 },
           );
-          atomicMoveToOutput(tmpOut, absOut);
+          publishStagedFile(tmpOut, absOut, { sources });
         });
 
         const provenance = writeProvenance(absOut, {

@@ -5,7 +5,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { AgentCutError, ERROR_CODES } from '../core/errors.mjs';
 import { runCmd } from '../core/exec.mjs';
-import { atomicWriteFile, guardNotOverwriteSource, safeWriteText } from '../core/paths.mjs';
+import {
+  atomicWriteFile,
+  guardNotOverwriteSource,
+  publishStagedFile,
+  safeWriteText,
+  withSafeTempDir,
+} from '../core/paths.mjs';
 
 const SAMPLE_RATE = 48_000;
 const CHANNELS = 2;
@@ -40,20 +46,19 @@ function parseMusicalKey(keyStr) {
   const noteName = m[1].toUpperCase() + m[2];
   const minor = m[3] === 'm';
   const semitone = NOTE_SEMITONES[noteName];
-  const rootMidi = 48 + semitone; // Octave 3 root
-  // 4-bar chord progression intervals relative to root
+  const rootMidi = 48 + semitone;
   const progression = minor
     ? [
-        [0, 3, 7, 10],     // i7
-        [-4, 0, 3, 7],     // VI7
-        [-2, 2, 5, 10],    // VII
-        [-5, -2, 2, 7],    // v7
+        [0, 3, 7, 10],
+        [-4, 0, 3, 7],
+        [-2, 2, 5, 10],
+        [-5, -2, 2, 7],
       ]
     : [
-        [0, 4, 7, 11],     // Imaj7
-        [-3, 0, 4, 7],     // vi7
-        [-7, -3, 0, 4],    // IVmaj7
-        [-5, -1, 2, 7],    // V
+        [0, 4, 7, 11],
+        [-3, 0, 4, 7],
+        [-7, -3, 0, 4],
+        [-5, -1, 2, 7],
       ];
   return { name: `${noteName}${minor ? 'm' : ''}`, rootMidi, minor, progression };
 }
@@ -67,13 +72,13 @@ function encodeStereoWav(left, right, sampleRate = SAMPLE_RATE) {
   buf.writeUInt32LE(36 + dataBytes, 4);
   buf.write('WAVE', 8, 4, 'ascii');
   buf.write('fmt ', 12, 4, 'ascii');
-  buf.writeUInt32LE(16, 16); // PCM chunk size
-  buf.writeUInt16LE(1, 20);  // PCM format
+  buf.writeUInt32LE(16, 16);
+  buf.writeUInt16LE(1, 20);
   buf.writeUInt16LE(CHANNELS, 22);
   buf.writeUInt32LE(sampleRate, 24);
   buf.writeUInt32LE(sampleRate * CHANNELS * 2, 28);
   buf.writeUInt16LE(CHANNELS * 2, 32);
-  buf.writeUInt16LE(16, 34); // bits per sample
+  buf.writeUInt16LE(16, 34);
   buf.write('data', 36, 4, 'ascii');
   buf.writeUInt32LE(dataBytes, 40);
 
@@ -121,7 +126,6 @@ export function synthesizeBed({ duration = 12, bpm = 112, seed = 'agentcut-bed',
     });
   }
 
-  // Precompute section windows
   const sections = [
     { name: 'intro', start: 0, end: Number((duration * 0.15).toFixed(3)) },
     { name: 'build', start: Number((duration * 0.15).toFixed(3)), end: Number((duration * 0.35).toFixed(3)) },
@@ -130,11 +134,9 @@ export function synthesizeBed({ duration = 12, bpm = 112, seed = 'agentcut-bed',
     { name: 'outro', start: Number((duration * 0.85).toFixed(3)), end: Number(duration.toFixed(3)) },
   ];
 
-  // Deterministic slight chord detune offsets
   const detuneL = 1 + (rand() - 0.5) * 0.004;
   const detuneR = 1 - (rand() - 0.5) * 0.004;
 
-  // 1. Continuous chord pad + warm bassline
   for (let i = 0; i < totalSamples; i++) {
     const t = i / SAMPLE_RATE;
     const frac = t / duration;
@@ -162,7 +164,6 @@ export function synthesizeBed({ duration = 12, bpm = 112, seed = 'agentcut-bed',
     padL = (padL / chord.length) * padGain * chordEnv;
     padR = (padR / chord.length) * padGain * chordEnv;
 
-    // Rhythmic sub bass on 8th-note grid in build/drop/outro
     let bass = 0;
     if (section === 'build' || section === 'drop' || section === 'outro') {
       const eighth = beatDur / 2;
@@ -177,14 +178,12 @@ export function synthesizeBed({ duration = 12, bpm = 112, seed = 'agentcut-bed',
     right[i] += padR + bass;
   }
 
-  // 2. Beat-grid drums (kick, snare, hi-hat)
   const hatStepDur = beatDur / 2;
   const totalHatSteps = Math.floor(duration / hatStepDur);
 
   for (const b of beats) {
     const startIdx = Math.floor(b.time * SAMPLE_RATE);
 
-    // Kick on every beat in drop, beats 1 & 3 in build
     const playKick = b.section === 'drop' || (b.section === 'build' && (b.beat === 1 || b.beat === 3));
     if (playKick) {
       const kickLen = Math.min(Math.floor(0.22 * SAMPLE_RATE), totalSamples - startIdx);
@@ -201,7 +200,6 @@ export function synthesizeBed({ duration = 12, bpm = 112, seed = 'agentcut-bed',
       }
     }
 
-    // Snare on beats 2 & 4 in drop
     if (b.section === 'drop' && (b.beat === 2 || b.beat === 4)) {
       const snareLen = Math.min(Math.floor(0.16 * SAMPLE_RATE), totalSamples - startIdx);
       for (let k = 0; k < snareLen; k++) {
@@ -214,7 +212,6 @@ export function synthesizeBed({ duration = 12, bpm = 112, seed = 'agentcut-bed',
     }
   }
 
-  // Crisp hi-hat groove in build & drop
   for (let h = 0; h < totalHatSteps; h++) {
     const t = h * hatStepDur;
     const section = getSectionAt(t / duration);
@@ -226,7 +223,7 @@ export function synthesizeBed({ duration = 12, bpm = 112, seed = 'agentcut-bed',
     for (let k = 0; k < hatLen; k++) {
       const ht = k / SAMPLE_RATE;
       const white = rand() * 2 - 1;
-      const hp = white - prevNoise * 0.85; // simple 1st-order high-pass
+      const hp = white - prevNoise * 0.85;
       prevNoise = white;
       const val = hp * Math.exp(-ht * 80) * accent;
       left[startIdx + k] += val * 0.8;
@@ -234,7 +231,6 @@ export function synthesizeBed({ duration = 12, bpm = 112, seed = 'agentcut-bed',
     }
   }
 
-  // Clean fade-in (0.05s) and fade-out (0.4s)
   const fadeInSamples = Math.min(Math.floor(0.05 * SAMPLE_RATE), totalSamples);
   const fadeOutSamples = Math.min(Math.floor(0.4 * SAMPLE_RATE), totalSamples);
   for (let i = 0; i < fadeInSamples; i++) {
@@ -424,7 +420,7 @@ export default {
         const sub = args[0];
         const outArg = flags.out ? String(flags.out) : '';
         if (!outArg) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--out <file.wav> is required');
-        const absOut = path.resolve(outArg);
+        const absOut = guardNotOverwriteSource(outArg, []);
 
         if (sub === 'bed') {
           const duration = Number.parseFloat(String(flags.duration ?? '12'));
@@ -438,9 +434,13 @@ export default {
           const seed = String(flags.seed || 'agentcut-bed');
           const key = String(flags.key || 'Am');
 
+          const gridPath = guardNotOverwriteSource(
+            flags.grid ? path.resolve(String(flags.grid)) : `${absOut}.grid.json`,
+            [],
+          );
+
           const { wavBuffer, beatGrid } = synthesizeBed({ duration, bpm, seed, key });
           atomicWriteFile(absOut, wavBuffer, { rejectHardlink: true });
-          const gridPath = flags.grid ? path.resolve(String(flags.grid)) : `${absOut}.grid.json`;
           safeWriteText(gridPath, `${JSON.stringify(beatGrid, null, 2)}\n`);
 
           return {
@@ -577,9 +577,8 @@ export default {
         const mixLabels = [];
         let inputIdx = 0;
 
-        let voiceIdx = null;
         if (voice) {
-          voiceIdx = inputIdx++;
+          const voiceIdx = inputIdx++;
           ffInputs.push('-i', voice.path);
           const vGain = voice.gain_db !== 0 ? `,volume=${voice.gain_db}dB` : '';
           filters.push(
@@ -634,19 +633,22 @@ export default {
           );
         }
 
-        fs.mkdirSync(path.dirname(absOut), { recursive: true });
-        await runCmd(
-          'ffmpeg',
-          [
-            '-y', '-hide_banner', '-loglevel', 'error',
-            ...ffInputs,
-            '-filter_complex', filters.join(';'),
-            '-map', '[aout]',
-            '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le',
-            absOut,
-          ],
-          { timeoutMs: 120_000, errorCode: ERROR_CODES.RENDER_FAILED },
-        );
+        await withSafeTempDir('agentcut-mix', async (tmpDir) => {
+          const tmpOut = path.join(tmpDir, 'master.wav');
+          await runCmd(
+            'ffmpeg',
+            [
+              '-y', '-hide_banner', '-loglevel', 'error',
+              ...ffInputs,
+              '-filter_complex', filters.join(';'),
+              '-map', '[aout]',
+              '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le',
+              tmpOut,
+            ],
+            { timeoutMs: 120_000, errorCode: ERROR_CODES.RENDER_FAILED },
+          );
+          publishStagedFile(tmpOut, absOut, { sources });
+        });
 
         return {
           out: absOut,

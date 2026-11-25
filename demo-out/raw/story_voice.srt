@@ -1,7 +1,0 @@
-1
-00:00:00,000 --> 00:00:03,504
-Chỉ cần thả file thô vào phòng dựng AgentCut.
-
-2
-00:00:03,504 --> 00:00:11,912
-Hệ thống tự tải B-roll miễn phí, lồng giọng đọc tiếng Việt, gắn phụ đề nổi bật và xuất video dọc chuẩn 9 16.

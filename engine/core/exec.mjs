@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { AgentCutError, ERROR_CODES } from './errors.mjs';
+import { redactText } from './paths.mjs';
 
 const DEFAULT_TIMEOUT_MS = 120_000;
 const DEFAULT_MAX_BYTES = 16 * 1024 * 1024;
@@ -42,7 +43,7 @@ function isExecutable(filePath) {
 }
 
 export function trimStderr(text, maxChars = 1200) {
-  const s = String(text || '').trim();
+  const s = redactText(String(text || '')).trim();
   if (s.length <= maxChars) return s;
   return `...${s.slice(-maxChars)}`;
 }
@@ -122,9 +123,10 @@ export function runCmd(bin, args = [], opts = {}) {
       if (settled) return;
       settled = true;
       cleanup();
+      const safeErr = redactText(err.message);
       if (err.code === 'ENOENT') {
         if (allowFail) {
-          resolve({ ok: false, code: -1, enoent: true, stdout: '', stderr: err.message });
+          resolve({ ok: false, code: -1, enoent: true, stdout: '', stderr: safeErr });
           return;
         }
         reject(new AgentCutError(ERROR_CODES.TOOL_MISSING, `Required tool not found: ${bin}`, {
@@ -134,10 +136,10 @@ export function runCmd(bin, args = [], opts = {}) {
         return;
       }
       if (allowFail) {
-        resolve({ ok: false, code: -1, stdout: '', stderr: err.message });
+        resolve({ ok: false, code: -1, stdout: '', stderr: safeErr });
         return;
       }
-      reject(new AgentCutError(errorCode, `Failed to start "${bin}": ${err.message}`));
+      reject(new AgentCutError(errorCode, `Failed to start "${bin}": ${safeErr}`));
     });
 
     child.on('close', (code, signal) => {
@@ -149,7 +151,12 @@ export function runCmd(bin, args = [], opts = {}) {
 
       if (timedOut) {
         reject(new AgentCutError(timeoutCode, `Command timed out after ${timeoutMs}ms: ${bin}`, {
-          detail: { bin, timeout_ms: timeoutMs, stderr: trimStderr(stderr) },
+          detail: {
+            bin,
+            timeout_ms: timeoutMs,
+            stdout: trimStderr(stdout, 600),
+            stderr: trimStderr(stderr, 1200),
+          },
         }));
         return;
       }
@@ -164,10 +171,20 @@ export function runCmd(bin, args = [], opts = {}) {
         return;
       }
 
+      const safeStderrShort = trimStderr(stderr, 500);
+      const safeStdoutShort = trimStderr(stdout, 300);
       reject(new AgentCutError(
         errorCode,
-        `Command "${bin}" exited with code ${code ?? signal}: ${trimStderr(stderr, 500) || 'no error output'}`,
-        { detail: { bin, exit_code: code, signal, stderr: trimStderr(stderr) } },
+        `Command "${bin}" exited with code ${code ?? signal}: ${safeStderrShort || safeStdoutShort || 'no error output'}`,
+        {
+          detail: {
+            bin,
+            exit_code: code,
+            signal,
+            stdout: trimStderr(stdout, 600),
+            stderr: trimStderr(stderr, 1200),
+          },
+        },
       ));
     });
 
