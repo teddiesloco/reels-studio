@@ -1,62 +1,141 @@
 # Reels Studio v2.1 (MIT)
 
-Open-source modular AI-agent video editing studio built on **Node.js >= 20 ESM** and **FFmpeg** — with **12 cohesive plugins**, **zero npm runtime dependencies**, **zero watermarks**, **zero paywalls**, and **zero telemetry**.
+**Xưởng dựng video AI mã nguồn mở dành riêng cho AI Coding Agents — Claude Code, Codex, Antigravity (Orca AGY) và DeepSeek Harness.**
 
-Designed for coding agents (**Claude Code, Codex, Antigravity, DSH**) over both **JSON CLI** and **native JSON-RPC 2.0 MCP stdio**.
+Chạy thuần **Node.js >= 20 ESM + FFmpeg** · **12 mô-đun Plugin** · **0 dependency npm ngoài** · **0 MB RAM nhàn rỗi** · **0 watermark** · **0 paywall** · **0 telemetry**.
 
-## Highlights (v2.1.0)
+> **Đừng ngồi kéo thả timeline thủ công nữa.** Bạn đóng vai **Đạo diễn** (chốt ý tưởng, ghim nhận xét trên Local Studio); AI Agent tự chạy toàn bộ khâu nạp liệu, viết storyboard, tạo ảnh/video đa model, tổng hợp nhạc nền DSP offline, cắt dọc 2 mặt podcast, chuẩn hóa 2-pass `-14 LUFS`, kiểm định QC và xuất cả dự án CapCut Desktop.
 
-- **12-Plugin Kernel (`engine/core/kernel.mjs`):** Dependency-ordered module loader with isolated fault handling and `plugins ls|enable|disable`.
-- **8 Viral Concepts & 1-Command Auto-Edit (`reels-studio concept`, `reels-studio auto-edit`):** Built-in formats (`podcast-2face`, `text-reel-6s`, `dictionary-series`, `receipt-story`, `three-levels`, `tiny-text-zoom`, `motion-comic`, `illustrated-explainer`) plus 1-command 0-key edit (`DSP bed/SFX -> compose/podcast split -> 2-pass -14 LUFS deliver -> 12-frame contact sheet -> QC -> optional CapCut draft`).
-- **Multi-Model AI Image, Video & Storyboard Hub (`reels-studio image`, `video-ai`, `storyboard`):** Swappable adapters with zero lock-in (`pollinations` free 0-key, `openai-compat`, `gemini`/`veo`, `fal`, `openrouter`) and deterministic `storyboard.json` + `character-sheet.json` generation.
-- **CapCut Desktop Draft Exporter (`reels-studio capcut export`):** Exports validated `timeline.json` into standards-compliant `draft_content.json` + `draft_meta_info.json` with microsecond tracks, Ken Burns zoom keyframes, and 9:16 safe-zone captions.
-- **Native Zero-Dep MCP Server (`reels-studio mcp serve`):** Exposes 12 video tools and `reels-studio://skill/*` resources over stdio; `reels-studio mcp register --host all` wires Claude Code, Codex, Antigravity, and DSH configs atomically.
-- **100% Offline DSP Synthesizer (`reels-studio synth`):** Deterministic 48 kHz stereo PCM music beds (`intro -> build -> break -> drop -> outro` + beat grid JSON) and 7 one-shot SFX (`whoosh`, `pop`, `riser`, `boom`, `chime`, `click`, `tick`).
-- **Podcast 2-Face Shorts, Deep QC & SHA-256 Review Gates (`split-podcast`, `compose`, `check`, `review`, `deliver`):** Top/bottom 1080x1920 split, 2-pass linear `-14 LUFS`, black/freeze/silence/drift detection, content-addressed `A/B0/B/C` gates, and transactional multi-file publish with rollback.
-- **Hardened Local Studio & Safe VPS Offload (`studio`, `remote`):** Strict `127.0.0.1` binding with `timingSafeEqual` token + `Host`/`Origin` validation, plus fail-closed SSH/SCP worker offload.
+---
 
-## Requirements
+## Tài Liệu & Trải Nghiệm Nhanh
 
-- **Node.js >= 20**
-- **FFmpeg & FFprobe** (`brew install ffmpeg` on macOS, `sudo apt-get install -y ffmpeg` on Ubuntu/Debian)
-- Optional: `yt-dlp`, `whisper-cli`, `edge-tts`, `espeak-ng`, Headless Chrome/Chromium, OpenSSH
+- **Sổ Tay Đạo Diễn AI-Native (tiếng Việt, có mẫu prompt copy ngay):** [docs/DIRECTING.md](docs/DIRECTING.md)
+- **Trang Showcase & Hướng Dẫn Tương Tác (mở trực tiếp trên trình duyệt):** [docs/showcase.html](docs/showcase.html)
+- **Công Thức Thực Chiến Từng Lệnh (Playbook):** [skills/reels-studio/PLAYBOOK.md](skills/reels-studio/PLAYBOOK.md)
+- **Gói Skill Siêu Nhẹ Cho 4 Agent (`< 4 KB`):** [skills/reels-studio/SKILL.md](skills/reels-studio/SKILL.md)
 
-## Quick Start
+---
 
+## 1. Cài Đặt Trong 30 Giây (Mac & Linux / VPS)
+
+### Yêu cầu hệ thống
+- **Node.js >= 20** và **FFmpeg / FFprobe** (`brew install ffmpeg` trên macOS · `sudo apt-get install -y ffmpeg` trên Ubuntu/Debian)
+- Tùy chọn (miễn phí): `yt-dlp`, `whisper-cli`, `edge-tts`, Headless Chrome/Chromium, OpenSSH (nếu đẩy tải sang VPS)
+
+### Cài đặt 1 lệnh
 ```bash
-# 1. Verify toolchain & install multi-agent skill pack (SKILL.md <= 4096 bytes)
-node ./bin/reels-studio.mjs doctor --json
-node ./bin/reels-studio.mjs setup --target all
+git clone <repo-url> reels-studio && cd reels-studio
+./scripts/install.sh
+```
+Script tự động:
+1. Gắn 2 lệnh toàn cục `reels-studio` và lệnh tắt **`reels`** vào `~/.local/bin/`.
+2. Cài gói Skill siêu nhẹ (`~3,4 KB`) đồng bộ vào **Claude Code**, **Codex**, **Antigravity** và **DSH**.
+3. Chạy `reels doctor` kiểm tra toàn bộ công cụ trên máy.
 
-# 2. 1-command 0-key automated edit + CapCut Desktop draft export
-node ./bin/reels-studio.mjs auto-edit ./clips --out ./work/auto --concept illustrated-explainer --title "3 STEPS" --capcut
-
-# 3. Generate deterministic storyboard + preview AI image adapter
-node ./bin/reels-studio.mjs storyboard --topic "AI Agents" --out ./work/sb --scenes 5 --lang vi
-node ./bin/reels-studio.mjs image create --prompt "Editorial studio frame" --out ./work/p1.png --provider pollinations --dry-run
-
-# 4. Split a 16:9 podcast into a 9:16 2-face Short & run QC
-node ./bin/reels-studio.mjs split-podcast podcast.mp4 --out short.mp4 --layout split-2face --subs subs.srt --style hormozi
-node ./bin/reels-studio.mjs check short.mp4 --size 1080x1920 --lufs -14
+*(Tùy chọn gắn thêm máy chủ MCP JSON-RPC 2.0 `stdio` vào tất cả agent:)*
+```bash
+reels mcp register --host all
 ```
 
-## Architecture
+---
+
+## 2. Cách Dùng Ngay (Không Cần Nhớ Lệnh)
+
+Sau khi cài Skill, chỉ cần mở **Claude Code / Codex / Antigravity / DSH** và ra lệnh bằng tiếng Việt (hoặc chạy trực tiếp bằng lệnh tắt `reels`):
+
+### Lộ trình 1 — Auto-Edit 1 lệnh từ thư mục ảnh/clip raw (0 API key + xuất CapCut)
+```bash
+reels auto-edit ./raw-clips \
+  --out ./work/ep01 \
+  --concept illustrated-explainer \
+  --title "3 BƯỚC TỰ ĐỘNG HÓA" \
+  --bpm 116 --duration 12 --aspect 9:16 --capcut
+```
+Tự động sinh nhạc nền DSP + SFX `whoosh`/`pop` → cắt nhịp Ken Burns → gắn hook → render 2-pass `-14 LUFS` → xuất lưới 12 khung `contact-sheet.jpg` → chạy kiểm định QC `check` → xuất kèm dự án CapCut Desktop (`draft_content.json`).
+
+### Lộ trình 2 — Cắt Podcast 16:9 thành Shorts 9:16 chia 2 mặt người
+```bash
+reels transcribe podcast.mp4 --out ./work/stt --srt-in podcast.srt
+reels viral-score ./work/stt/transcript.json --top 3 --min-sec 20 --max-sec 55 --out ./work/picks.json
+reels split-podcast podcast.mp4 --start 12 --end 48 --layout split-2face \
+  --subs ./work/stt/transcript.srt --style hormozi --title "BÍ MẬT GIỮ CHÂN NGƯỜI XEM" \
+  --out ./work/short-01.mp4
+reels check ./work/short-01.mp4 --size 1080x1920 --lufs -14
+```
+
+### Lộ trình 3 — Tạo Video AI Đa Model + 8 Concept Viral
+```bash
+# Xem 8 concept tối ưu Sends/Reach và khởi tạo sẵn khung HTML/SRT/Timeline
+reels concept ls
+reels concept scaffold receipt-story --topic "Hóa đơn 1 ngày của chủ shop" --out ./work/receipt --lang vi
+
+# Lập Storyboard + Character Sheet đồng bộ nhân vật
+reels storyboard --topic "AI Agent tự dựng video" --out ./work/sb --scenes 5 --lang vi
+
+# Tạo ảnh/video AI đa model (Pollinations miễn phí 0 key, hoặc OpenAI-compat / Gemini / Veo / Fal / OpenRouter)
+reels image ls
+reels image create --prompt "Editorial studio desk, cinematic lighting" --out ./work/plate-01.png --provider pollinations --aspect 9:16 --dry-run
+reels video-ai ls
+```
+
+### Lộ trình 4 — Duyệt & Sửa Nhanh Bằng Local Studio + Đẩy Tải Cloud VPS
+```bash
+# Mở Studio cục bộ (127.0.0.1:7717, có token) để xem video & ghim comment theo mốc giây
+reels studio --project ./work/ep01 --port 7717
+
+# Đẩy tác vụ render nặng sang máy chủ VPS cho laptop 8 GB RAM luôn mát nhẹ
+reels remote --host vps-cloud --upload ./raw-podcast.mp4 \
+  --remote-workdir reels-studio-jobs/ep01 \
+  --cmd "split-podcast raw-podcast.mp4 --out short.mp4 --layout split-2face" \
+  --pull short.mp4 --pull-dir ./out
+```
+
+---
+
+## 3. Bảng 8 Concept Viral Tích Hợp Sẵn (`reels concept ls`)
+
+| Concept | Phong cách & Nhịp dựng | Tối ưu cho |
+|---|---|---|
+| `podcast-2face` | Chia đôi trên/dưới `1080x960`, phụ đề Hormozi khe giữa `y=960` | Podcast, phỏng vấn, talkshow |
+| `text-reel-6s` | Clip chữ 6–8 giây (`≤25` chữ nửa trên), nhạc `-14 LUFS`, đọc khi tắt tiếng | Kéo `Sends/Reach` & lặp xem |
+| `dictionary-series` | Series đánh số tập (`#01`, `#02`...), thẻ định nghĩa bắt mắt | Xây kênh thương hiệu cá nhân |
+| `receipt-story` | Hóa đơn in từng dòng / so sánh Trước–Sau (HTML/SVG) | Chia sẻ DM giữa chủ shop/đồng nghiệp |
+| `three-levels` | So sánh trực diện 3 cấp độ (Cấp 1 → Cấp 2 → Cấp 3 đỉnh cao) | Demo sản phẩm & giáo dục |
+| `tiny-text-zoom` | Chữ tí hon zoom dần hé lộ câu chốt | Giữ chân xem hết & xem lại |
+| `motion-comic` | Khung truyện tranh 9:16, zoom mạnh, SFX `whoosh`/`boom` ăn nhịp | Giới thiệu tính năng & launch |
+| `illustrated-explainer` | Kể chuyện đa cảnh + giọng đọc Việt + nhạc DSP ducking + phụ đề | Giáo dục, bán hàng, storytelling |
+
+---
+
+## 4. Kiến Trúc 12 Mô-Đun Plugin Kernel (0 Dependency Ngoài)
+
+```mermaid
+flowchart TD
+  CLI["CLI (reels / reels-studio --json) & MCP Server (stdio)"] --> KERNEL["Plugin Kernel (engine/core/kernel.mjs)"]
+  KERNEL --> M1["env · hosts<br/>doctor, setup, keys, skills, mcp, remote VPS"]
+  KERNEL --> M2["media · speech · audio<br/>fetch, inspect, broll, redact, tts, stt, viral-score, synth DSP, mix"]
+  KERNEL --> M3["ai-gen · concepts · capcut<br/>image/video đa model, storyboard, 8 concepts, auto-edit, CapCut export"]
+  KERNEL --> M4["video · scenes · quality · workbench<br/>compose 2-pass LUFS, split-podcast, render Chrome, safe-zones, check, review SHA-256, deliver, Studio 127.0.0.1"]
+```
 
 ```text
-bin/reels-studio.mjs      CLI entrypoint (compact JSON stdout, exit 0/1/2)
+bin/reels-studio.mjs      Cửa vào CLI (1 dòng JSON gọn, exit 0/1/2)
+scripts/install.sh        Cài đặt 1 chạm cho Mac/Linux + 4 AI Agents
 engine/core/              errors, exec (shell:false), paths (publishTransaction), config, kernel, mcp-server
-engine/modules/           env, hosts, media, speech, audio, video, scenes, quality, workbench, ai-gen, concepts, capcut
-skills/reels-studio/      SKILL.md (<= 4096 bytes) & PLAYBOOK.md
-tests/                    End-to-end tests + 4-Mutant Verification Gate
+engine/modules/           12 mô-đun: env, hosts, media, speech, audio, video, scenes, quality, workbench, ai-gen, concepts, capcut
+skills/reels-studio/      SKILL.md (< 4 KB) & PLAYBOOK.md
+docs/                     DIRECTING.md (Sổ tay đạo diễn), showcase.html (Trang giới thiệu tương tác)
+tests/                    22 bài kiểm thử thực tế (FFmpeg/DSP/Studio/MCP/CapCut) + 4-Mutant Gate
 ```
 
-## Verification & Testing
+---
+
+## 5. Kiểm Thử & Giấy Phép
 
 ```bash
-npm test              # Full E2E suite (real FFmpeg/FFprobe, DSP, Studio HTTP, MCP stdio, v2.1 modules, security guards)
-npm run test:mutants  # 4-Mutant Verification Gate (clean pass + 4/4 assertion kills)
+npm test              # 22/22 bài kiểm thử thực tế (~16 giây, 0 dependency ngoài)
+npm run test:mutants  # Cổng kiểm định 4 đột biến độc lập (4/4 assertion kills)
 ```
 
-## License
-
-MIT — see [LICENSE](LICENSE).
+Phát hành tự do theo giấy phép **MIT** — xem [LICENSE](LICENSE).

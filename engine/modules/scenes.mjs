@@ -29,10 +29,16 @@ const BASE_MARGINS_9X16 = Object.freeze({
 const MOTION_TEMPLATES = new Set(['hook-intro', 'podcast-caption', 'stat-card']);
 
 function detectChromeBin() {
-  return whichBin(
+  const found = whichBin(
     [process.env.REELS_STUDIO_CHROME_BIN, 'google-chrome', 'chromium', 'chromium-browser', 'chrome'].filter(Boolean),
     CHROME_MAC_PATHS,
   );
+  if (!found) return null;
+  try {
+    return fs.realpathSync(found);
+  } catch {
+    return found;
+  }
 }
 
 function rectsIntersect(a, b) {
