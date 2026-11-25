@@ -1,8 +1,8 @@
-// AgentCut v2.0 — Environment Module: doctor, setup, keys, plugins
+// Reels Studio v2.0 — Environment Module: doctor, setup, keys, plugins
 
 import fs from 'node:fs';
 import { getKeysPath, loadConfig, loadKeys, saveConfig, saveKeys } from '../core/config.mjs';
-import { AgentCutError, ERROR_CODES } from '../core/errors.mjs';
+import { ReelsStudioError, ERROR_CODES } from '../core/errors.mjs';
 import { runCmd, whichBin } from '../core/exec.mjs';
 import { ZERO_PAYWALL } from '../core/kernel.mjs';
 import { validateSshHost } from '../core/paths.mjs';
@@ -27,7 +27,7 @@ export function detectTools() {
     say: probeBin(['say']),
     'espeak-ng': probeBin(['espeak-ng', 'espeak']),
     chrome: probeBin(
-      [process.env.AGENTCUT_CHROME_BIN, 'google-chrome', 'chromium', 'chromium-browser', 'chrome'].filter(Boolean),
+      [process.env.REELS_STUDIO_CHROME_BIN, 'google-chrome', 'chromium', 'chromium-browser', 'chrome'].filter(Boolean),
       CHROME_MAC_PATHS,
     ),
     ssh: probeBin(['ssh']),
@@ -56,7 +56,7 @@ async function runDoctor({ flags }) {
   if (!tools.ffprobe.available) missingCore.push('ffprobe');
 
   if (missingCore.length > 0) {
-    throw new AgentCutError(
+    throw new ReelsStudioError(
       ERROR_CODES.TOOL_MISSING,
       `Required media tools missing: ${missingCore.join(', ')}`,
       {
@@ -71,7 +71,7 @@ async function runDoctor({ flags }) {
   if (flags.remote) {
     const host = validateSshHost(String(flags.remote));
     if (!tools.ssh.available) {
-      throw new AgentCutError(ERROR_CODES.TOOL_MISSING, 'ssh client not found on PATH', {
+      throw new ReelsStudioError(ERROR_CODES.TOOL_MISSING, 'ssh client not found on PATH', {
         exitCode: 2,
         hint: 'Install OpenSSH client to check remote hosts.',
       });
@@ -83,7 +83,7 @@ async function runDoctor({ flags }) {
       allowFail: true,
     });
     if (!res.ok) {
-      throw new AgentCutError(
+      throw new ReelsStudioError(
         ERROR_CODES.NETWORK_OR_REMOTE,
         `Remote SSH host "${host}" is unreachable`,
         { exitCode: 1, hint: 'Verify SSH config, keys, and network connectivity.', detail: { host, code: res.code } },
@@ -113,19 +113,19 @@ export default {
     api.registerCommand({
       name: 'doctor',
       summary: 'Check local media/agent toolchain and optional remote SSH host',
-      usage: 'agentcut doctor [--remote <host>] [--json]',
+      usage: 'reels-studio doctor [--remote <host>] [--json]',
       run: runDoctor,
     });
 
     api.registerCommand({
       name: 'setup',
       summary: 'One-step check and multi-agent skill installation',
-      usage: 'agentcut setup [--target all|claude|codex|antigravity|dsh] [--base-home <dir>] [--dry-run]',
+      usage: 'reels-studio setup [--target all|claude|codex|antigravity|dsh] [--base-home <dir>] [--dry-run]',
       async run({ kernel, flags }) {
         const doctor = flags['skip-doctor'] ? { skipped: true } : await runDoctor({ flags: {} });
         const hostsSvc = kernel.getService('hosts');
         if (!hostsSvc) {
-          throw new AgentCutError(ERROR_CODES.RENDER_FAILED, 'Hosts plugin is not active');
+          throw new ReelsStudioError(ERROR_CODES.RENDER_FAILED, 'Hosts plugin is not active');
         }
         const skills = hostsSvc.installSkills({
           target: String(flags.target || 'all'),
@@ -139,7 +139,7 @@ export default {
     api.registerCommand({
       name: 'keys',
       summary: 'Manage local 0600 API keys (ls | set <name> | rm <name>; forbids argv secrets)',
-      usage: 'agentcut keys [ls | set <NAME> | rm <NAME>]',
+      usage: 'reels-studio keys [ls | set <NAME> | rm <NAME>]',
       async run({ args, flags }) {
         const action = args[0] || 'ls';
         if (action === 'ls') {
@@ -167,33 +167,33 @@ export default {
             flags.key !== undefined ||
             (typeof rawName === 'string' && rawName.includes('='))
           ) {
-            throw new AgentCutError(
+            throw new ReelsStudioError(
               ERROR_CODES.INPUT_INVALID,
               'Passing secret values on command-line argv is forbidden.',
               {
                 exitCode: 2,
-                hint: 'Pass the key via AGENTCUT_KEY_VALUE env var or pipe it on stdin: printf "%s" "$VAL" | agentcut keys set NAME',
+                hint: 'Pass the key via REELS_STUDIO_KEY_VALUE env var or pipe it on stdin: printf "%s" "$VAL" | reels-studio keys set NAME',
               },
             );
           }
           if (!rawName || !KEY_NAME_RE.test(rawName)) {
-            throw new AgentCutError(
+            throw new ReelsStudioError(
               ERROR_CODES.INPUT_INVALID,
               `Invalid key name: "${rawName || ''}"`,
               { exitCode: 2, hint: 'Key name must match ^[A-Z][A-Z0-9_]{1,63}$ (e.g. PEXELS_API_KEY).' },
             );
           }
 
-          let secretVal = process.env.AGENTCUT_KEY_VALUE;
+          let secretVal = process.env.REELS_STUDIO_KEY_VALUE;
           if (secretVal === undefined) {
             secretVal = await readStdinText();
           }
           secretVal = String(secretVal || '').replace(/[\r\n]+$/, '');
           if (!secretVal) {
-            throw new AgentCutError(
+            throw new ReelsStudioError(
               ERROR_CODES.INPUT_INVALID,
               `No secret value received for "${rawName}".`,
-              { exitCode: 2, hint: 'Provide the value via AGENTCUT_KEY_VALUE env var or stdin.' },
+              { exitCode: 2, hint: 'Provide the value via REELS_STUDIO_KEY_VALUE env var or stdin.' },
             );
           }
 
@@ -207,7 +207,7 @@ export default {
         if (action === 'rm') {
           const name = args[1];
           if (!name || !KEY_NAME_RE.test(name)) {
-            throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `Invalid key name: "${name || ''}"`);
+            throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Invalid key name: "${name || ''}"`);
           }
           const keys = loadKeys();
           const existed = Object.prototype.hasOwnProperty.call(keys, name);
@@ -216,7 +216,7 @@ export default {
           return { action: 'rm', name, removed: existed, path: savedPath };
         }
 
-        throw new AgentCutError(
+        throw new ReelsStudioError(
           ERROR_CODES.INPUT_INVALID,
           `Unknown keys subcommand: "${action}"`,
           { hint: 'Use one of: ls, set <NAME>, rm <NAME>.' },
@@ -226,8 +226,8 @@ export default {
 
     api.registerCommand({
       name: 'plugins',
-      summary: 'List, enable, or disable AgentCut kernel plugins',
-      usage: 'agentcut plugins [ls | enable <name> | disable <name>]',
+      summary: 'List, enable, or disable Reels Studio kernel plugins',
+      usage: 'reels-studio plugins [ls | enable <name> | disable <name>]',
       async run({ kernel, args }) {
         const action = args[0] || 'ls';
         if (action === 'ls') {
@@ -240,24 +240,24 @@ export default {
 
         const targetName = args[1];
         if (!targetName) {
-          throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'Plugin name is required');
+          throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'Plugin name is required');
         }
         const known = kernel.plugins.some((p) => p.name === targetName);
         if (!known) {
-          throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `Unknown plugin: "${targetName}"`);
+          throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Unknown plugin: "${targetName}"`);
         }
 
         const cfg = loadConfig();
         const set = new Set(cfg.disabledPlugins);
         if (action === 'disable') {
           if (targetName === 'env') {
-            throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'Core "env" plugin cannot be disabled');
+            throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'Core "env" plugin cannot be disabled');
           }
           set.add(targetName);
         } else if (action === 'enable') {
           set.delete(targetName);
         } else {
-          throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `Unknown plugins subcommand: "${action}"`);
+          throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Unknown plugins subcommand: "${action}"`);
         }
         const saved = saveConfig({ disabledPlugins: [...set] });
         return { action, plugin: targetName, disabled_plugins: saved.disabledPlugins };

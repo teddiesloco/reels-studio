@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// AgentCut v2.0 — 4-Mutant Verification Gate
+// Reels Studio v2.0 — 4-Mutant Verification Gate
 // Verifies: (0) clean build PASSES 100%, and (1..4) all 4 security/business-rule mutants are independently KILLED by real test failures (# fail >= 1).
 
 import { spawn } from 'node:child_process';
@@ -15,7 +15,7 @@ function copyTree(src, dest) {
 }
 
 function createTempCopy(label) {
-  const dir = fs.mkdtempSync(path.join('/tmp', `agentcut-mutant-${label}-`));
+  const dir = fs.mkdtempSync(path.join('/tmp', `reels-studio-mutant-${label}-`));
   for (const item of ['bin', 'engine', 'skills', 'tests', 'package.json', 'LICENSE']) {
     const src = path.join(REPO_ROOT, item);
     if (fs.existsSync(src)) {
@@ -87,7 +87,7 @@ export function hasAssertionKillInFailedTapBlock(output) {
 
 function runSuiteAsync(cwd, timeoutMs = 180_000) {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, ['--test', '--test-reporter=tap', 'tests/agentcut-v2.test.mjs'], {
+    const child = spawn(process.execPath, ['--test', '--test-reporter=tap', 'tests/reels-studio.test.mjs'], {
       cwd,
       stdio: ['ignore', 'pipe', 'pipe'],
     });

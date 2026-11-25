@@ -1,8 +1,8 @@
-// AgentCut v2.0 — Quality Module: check (deep read-only QC), review (SHA-256 gates), deliver (2-pass + contact sheet)
+// Reels Studio v2.0 — Quality Module: check (deep read-only QC), review (SHA-256 gates), deliver (2-pass + contact sheet)
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { AgentCutError, ERROR_CODES } from '../core/errors.mjs';
+import { ReelsStudioError, ERROR_CODES } from '../core/errors.mjs';
 import { runCmd } from '../core/exec.mjs';
 import { VERSION, ZERO_PAYWALL, ZERO_WATERMARK } from '../core/kernel.mjs';
 import {
@@ -77,7 +77,7 @@ export function getReviewStatus(projectDir) {
     try {
       raw = fs.readFileSync(gatesPath, 'utf8');
     } catch (err) {
-      throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Cannot read review gates file: ${err.message}`);
+      throw new ReelsStudioError(ERROR_CODES.PATH_FORBIDDEN, `Cannot read review gates file: ${err.message}`);
     }
     try {
       const parsed = JSON.parse(raw);
@@ -85,7 +85,7 @@ export function getReviewStatus(projectDir) {
         stored = parsed;
       }
     } catch {
-      throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `Malformed JSON in ${gatesPath}`);
+      throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Malformed JSON in ${gatesPath}`);
     }
   }
 
@@ -192,7 +192,7 @@ function enforceDeliverReviewGate(absVideo, explicitProject) {
     );
 
     if (status.has_invalid || status.has_stale) {
-      throw new AgentCutError(
+      throw new ReelsStudioError(
         ERROR_CODES.INPUT_INVALID,
         'Delivery blocked: review project contains stale or invalid gate(s)',
         {
@@ -204,12 +204,12 @@ function enforceDeliverReviewGate(absVideo, explicitProject) {
     }
     const freshCovering = matched.filter((g) => g.status === 'stamped');
     if (freshCovering.length === 0) {
-      throw new AgentCutError(
+      throw new ReelsStudioError(
         ERROR_CODES.INPUT_INVALID,
         `Delivery blocked: no fresh stamped review gate covers "${path.basename(absVideo)}" in ${explicitDir}`,
         {
           exitCode: 2,
-          hint: 'Run `agentcut review stamp --project <dir> --gate B --author <a> --reviewer <r> --files <video>` first.',
+          hint: 'Run `reels-studio review stamp --project <dir> --gate B --author <a> --reviewer <r> --files <video>` first.',
         },
       );
     }
@@ -263,7 +263,7 @@ function enforceDeliverReviewGate(absVideo, explicitProject) {
   if (coveringEntries.length > 0) {
     const nonFresh = coveringEntries.filter((item) => item.gate.status !== 'stamped');
     if (nonFresh.length > 0) {
-      throw new AgentCutError(
+      throw new ReelsStudioError(
         ERROR_CODES.INPUT_INVALID,
         `Delivery blocked: review gate(s) [${nonFresh.map((i) => `${i.gate.gate}:${i.gate.status}`).join(', ')}] for "${path.basename(absVideo)}" are not fresh`,
         {
@@ -283,7 +283,7 @@ function enforceDeliverReviewGate(absVideo, explicitProject) {
   }
 
   if (immediateInvalid) {
-    throw new AgentCutError(
+    throw new ReelsStudioError(
       ERROR_CODES.INPUT_INVALID,
       `Delivery blocked: invalid review gate record(s) found in ${immediateDir}`,
       { exitCode: 2 },
@@ -294,10 +294,10 @@ function enforceDeliverReviewGate(absVideo, explicitProject) {
 }
 
 export async function runCheck(videoArg, flags = {}) {
-  if (!videoArg) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'Video path is required');
+  if (!videoArg) throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'Video path is required');
   const absVideo = path.resolve(videoArg);
   if (!fs.existsSync(absVideo) || !fs.statSync(absVideo).isFile()) {
-    throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Video not found: ${videoArg}`);
+    throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Video not found: ${videoArg}`);
   }
 
   const targetLufs = validateTargetLufs(flags.lufs ?? DEFAULT_TARGET_LUFS);
@@ -306,16 +306,16 @@ export async function runCheck(videoArg, flags = {}) {
   let expectSize = null;
   if (flags.size) {
     const m = String(flags.size).match(/^(\d+)x(\d+)$/i);
-    if (!m) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `Invalid --size "${flags.size}" (expected WxH)`);
+    if (!m) throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Invalid --size "${flags.size}" (expected WxH)`);
     expectSize = { width: Number.parseInt(m[1], 10), height: Number.parseInt(m[2], 10) };
   }
   if (!Number.isFinite(silenceMin) || silenceMin <= 0) {
-    throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'Invalid --silence-min value');
+    throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'Invalid --silence-min value');
   }
 
   const info = await probeMedia(absVideo);
   if (!info.videoStream) {
-    throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `File has no valid video stream: ${videoArg}`);
+    throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `File has no valid video stream: ${videoArg}`);
   }
 
   const findings = [];
@@ -465,18 +465,18 @@ export default {
     api.registerCommand({
       name: 'check',
       summary: 'Read-only deep QC check (black/freeze/silence/LUFS/drift/dimensions) returning ready|look|not_ready',
-      usage: 'agentcut check <video> [--lufs -14] [--size 1080x1920] [--fps 30] [--silence-min 2.5]',
+      usage: 'reels-studio check <video> [--lufs -14] [--size 1080x1920] [--fps 30] [--silence-min 2.5]',
       run: ({ args, flags }) => runCheck(args[0], flags),
     });
 
     api.registerCommand({
       name: 'review',
       summary: 'Manage SHA-256 content-addressed review gates (A, B0, B, C) with author != reviewer enforcement',
-      usage: 'agentcut review [stamp --project <dir> --gate A|B0|B|C --author <a> --reviewer <r> --files f1,f2 | status --project <dir>]',
+      usage: 'reels-studio review [stamp --project <dir> --gate A|B0|B|C --author <a> --reviewer <r> --files f1,f2 | status --project <dir>]',
       async run({ args, flags }) {
         const action = args[0] || 'status';
         const project = flags.project ? String(flags.project) : '';
-        if (!project) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--project <dir> is required');
+        if (!project) throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--project <dir> is required');
         const absProj = path.resolve(project);
 
         if (action === 'status') {
@@ -491,13 +491,13 @@ export default {
           const notes = flags.notes ? String(flags.notes) : '';
 
           if (!VALID_GATE_SET.has(gate)) {
-            throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `Invalid --gate "${gate}" (must be A, B0, B, or C)`);
+            throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Invalid --gate "${gate}" (must be A, B0, B, or C)`);
           }
           if (!author || !reviewer) {
-            throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--author and --reviewer are required');
+            throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--author and --reviewer are required');
           }
           if (author.toLowerCase() === reviewer.toLowerCase()) {
-            throw new AgentCutError(
+            throw new ReelsStudioError(
               ERROR_CODES.INPUT_INVALID,
               'Self-approval forbidden: --reviewer must be different from --author.',
               { exitCode: 2, hint: 'Have an independent reviewer approve this gate.' },
@@ -506,13 +506,13 @@ export default {
 
           const fileList = rawFiles.split(',').map((s) => s.trim()).filter(Boolean);
           if (!fileList.length) {
-            throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--files <f1,f2> must list at least one file');
+            throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--files <f1,f2> must list at least one file');
           }
 
           const hashedFiles = fileList.map((f) => {
             const absFile = path.isAbsolute(f) ? f : path.resolve(absProj, f);
             if (!fs.existsSync(absFile) || !fs.statSync(absFile).isFile()) {
-              throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Review target file not found: ${f}`);
+              throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Review target file not found: ${f}`);
             }
             return { path: absFile, sha256: sha256File(absFile) };
           });
@@ -549,23 +549,23 @@ export default {
           };
         }
 
-        throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `Unknown review subcommand: "${action}"`);
+        throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Unknown review subcommand: "${action}"`);
       },
     });
 
     api.registerCommand({
       name: 'deliver',
       summary: 'Final delivery pack: review gate check, 2-pass linear loudnorm, --max-mb cap, +faststart, provenance & 12-frame contact sheet',
-      usage: 'agentcut deliver <video> --out <file.mp4> [--audio <wav>] [--contact-sheet <jpg>] [--review-project <dir>] [--max-mb <N>] [--lufs -14]',
+      usage: 'reels-studio deliver <video> --out <file.mp4> [--audio <wav>] [--contact-sheet <jpg>] [--review-project <dir>] [--max-mb <N>] [--lufs -14]',
       async run({ args, flags }) {
         const videoArg = args[0];
         const outArg = flags.out ? String(flags.out) : '';
-        if (!videoArg) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'Input video is required');
-        if (!outArg) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--out <file.mp4> is required');
+        if (!videoArg) throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'Input video is required');
+        if (!outArg) throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--out <file.mp4> is required');
 
         const absVideo = path.resolve(videoArg);
         if (!fs.existsSync(absVideo) || !fs.statSync(absVideo).isFile()) {
-          throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Input video not found: ${videoArg}`);
+          throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Input video not found: ${videoArg}`);
         }
 
         const sources = [absVideo];
@@ -573,7 +573,7 @@ export default {
         if (flags.audio) {
           absAudio = path.resolve(String(flags.audio));
           if (!fs.existsSync(absAudio) || !fs.statSync(absAudio).isFile()) {
-            throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Audio file not found: ${flags.audio}`);
+            throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Audio file not found: ${flags.audio}`);
           }
           sources.push(absAudio);
         }
@@ -581,7 +581,7 @@ export default {
         const targetLufs = validateTargetLufs(flags.lufs ?? DEFAULT_TARGET_LUFS);
         const maxMb = flags['max-mb'] !== undefined ? Number.parseFloat(String(flags['max-mb'])) : null;
         if (maxMb !== null && (!Number.isFinite(maxMb) || maxMb <= 0)) {
-          throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--max-mb must be a positive number');
+          throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--max-mb must be a positive number');
         }
 
         // Enforce review gate freshness if --review-project passed or adjacent review/gates.json covers this video
@@ -601,7 +601,7 @@ export default {
 
         const vInfo = await probeMedia(absVideo);
         if (!vInfo.videoStream) {
-          throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, 'Input file has no video stream');
+          throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, 'Input file has no video stream');
         }
         const dur = Math.max(0.5, vInfo.videoDuration || vInfo.duration || 1);
         const audioSource = absAudio || (vInfo.audioStream ? absVideo : null);
@@ -609,7 +609,7 @@ export default {
         let loudnormInfo = { applied: false, linear: false, reason: 'no_audio' };
         let provenance = null;
 
-        await withSafeTempDir('agentcut-deliver', async (tmpDir) => {
+        await withSafeTempDir('reels-studio-deliver', async (tmpDir) => {
           let normWav = null;
           if (audioSource) {
             const rawWav = path.join(tmpDir, 'deliver-raw.wav');
@@ -671,7 +671,7 @@ export default {
           );
 
           if (!fs.existsSync(tmpOut) || fs.statSync(tmpOut).size === 0 || !fs.existsSync(tmpSheet) || fs.statSync(tmpSheet).size === 0) {
-            throw new AgentCutError(ERROR_CODES.RENDER_FAILED, 'Delivery staging failed: MP4 or contact sheet missing');
+            throw new ReelsStudioError(ERROR_CODES.RENDER_FAILED, 'Delivery staging failed: MP4 or contact sheet missing');
           }
 
           // Stage provenance JSON inside tmpDir and publish MP4 + contact sheet + provenance transactionally
@@ -687,7 +687,7 @@ export default {
             });
           }
           const provPayload = {
-            agentcut_version: VERSION,
+            reels_studio_version: VERSION,
             license: 'MIT',
             zero_watermark: ZERO_WATERMARK,
             zero_paywall: ZERO_PAYWALL,

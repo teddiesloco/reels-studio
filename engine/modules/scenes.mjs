@@ -1,8 +1,8 @@
-// AgentCut v2.0 — Scenes Module: Chrome HTML render, 9:16 safe-zones, motion-init
+// Reels Studio v2.0 — Scenes Module: Chrome HTML render, 9:16 safe-zones, motion-init
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { AgentCutError, ERROR_CODES } from '../core/errors.mjs';
+import { ReelsStudioError, ERROR_CODES } from '../core/errors.mjs';
 import { runCmd, whichBin } from '../core/exec.mjs';
 import {
   atomicWriteFile,
@@ -30,7 +30,7 @@ const MOTION_TEMPLATES = new Set(['hook-intro', 'podcast-caption', 'stat-card'])
 
 function detectChromeBin() {
   return whichBin(
-    [process.env.AGENTCUT_CHROME_BIN, 'google-chrome', 'chromium', 'chromium-browser', 'chrome'].filter(Boolean),
+    [process.env.REELS_STUDIO_CHROME_BIN, 'google-chrome', 'chromium', 'chromium-browser', 'chrome'].filter(Boolean),
     CHROME_MAC_PATHS,
   );
 }
@@ -42,7 +42,7 @@ function rectsIntersect(a, b) {
 export function computeSafeZones({ width = 1080, height = 1920, platform = 'universal' }) {
   const base = BASE_MARGINS_9X16[platform];
   if (!base) {
-    throw new AgentCutError(
+    throw new ReelsStudioError(
       ERROR_CODES.INPUT_INVALID,
       `Unknown platform "${platform}" (use tiktok, reels, shorts, or universal)`,
     );
@@ -84,7 +84,7 @@ function buildMotionHtml(template) {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=1080,height=1920" />
-  <title>AgentCut Motion — ${template}</title>
+  <title>Reels Studio Motion — ${template}</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { width: 1080px; height: 1920px; background: transparent; overflow: hidden; font-family: system-ui, -apple-system, sans-serif; }
@@ -108,7 +108,7 @@ function buildMotionHtml(template) {
 }
 
 function buildRemotionTsx(template) {
-  return `// AgentCut v2 — Transparent Motion Overlay Starter (${template}, MIT)
+  return `// Reels Studio v2 — Transparent Motion Overlay Starter (${template}, MIT)
 import React from 'react';
 
 export const OverlayScene: React.FC<{ frame?: number; fps?: number; title?: string }> = ({
@@ -163,38 +163,38 @@ export default {
     api.registerCommand({
       name: 'render',
       summary: 'Render an HTML/CSS/SVG page to PNG via Headless Chrome/Chromium',
-      usage: 'agentcut render <page.html> --out <file.png> [--width 1080] [--height 1920]',
+      usage: 'reels-studio render <page.html> --out <file.png> [--width 1080] [--height 1920]',
       async run({ args, flags }) {
         const pageArg = args[0];
         const outArg = flags.out ? String(flags.out) : '';
-        if (!pageArg) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'HTML page path is required');
-        if (!outArg) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--out <file.png> is required');
+        if (!pageArg) throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'HTML page path is required');
+        if (!outArg) throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--out <file.png> is required');
 
         const absPage = path.resolve(pageArg);
         if (!fs.existsSync(absPage) || !fs.statSync(absPage).isFile()) {
-          throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `HTML page not found: ${pageArg}`);
+          throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `HTML page not found: ${pageArg}`);
         }
         const absOut = guardNotOverwriteSource(outArg, [absPage]);
 
         const width = Number.parseInt(String(flags.width ?? '1080'), 10);
         const height = Number.parseInt(String(flags.height ?? '1920'), 10);
         if (!Number.isFinite(width) || width < 64 || !Number.isFinite(height) || height < 64) {
-          throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--width and --height must be integers >= 64');
+          throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--width and --height must be integers >= 64');
         }
 
         const chromeBin = detectChromeBin();
         if (!chromeBin) {
-          throw new AgentCutError(
+          throw new ReelsStudioError(
             ERROR_CODES.TOOL_MISSING,
             'Headless Chrome/Chromium not found on this machine',
             {
               exitCode: 2,
-              hint: 'Install Google Chrome or Chromium, or set AGENTCUT_CHROME_BIN=/path/to/chrome.',
+              hint: 'Install Google Chrome or Chromium, or set REELS_STUDIO_CHROME_BIN=/path/to/chrome.',
             },
           );
         }
 
-        await withSafeTempDir('agentcut-render', async (tmpDir) => {
+        await withSafeTempDir('reels-studio-render', async (tmpDir) => {
           const tmpPng = path.join(tmpDir, 'frame.png');
           await runCmd(
             chromeBin,
@@ -211,7 +211,7 @@ export default {
             { timeoutMs: 45_000, errorCode: ERROR_CODES.RENDER_FAILED },
           );
           if (!fs.existsSync(tmpPng)) {
-            throw new AgentCutError(ERROR_CODES.RENDER_FAILED, 'Chrome completed without writing screenshot PNG');
+            throw new ReelsStudioError(ERROR_CODES.RENDER_FAILED, 'Chrome completed without writing screenshot PNG');
           }
           atomicWriteFile(absOut, fs.readFileSync(tmpPng), { rejectHardlink: true });
         });
@@ -229,12 +229,12 @@ export default {
     api.registerCommand({
       name: 'safe-zones',
       summary: 'Compute linearly scaled 9:16 platform safe zones and detect UI box collisions',
-      usage: 'agentcut safe-zones --width 1080 --height 1920 [--platform tiktok|reels|shorts|universal] [--boxes <boxes.json>]',
+      usage: 'reels-studio safe-zones --width 1080 --height 1920 [--platform tiktok|reels|shorts|universal] [--boxes <boxes.json>]',
       async run({ flags }) {
         const width = Number.parseInt(String(flags.width ?? '1080'), 10);
         const height = Number.parseInt(String(flags.height ?? '1920'), 10);
         if (!Number.isFinite(width) || width <= 0 || !Number.isFinite(height) || height <= 0) {
-          throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--width and --height must be positive integers');
+          throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--width and --height must be positive integers');
         }
         const platform = String(flags.platform || 'universal');
         const zones = computeSafeZones({ width, height, platform });
@@ -245,17 +245,17 @@ export default {
         if (flags.boxes) {
           const boxesPath = path.resolve(String(flags.boxes));
           if (!fs.existsSync(boxesPath)) {
-            throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Boxes file not found: ${flags.boxes}`);
+            throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Boxes file not found: ${flags.boxes}`);
           }
           let parsed;
           try {
             parsed = JSON.parse(fs.readFileSync(boxesPath, 'utf8'));
           } catch {
-            throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'Invalid JSON in --boxes file');
+            throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'Invalid JSON in --boxes file');
           }
           const boxes = Array.isArray(parsed) ? parsed : parsed?.boxes;
           if (!Array.isArray(boxes)) {
-            throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--boxes must be a JSON array or { boxes: [...] }');
+            throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--boxes must be a JSON array or { boxes: [...] }');
           }
 
           boxesChecked = boxes.length;
@@ -269,7 +269,7 @@ export default {
               height: Number(b.height),
             };
             if (![box.x, box.y, box.width, box.height].every(Number.isFinite) || box.width <= 0 || box.height <= 0) {
-              throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `Invalid box geometry at index ${i}`);
+              throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Invalid box geometry at index ${i}`);
             }
 
             const hits = [];
@@ -299,13 +299,13 @@ export default {
     api.registerCommand({
       name: 'motion-init',
       summary: 'Scaffold a transparent HTML/GSAP + Remotion motion overlay starter',
-      usage: 'agentcut motion-init <dir> [--template hook-intro|podcast-caption|stat-card]',
+      usage: 'reels-studio motion-init <dir> [--template hook-intro|podcast-caption|stat-card]',
       async run({ args, flags }) {
         const dirArg = args[0];
-        if (!dirArg) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'Target directory is required');
+        if (!dirArg) throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'Target directory is required');
         const template = String(flags.template || 'hook-intro');
         if (!MOTION_TEMPLATES.has(template)) {
-          throw new AgentCutError(
+          throw new ReelsStudioError(
             ERROR_CODES.INPUT_INVALID,
             `Unknown --template "${template}" (use hook-intro, podcast-caption, or stat-card)`,
           );

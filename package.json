@@ -1,17 +1,18 @@
 {
-  "name": "agentcut",
+  "name": "reels-studio",
   "version": "2.0.0",
   "description": "Open-source modular AI-agent video editing studio (MIT, Node.js ESM, zero runtime dependencies)",
   "type": "module",
   "license": "MIT",
   "bin": {
-    "agentcut": "./bin/agentcut.mjs"
+    "reels-studio": "./bin/reels-studio.mjs",
+    "reels": "./bin/reels-studio.mjs"
   },
   "engines": {
     "node": ">=20"
   },
   "scripts": {
-    "test": "node --test tests/agentcut-v2.test.mjs",
+    "test": "node --test tests/reels-studio.test.mjs",
     "test:mutants": "node tests/mutant-gate.mjs"
   },
   "files": [

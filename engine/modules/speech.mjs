@@ -1,8 +1,8 @@
-// AgentCut v2.0 — Speech Module: tts (pluggable registry), transcribe, viral-score
+// Reels Studio v2.0 — Speech Module: tts (pluggable registry), transcribe, viral-score
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { AgentCutError, ERROR_CODES } from '../core/errors.mjs';
+import { ReelsStudioError, ERROR_CODES } from '../core/errors.mjs';
 import { runCmd, whichBin } from '../core/exec.mjs';
 import {
   ensureDirSafe,
@@ -237,14 +237,14 @@ export default {
     api.registerCommand({
       name: 'tts',
       summary: 'Generate voiceover audio + synced SRT via pluggable local/CLI TTS adapters',
-      usage: 'agentcut tts --text <text|@file> --out <file.mp3|wav> [--provider auto|edge|say|espeak|vieneu] [--voice <name>] [--dict <dict.json>]',
+      usage: 'reels-studio tts --text <text|@file> --out <file.mp3|wav> [--provider auto|edge|say|espeak|vieneu] [--voice <name>] [--dict <dict.json>]',
       async run({ flags }) {
         const rawTextArg = flags.text ? String(flags.text) : '';
         const outArg = flags.out ? String(flags.out) : '';
-        if (!rawTextArg) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--text <text|@file> is required');
-        if (!outArg) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--out <file.mp3|wav> is required');
+        if (!rawTextArg) throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--text <text|@file> is required');
+        if (!outArg) throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--out <file.mp3|wav> is required');
         if (!/\.(mp3|wav)$/i.test(outArg)) {
-          throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--out must end in .mp3 or .wav');
+          throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--out must end in .mp3 or .wav');
         }
 
         const sources = [];
@@ -252,7 +252,7 @@ export default {
         if (rawTextArg.startsWith('@')) {
           const scriptPath = path.resolve(rawTextArg.slice(1));
           if (!fs.existsSync(scriptPath) || !fs.statSync(scriptPath).isFile()) {
-            throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Script file not found: ${rawTextArg.slice(1)}`);
+            throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Script file not found: ${rawTextArg.slice(1)}`);
           }
           sources.push(scriptPath);
           spokenText = fs.readFileSync(scriptPath, 'utf8');
@@ -262,17 +262,17 @@ export default {
         if (flags.dict) {
           const dictPath = path.resolve(String(flags.dict));
           if (!fs.existsSync(dictPath)) {
-            throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Dictionary file not found: ${flags.dict}`);
+            throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Dictionary file not found: ${flags.dict}`);
           }
           sources.push(dictPath);
           let dictObj;
           try {
             dictObj = JSON.parse(fs.readFileSync(dictPath, 'utf8'));
           } catch {
-            throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'Invalid JSON in --dict file');
+            throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'Invalid JSON in --dict file');
           }
           if (!dictObj || typeof dictObj !== 'object' || Array.isArray(dictObj)) {
-            throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--dict must be a JSON object mapping terms to pronunciations');
+            throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--dict must be a JSON object mapping terms to pronunciations');
           }
           for (const [term, replacement] of Object.entries(dictObj)) {
             if (!term || typeof replacement !== 'string') continue;
@@ -287,7 +287,7 @@ export default {
 
         spokenText = spokenText.trim();
         if (!spokenText) {
-          throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'TTS text is empty after trimming');
+          throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'TTS text is empty after trimming');
         }
 
         const absOut = path.resolve(outArg);
@@ -312,10 +312,10 @@ export default {
         } else {
           const adapter = ttsAdapters.get(reqProvider);
           if (!adapter) {
-            throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `Unknown TTS provider: "${reqProvider}"`);
+            throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Unknown TTS provider: "${reqProvider}"`);
           }
           if (!adapter.isAvailable()) {
-            throw new AgentCutError(ERROR_CODES.TOOL_MISSING, `Requested TTS provider "${reqProvider}" is not installed`, {
+            throw new ReelsStudioError(ERROR_CODES.TOOL_MISSING, `Requested TTS provider "${reqProvider}" is not installed`, {
               exitCode: 2,
               hint: 'Install edge-tts / espeak-ng / vieneu or use --provider auto.',
             });
@@ -324,7 +324,7 @@ export default {
         }
 
         if (!chosenName) {
-          throw new AgentCutError(ERROR_CODES.TOOL_MISSING, 'No TTS engine found on PATH (edge-tts, say, espeak-ng, vieneu)', {
+          throw new ReelsStudioError(ERROR_CODES.TOOL_MISSING, 'No TTS engine found on PATH (edge-tts, say, espeak-ng, vieneu)', {
             exitCode: 2,
             hint: 'Install edge-tts (pip install edge-tts) or espeak-ng.',
           });
@@ -335,7 +335,7 @@ export default {
 
         let duration = 1.0;
         let segments = [];
-        await withSafeTempDir('agentcut-tts', async (tmpDir) => {
+        await withSafeTempDir('reels-studio-tts', async (tmpDir) => {
           // Collision-free staged name (never collides with adapter intermediates like edge.mp3 / espeak.wav / say.aiff)
           const tmpOut = path.join(tmpDir, `staged_tts_output${outExt}`);
           await ttsAdapters.get(chosenName).synth({ text: spokenText, voice, outPath: tmpOut, tmpDir });
@@ -381,11 +381,11 @@ export default {
     api.registerCommand({
       name: 'transcribe',
       summary: 'Transcribe media via whisper-cli or import SRT/VTT with optional script coverage check',
-      usage: 'agentcut transcribe <media> --out <dir> [--lang auto] [--srt-in <file>] [--script <file>]',
+      usage: 'reels-studio transcribe <media> --out <dir> [--lang auto] [--srt-in <file>] [--script <file>]',
       async run({ args, flags }) {
         const mediaArg = args[0];
         const outDir = flags.out ? path.resolve(String(flags.out)) : null;
-        if (!outDir) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--out <dir> is required');
+        if (!outDir) throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--out <dir> is required');
 
         const sources = [];
         let segments = [];
@@ -394,33 +394,33 @@ export default {
         if (flags['srt-in']) {
           const srtIn = path.resolve(String(flags['srt-in']));
           if (!fs.existsSync(srtIn) || !fs.statSync(srtIn).isFile()) {
-            throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `SRT/VTT file not found: ${flags['srt-in']}`);
+            throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `SRT/VTT file not found: ${flags['srt-in']}`);
           }
           sources.push(srtIn);
           if (mediaArg) sources.push(path.resolve(mediaArg));
           segments = parseSrtOrVtt(fs.readFileSync(srtIn, 'utf8'));
           if (!segments.length) {
-            throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, 'No valid subtitle cues found in --srt-in');
+            throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, 'No valid subtitle cues found in --srt-in');
           }
           sourceKind = 'srt_import';
         } else {
           if (!mediaArg) {
-            throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'Input media file (or --srt-in) is required');
+            throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'Input media file (or --srt-in) is required');
           }
           const absMedia = path.resolve(mediaArg);
           if (!fs.existsSync(absMedia) || !fs.statSync(absMedia).isFile()) {
-            throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Media file not found: ${mediaArg}`);
+            throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Media file not found: ${mediaArg}`);
           }
           sources.push(absMedia);
           const whisperBin = whichBin(['whisper-cli', 'whisper']);
           if (!whisperBin) {
-            throw new AgentCutError(ERROR_CODES.TOOL_MISSING, 'whisper-cli not found on PATH', {
+            throw new ReelsStudioError(ERROR_CODES.TOOL_MISSING, 'whisper-cli not found on PATH', {
               exitCode: 2,
               hint: 'Install whisper.cpp (`brew install whisper-cpp`) or supply an existing subtitle via --srt-in.',
             });
           }
 
-          await withSafeTempDir('agentcut-stt', async (tmpDir) => {
+          await withSafeTempDir('reels-studio-stt', async (tmpDir) => {
             const wav16 = path.join(tmpDir, 'audio16k.wav');
             await runCmd(
               'ffmpeg',
@@ -435,7 +435,7 @@ export default {
             await runCmd(whisperBin, wArgs, { timeoutMs: 300_000 });
             const srtGenerated = `${prefix}.srt`;
             if (!fs.existsSync(srtGenerated)) {
-              throw new AgentCutError(ERROR_CODES.RENDER_FAILED, 'whisper-cli did not produce an SRT output');
+              throw new ReelsStudioError(ERROR_CODES.RENDER_FAILED, 'whisper-cli did not produce an SRT output');
             }
             segments = parseSrtOrVtt(fs.readFileSync(srtGenerated, 'utf8'));
           });
@@ -445,7 +445,7 @@ export default {
         if (flags.script) {
           const scriptPath = path.resolve(String(flags.script));
           if (!fs.existsSync(scriptPath)) {
-            throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Script file not found: ${flags.script}`);
+            throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Script file not found: ${flags.script}`);
           }
           sources.push(scriptPath);
           const scriptWords = normalizeWords(fs.readFileSync(scriptPath, 'utf8'));
@@ -488,20 +488,20 @@ export default {
     api.registerCommand({
       name: 'viral-score',
       summary: 'Rank non-overlapping high-hook viral clip candidates from transcript.json',
-      usage: 'agentcut viral-score <transcript.json> [--out <file>] [--top 3] [--min-sec 15] [--max-sec 60]',
+      usage: 'reels-studio viral-score <transcript.json> [--out <file>] [--top 3] [--min-sec 15] [--max-sec 60]',
       async run({ args, flags }) {
         const input = args[0];
-        if (!input) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'transcript.json path is required');
+        if (!input) throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'transcript.json path is required');
         const absIn = path.resolve(input);
         if (!fs.existsSync(absIn)) {
-          throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Transcript not found: ${input}`);
+          throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Transcript not found: ${input}`);
         }
 
         const top = Number.parseInt(String(flags.top ?? '3'), 10);
         const minSec = Number.parseFloat(String(flags['min-sec'] ?? '15'));
         const maxSec = Number.parseFloat(String(flags['max-sec'] ?? '60'));
         if (!Number.isFinite(top) || top < 1 || !Number.isFinite(minSec) || minSec <= 0 || !Number.isFinite(maxSec) || maxSec < minSec) {
-          throw new AgentCutError(
+          throw new ReelsStudioError(
             ERROR_CODES.INPUT_INVALID,
             'Invalid viral-score thresholds (--top >= 1, 0 < --min-sec <= --max-sec)',
           );
@@ -511,11 +511,11 @@ export default {
         try {
           parsed = JSON.parse(fs.readFileSync(absIn, 'utf8'));
         } catch {
-          throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'Invalid JSON in transcript file');
+          throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'Invalid JSON in transcript file');
         }
         const segments = Array.isArray(parsed) ? parsed : parsed?.segments;
         if (!Array.isArray(segments) || segments.length === 0) {
-          throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'Transcript contains no segments');
+          throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'Transcript contains no segments');
         }
 
         const candidates = [];

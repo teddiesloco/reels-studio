@@ -1,9 +1,9 @@
-// AgentCut v2.0 — Dependency-Ordered Plugin Kernel (@zero-paywall = true)
+// Reels Studio v2.0 — Dependency-Ordered Plugin Kernel (@zero-paywall = true)
 
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfig } from './config.mjs';
-import { AgentCutError, ERROR_CODES } from './errors.mjs';
+import { ReelsStudioError, ERROR_CODES } from './errors.mjs';
 
 export const VERSION = '2.0.0';
 export const ZERO_PAYWALL = true;
@@ -223,10 +223,10 @@ export async function createKernel(options = {}) {
     async runCommand(commandName, args, flags = {}, extra = {}) {
       const cmd = commands.get(commandName);
       if (!cmd) {
-        throw new AgentCutError(
+        throw new ReelsStudioError(
           ERROR_CODES.INPUT_INVALID,
           `Unknown command: "${commandName}"`,
-          { hint: `Run "agentcut --help" to list available commands.` },
+          { hint: `Run "reels-studio --help" to list available commands.` },
         );
       }
       return cmd.run({ kernel, args, flags, extra });

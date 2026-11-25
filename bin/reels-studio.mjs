@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// AgentCut v2.0 — CLI Entrypoint (MIT, Node.js >= 20 ESM, zero runtime deps)
+// Reels Studio v2.0 — CLI Entrypoint (MIT, Node.js >= 20 ESM, zero runtime deps)
 
-import { asAgentCutError, AgentCutError, ERROR_CODES } from '../engine/core/errors.mjs';
+import { asReelsStudioError, ReelsStudioError, ERROR_CODES } from '../engine/core/errors.mjs';
 import { createKernel, parseCliArgs, VERSION, ZERO_PAYWALL } from '../engine/core/kernel.mjs';
 import { redactDeep, redactText } from '../engine/core/paths.mjs';
 
@@ -24,10 +24,10 @@ function sanitizeErrorPayload(ace) {
 
 function buildHelpText(kernel) {
   const lines = [
-    `AgentCut v${VERSION} (MIT) — Modular Open-Source AI-Agent Video Studio`,
+    `Reels Studio v${VERSION} (MIT) — Modular Open-Source AI-Agent Video Studio`,
     '',
     'Usage:',
-    '  agentcut <command> [subcommand] [options] [--json] [--pretty]',
+    '  reels-studio <command> [subcommand] [options] [--json] [--pretty]',
     '',
     'Commands:',
   ];
@@ -51,7 +51,7 @@ async function main() {
 
   const major = Number.parseInt(process.versions.node.split('.')[0], 10);
   if (!Number.isFinite(major) || major < 20) {
-    const err = new AgentCutError(
+    const err = new ReelsStudioError(
       ERROR_CODES.TOOL_MISSING,
       `Node.js >= 20 required (detected ${process.versions.node})`,
       { exitCode: 2, hint: 'Upgrade Node.js to v20 or newer.' },
@@ -62,7 +62,7 @@ async function main() {
   }
 
   if (flags.version && positionals.length === 0) {
-    const payload = { ok: true, command: 'version', name: 'agentcut', version: VERSION, license: 'MIT', zero_paywall: ZERO_PAYWALL };
+    const payload = { ok: true, command: 'version', name: 'reels-studio', version: VERSION, license: 'MIT', zero_paywall: ZERO_PAYWALL };
     process.stdout.write(`${formatJson(payload, pretty)}\n`);
     return;
   }
@@ -96,7 +96,7 @@ async function main() {
   if (flags.help) {
     const cmd = kernel.commands.get(commandName);
     if (!cmd) {
-      const err = new AgentCutError(ERROR_CODES.INPUT_INVALID, `Unknown command: "${commandName}"`);
+      const err = new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Unknown command: "${commandName}"`);
       process.stdout.write(`${formatJson({ ok: false, command: commandName, error: sanitizeErrorPayload(err) }, pretty)}\n`);
       process.exitCode = err.exitCode;
       return;
@@ -106,7 +106,7 @@ async function main() {
       command: commandName,
       module: cmd.module,
       summary: cmd.summary || '',
-      usage: cmd.usage || `agentcut ${commandName}`,
+      usage: cmd.usage || `reels-studio ${commandName}`,
     };
     process.stdout.write(`${formatJson(payload, pretty)}\n`);
     return;
@@ -120,7 +120,7 @@ async function main() {
     const envelope = { ok: true, command: commandName, ...(result || {}) };
     process.stdout.write(`${formatJson(envelope, pretty)}\n`);
   } catch (err) {
-    const ace = asAgentCutError(err);
+    const ace = asReelsStudioError(err);
     const envelope = {
       ok: false,
       command: commandName,

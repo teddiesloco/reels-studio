@@ -1,8 +1,8 @@
-// AgentCut v2.0 — Video Module: compose, split-podcast, sub, 2-pass linear loudnorm, ASS subtitles
+// Reels Studio v2.0 — Video Module: compose, split-podcast, sub, 2-pass linear loudnorm, ASS subtitles
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { AgentCutError, ERROR_CODES } from '../core/errors.mjs';
+import { ReelsStudioError, ERROR_CODES } from '../core/errors.mjs';
 import { runCmd } from '../core/exec.mjs';
 import { VERSION, ZERO_PAYWALL, ZERO_WATERMARK } from '../core/kernel.mjs';
 import {
@@ -33,7 +33,7 @@ export const MAX_TARGET_LUFS = -9;
 export function validateTargetLufs(rawVal = DEFAULT_TARGET_LUFS) {
   const num = Number(rawVal);
   if (!Number.isFinite(num) || num < MIN_TARGET_LUFS || num > MAX_TARGET_LUFS) {
-    throw new AgentCutError(
+    throw new ReelsStudioError(
       ERROR_CODES.INPUT_INVALID,
       `Invalid target LUFS "${rawVal}": must be within [${MIN_TARGET_LUFS}, ${MAX_TARGET_LUFS}]`,
       { exitCode: 2, hint: 'Recommended target is -14 LUFS.' },
@@ -53,7 +53,7 @@ export async function probeMedia(filePath) {
   try {
     parsed = JSON.parse(res.stdout);
   } catch {
-    throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Cannot parse ffprobe output for ${filePath}`);
+    throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Cannot parse ffprobe output for ${filePath}`);
   }
   const streams = Array.isArray(parsed.streams) ? parsed.streams : [];
   const videoStream = streams.find((s) => s.codec_type === 'video') || null;
@@ -110,7 +110,7 @@ export async function measureLoudness(filePath, opts = {}) {
 
   if (!res || !res.ok) {
     const safeDiag = redactText(String(res?.stderr || '')).trim().slice(-400);
-    throw new AgentCutError(
+    throw new ReelsStudioError(
       ERROR_CODES.RENDER_FAILED,
       `FFmpeg loudness measurement failed (exit ${res?.code ?? 'unknown'}): ${safeDiag}`,
       { exitCode: 1 },
@@ -119,7 +119,7 @@ export async function measureLoudness(filePath, opts = {}) {
 
   const raw = parseLoudnormStderr(res.stderr);
   if (!raw || typeof raw !== 'object' || raw.input_i === undefined) {
-    throw new AgentCutError(
+    throw new ReelsStudioError(
       ERROR_CODES.RENDER_FAILED,
       'FFmpeg loudnorm did not emit a valid JSON measurement block',
       { exitCode: 1 },
@@ -146,7 +146,7 @@ export async function measureLoudness(filePath, opts = {}) {
   }
 
   if (!Number.isFinite(parsedTp) || !Number.isFinite(parsedThresh)) {
-    throw new AgentCutError(
+    throw new ReelsStudioError(
       ERROR_CODES.RENDER_FAILED,
       'FFmpeg loudnorm emitted incomplete numeric fields',
       { exitCode: 1 },
@@ -365,7 +365,7 @@ export function writeProvenance(outPath, { command, sources = [], settings = {} 
     });
   }
   const payload = {
-    agentcut_version: VERSION,
+    reels_studio_version: VERSION,
     license: 'MIT',
     zero_watermark: ZERO_WATERMARK,
     zero_paywall: ZERO_PAYWALL,
@@ -383,14 +383,14 @@ export function writeProvenance(outPath, { command, sources = [], settings = {} 
 function validateHighlightWords(raw, label) {
   if (raw === undefined) return [];
   if (!Array.isArray(raw)) {
-    throw new AgentCutError(
+    throw new ReelsStudioError(
       ERROR_CODES.INPUT_INVALID,
       `${label} must be an array of strings (received ${raw === null ? 'null' : typeof raw})`,
     );
   }
   for (let i = 0; i < raw.length; i++) {
     if (typeof raw[i] !== 'string') {
-      throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `${label}[${i}] must be a string`);
+      throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `${label}[${i}] must be a string`);
     }
   }
   return raw;
@@ -398,14 +398,14 @@ function validateHighlightWords(raw, label) {
 
 function validateComposePlan(plan, baseDir, flags) {
   if (!plan || typeof plan !== 'object' || Array.isArray(plan)) {
-    throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'Timeline plan must be a JSON object');
+    throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'Timeline plan must be a JSON object');
   }
 
-  // Strictly enforce @zero-watermark = true (BR-agentcut-v2-001)
+  // Strictly enforce @zero-watermark = true (BR-reels-studio-001)
   if (plan.watermark !== undefined && plan.watermark !== false && plan.watermark !== null) {
-    throw new AgentCutError(
+    throw new ReelsStudioError(
       ERROR_CODES.INPUT_INVALID,
-      'Watermarking is permanently disabled in AgentCut v2 (watermark: true is rejected).',
+      'Watermarking is permanently disabled in Reels Studio v2 (watermark: true is rejected).',
       { exitCode: 2, hint: 'Remove "watermark" or set it to false.' },
     );
   }
@@ -413,36 +413,36 @@ function validateComposePlan(plan, baseDir, flags) {
   const aspect = String(flags.aspect || plan.aspect || '9:16');
   const dims = ASPECT_MAP[aspect];
   if (!dims) {
-    throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `Unsupported aspect ratio: "${aspect}" (use 9:16, 16:9, or 1:1)`);
+    throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Unsupported aspect ratio: "${aspect}" (use 9:16, 16:9, or 1:1)`);
   }
 
   const fps = plan.fps === undefined ? 30 : Number(plan.fps);
   if (!Number.isFinite(fps) || fps < 1 || fps > 120) {
-    throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'timeline.fps must be a finite number between 1 and 120');
+    throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'timeline.fps must be a finite number between 1 and 120');
   }
 
   if (!Array.isArray(plan.clips) || plan.clips.length === 0) {
-    throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'timeline.clips must be a non-empty array');
+    throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'timeline.clips must be a non-empty array');
   }
 
   const clips = plan.clips.map((c, idx) => {
     if (!c || typeof c !== 'object' || Array.isArray(c)) {
-      throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `clips[${idx}] must be an object`);
+      throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `clips[${idx}] must be an object`);
     }
     if (typeof c.src !== 'string' || !c.src.trim()) {
-      throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `clips[${idx}].src must be a non-empty string`);
+      throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `clips[${idx}].src must be a non-empty string`);
     }
     const start = c.start === undefined ? 0 : Number(c.start);
     const end = c.end === undefined ? null : Number(c.end);
     const duration = c.duration === undefined ? null : Number(c.duration);
     if (!Number.isFinite(start) || start < 0) {
-      throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `clips[${idx}].start must be a finite number >= 0`);
+      throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `clips[${idx}].start must be a finite number >= 0`);
     }
     if (end !== null && (!Number.isFinite(end) || end <= start)) {
-      throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `clips[${idx}].end must be > start`);
+      throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `clips[${idx}].end must be > start`);
     }
     if (duration !== null && (!Number.isFinite(duration) || duration <= 0)) {
-      throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `clips[${idx}].duration must be > 0`);
+      throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `clips[${idx}].duration must be > 0`);
     }
     return {
       src: path.resolve(baseDir, c.src),
@@ -461,10 +461,10 @@ function validateComposePlan(plan, baseDir, flags) {
       voiceover = { src: path.resolve(baseDir, plan.voiceover), gain_db: 0 };
     } else if (typeof plan.voiceover === 'object' && typeof plan.voiceover.src === 'string' && plan.voiceover.src.trim()) {
       const g = plan.voiceover.gain_db === undefined ? 0 : Number(plan.voiceover.gain_db);
-      if (!Number.isFinite(g)) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'voiceover.gain_db must be finite');
+      if (!Number.isFinite(g)) throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'voiceover.gain_db must be finite');
       voiceover = { src: path.resolve(baseDir, plan.voiceover.src), gain_db: g };
     } else {
-      throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'voiceover must be a path string or { src }');
+      throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'voiceover must be a path string or { src }');
     }
   }
 
@@ -474,10 +474,10 @@ function validateComposePlan(plan, baseDir, flags) {
       music = { src: path.resolve(baseDir, plan.music), gain_db: -12 };
     } else if (typeof plan.music === 'object' && typeof plan.music.src === 'string' && plan.music.src.trim()) {
       const g = plan.music.gain_db === undefined ? -12 : Number(plan.music.gain_db);
-      if (!Number.isFinite(g)) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'music.gain_db must be finite');
+      if (!Number.isFinite(g)) throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'music.gain_db must be finite');
       music = { src: path.resolve(baseDir, plan.music.src), gain_db: g };
     } else {
-      throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'music must be a path string or { src }');
+      throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'music must be a path string or { src }');
     }
   }
 
@@ -493,8 +493,8 @@ function validateComposePlan(plan, baseDir, flags) {
     } else if (typeof plan.subtitles === 'object' && typeof plan.subtitles.src === 'string' && plan.subtitles.src.trim()) {
       const st = String(plan.subtitles.style || 'karaoke');
       const pos = String(plan.subtitles.position || 'bottom_safe');
-      if (!SUB_STYLES.has(st)) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `Unknown subtitle style: "${st}"`);
-      if (!SUB_POSITIONS.has(pos)) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `Unknown subtitle position: "${pos}"`);
+      if (!SUB_STYLES.has(st)) throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Unknown subtitle style: "${st}"`);
+      if (!SUB_POSITIONS.has(pos)) throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Unknown subtitle position: "${pos}"`);
       const subHighlights =
         plan.subtitles.highlight_words !== undefined
           ? validateHighlightWords(plan.subtitles.highlight_words, 'subtitles.highlight_words')
@@ -506,7 +506,7 @@ function validateComposePlan(plan, baseDir, flags) {
         highlight_words: subHighlights,
       };
     } else {
-      throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'subtitles must be a path string or { src, style?, highlight_words? }');
+      throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'subtitles must be a path string or { src, style?, highlight_words? }');
     }
   }
 
@@ -517,7 +517,7 @@ function validateComposePlan(plan, baseDir, flags) {
     } else if (typeof plan.overlay === 'object' && typeof plan.overlay.src === 'string' && plan.overlay.src.trim()) {
       overlay = { src: path.resolve(baseDir, plan.overlay.src) };
     } else {
-      throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'overlay must be a path string or { src }');
+      throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'overlay must be a path string or { src }');
     }
   }
 
@@ -550,44 +550,44 @@ export default {
     api.registerCommand({
       name: 'compose',
       summary: 'Compile timeline.json into a 0-watermark MP4 with 2-pass linear -14 LUFS & provenance',
-      usage: 'agentcut compose --plan <timeline.json> --out <file.mp4> [--aspect 9:16|16:9|1:1] [--concept <text>] [--lufs -14] [--no-loudnorm]',
+      usage: 'reels-studio compose --plan <timeline.json> --out <file.mp4> [--aspect 9:16|16:9|1:1] [--concept <text>] [--lufs -14] [--no-loudnorm]',
       async run({ flags }) {
         const planArg = flags.plan ? String(flags.plan) : '';
         const outArg = flags.out ? String(flags.out) : '';
-        if (!planArg) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--plan <timeline.json> is required');
-        if (!outArg) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--out <file.mp4> is required');
+        if (!planArg) throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--plan <timeline.json> is required');
+        if (!outArg) throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--out <file.mp4> is required');
 
         const absPlan = path.resolve(planArg);
         if (!fs.existsSync(absPlan) || !fs.statSync(absPlan).isFile()) {
-          throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Timeline plan not found: ${planArg}`);
+          throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Timeline plan not found: ${planArg}`);
         }
         let rawPlan;
         try {
           rawPlan = JSON.parse(fs.readFileSync(absPlan, 'utf8'));
         } catch {
-          throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'Invalid JSON in timeline plan');
+          throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'Invalid JSON in timeline plan');
         }
 
         const cfg = validateComposePlan(rawPlan, path.dirname(absPlan), flags);
         const sources = [absPlan];
         for (const c of cfg.clips) {
-          if (!fs.existsSync(c.src)) throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Clip not found: ${c.src}`);
+          if (!fs.existsSync(c.src)) throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Clip not found: ${c.src}`);
           sources.push(c.src);
         }
         if (cfg.voiceover) {
-          if (!fs.existsSync(cfg.voiceover.src)) throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Voiceover not found: ${cfg.voiceover.src}`);
+          if (!fs.existsSync(cfg.voiceover.src)) throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Voiceover not found: ${cfg.voiceover.src}`);
           sources.push(cfg.voiceover.src);
         }
         if (cfg.music) {
-          if (!fs.existsSync(cfg.music.src)) throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Music not found: ${cfg.music.src}`);
+          if (!fs.existsSync(cfg.music.src)) throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Music not found: ${cfg.music.src}`);
           sources.push(cfg.music.src);
         }
         if (cfg.subtitles) {
-          if (!fs.existsSync(cfg.subtitles.src)) throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Subtitles not found: ${cfg.subtitles.src}`);
+          if (!fs.existsSync(cfg.subtitles.src)) throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Subtitles not found: ${cfg.subtitles.src}`);
           sources.push(cfg.subtitles.src);
         }
         if (cfg.overlay) {
-          if (!fs.existsSync(cfg.overlay.src)) throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Overlay not found: ${cfg.overlay.src}`);
+          if (!fs.existsSync(cfg.overlay.src)) throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Overlay not found: ${cfg.overlay.src}`);
           sources.push(cfg.overlay.src);
         }
 
@@ -598,7 +598,7 @@ export default {
         let totalDur = 0;
         let loudnormInfo = { applied: false, linear: false, reason: noLoudnorm ? 'disabled_by_flag' : 'not_run' };
 
-        await withSafeTempDir('agentcut-compose', async (tmpDir) => {
+        await withSafeTempDir('reels-studio-compose', async (tmpDir) => {
           const segNames = [];
 
           for (let i = 0; i < cfg.clips.length; i++) {
@@ -631,7 +631,7 @@ export default {
             } else {
               const info = await probeMedia(clip.src);
               if (!info.videoStream) {
-                throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Clip has no video stream: ${clip.src}`);
+                throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Clip has no video stream: ${clip.src}`);
               }
               const args = ['-y', '-hide_banner', '-loglevel', 'error'];
               if (clip.start > 0) args.push('-ss', clip.start.toFixed(3));
@@ -855,21 +855,21 @@ export default {
     api.registerCommand({
       name: 'split-podcast',
       summary: 'Split horizontal podcast into vertical 1080x1920 2-face Shorts with center-seam subs & -14 LUFS',
-      usage: 'agentcut split-podcast <video> --out <file.mp4> [--start 0] [--end N] [--layout split-2face|active-speaker|single-center] [--subs <srt>] [--style hormozi] [--highlight <w1,w2>] [--title <text>] [--lufs -14] [--no-loudnorm]',
+      usage: 'reels-studio split-podcast <video> --out <file.mp4> [--start 0] [--end N] [--layout split-2face|active-speaker|single-center] [--subs <srt>] [--style hormozi] [--highlight <w1,w2>] [--title <text>] [--lufs -14] [--no-loudnorm]',
       async run({ args, flags }) {
         const videoArg = args[0];
         const outArg = flags.out ? String(flags.out) : '';
-        if (!videoArg) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'Input podcast video is required');
-        if (!outArg) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--out <file.mp4> is required');
+        if (!videoArg) throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'Input podcast video is required');
+        if (!outArg) throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--out <file.mp4> is required');
 
         const absVideo = path.resolve(videoArg);
         if (!fs.existsSync(absVideo) || !fs.statSync(absVideo).isFile()) {
-          throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Podcast video not found: ${videoArg}`);
+          throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Podcast video not found: ${videoArg}`);
         }
 
         const layout = String(flags.layout || 'split-2face');
         if (!PODCAST_LAYOUTS.has(layout)) {
-          throw new AgentCutError(
+          throw new ReelsStudioError(
             ERROR_CODES.INPUT_INVALID,
             `Invalid --layout "${layout}" (use split-2face, active-speaker, or single-center)`,
           );
@@ -877,7 +877,7 @@ export default {
 
         const style = String(flags.style || 'hormozi');
         if (!SUB_STYLES.has(style)) {
-          throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `Invalid --style "${style}"`);
+          throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Invalid --style "${style}"`);
         }
 
         const targetLufs = validateTargetLufs(flags.lufs ?? DEFAULT_TARGET_LUFS);
@@ -885,10 +885,10 @@ export default {
         const start = flags.start === undefined ? 0 : Number.parseFloat(String(flags.start));
         const end = flags.end === undefined ? null : Number.parseFloat(String(flags.end));
         if (!Number.isFinite(start) || start < 0) {
-          throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--start must be a finite number >= 0');
+          throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--start must be a finite number >= 0');
         }
         if (end !== null && (!Number.isFinite(end) || end <= start)) {
-          throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--end must be greater than --start');
+          throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--end must be greater than --start');
         }
 
         const sources = [absVideo];
@@ -896,7 +896,7 @@ export default {
         if (flags.subs) {
           subsPath = path.resolve(String(flags.subs));
           if (!fs.existsSync(subsPath)) {
-            throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Subtitle file not found: ${flags.subs}`);
+            throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Subtitle file not found: ${flags.subs}`);
           }
           sources.push(subsPath);
         }
@@ -906,7 +906,7 @@ export default {
 
         const info = await probeMedia(absVideo);
         if (!info.videoStream) {
-          throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Input file has no video stream: ${videoArg}`);
+          throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Input file has no video stream: ${videoArg}`);
         }
 
         const highlightWords = flags.highlight
@@ -918,7 +918,7 @@ export default {
         let finalDur = 0;
         let loudnormInfo = { applied: false, linear: false, reason: noLoudnorm ? 'disabled_by_flag' : 'not_run' };
 
-        await withSafeTempDir('agentcut-podcast', async (tmpDir) => {
+        await withSafeTempDir('reels-studio-podcast', async (tmpDir) => {
           const clipMp4 = path.join(tmpDir, 'slice.mp4');
           const sliceArgs = ['-y', '-hide_banner', '-loglevel', 'error'];
           if (start > 0) sliceArgs.push('-ss', start.toFixed(3));
@@ -1054,31 +1054,31 @@ export default {
     api.registerCommand({
       name: 'sub',
       summary: 'Burn styled ASS subtitles (karaoke, hormozi, editorial, clean) onto a video',
-      usage: 'agentcut sub <video> --srt <file> --out <file.mp4> [--style karaoke|hormozi|editorial|clean] [--highlight <w1,w2>] [--position bottom_safe|center_seam] [--title <text>]',
+      usage: 'reels-studio sub <video> --srt <file> --out <file.mp4> [--style karaoke|hormozi|editorial|clean] [--highlight <w1,w2>] [--position bottom_safe|center_seam] [--title <text>]',
       async run({ args, flags }) {
         const videoArg = args[0];
         const srtArg = flags.srt ? String(flags.srt) : '';
         const outArg = flags.out ? String(flags.out) : '';
-        if (!videoArg) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'Input video is required');
-        if (!srtArg) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--srt <file> is required');
-        if (!outArg) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--out <file.mp4> is required');
+        if (!videoArg) throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'Input video is required');
+        if (!srtArg) throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--srt <file> is required');
+        if (!outArg) throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--out <file.mp4> is required');
 
         const absVideo = path.resolve(videoArg);
         const absSrt = path.resolve(srtArg);
-        if (!fs.existsSync(absVideo)) throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Video not found: ${videoArg}`);
-        if (!fs.existsSync(absSrt)) throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Subtitle file not found: ${srtArg}`);
+        if (!fs.existsSync(absVideo)) throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Video not found: ${videoArg}`);
+        if (!fs.existsSync(absSrt)) throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Subtitle file not found: ${srtArg}`);
 
         const style = String(flags.style || 'karaoke');
         const position = String(flags.position || 'bottom_safe');
-        if (!SUB_STYLES.has(style)) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `Unknown style "${style}"`);
-        if (!SUB_POSITIONS.has(position)) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `Unknown position "${position}"`);
+        if (!SUB_STYLES.has(style)) throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Unknown style "${style}"`);
+        if (!SUB_POSITIONS.has(position)) throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Unknown position "${position}"`);
 
         const sources = [absVideo, absSrt];
         const absOut = guardNotOverwriteSource(outArg, sources);
         guardNotOverwriteSource(`${absOut}.provenance.json`, sources);
 
         const info = await probeMedia(absVideo);
-        if (!info.videoStream) throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, 'Input file has no video stream');
+        if (!info.videoStream) throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, 'Input file has no video stream');
 
         const cues = parseSrtOrVtt(fs.readFileSync(absSrt, 'utf8'));
         const highlightWords = flags.highlight
@@ -1086,7 +1086,7 @@ export default {
           : [];
         const title = flags.title ? String(flags.title) : '';
 
-        await withSafeTempDir('agentcut-sub', async (tmpDir) => {
+        await withSafeTempDir('reels-studio-sub', async (tmpDir) => {
           const assPath = path.join(tmpDir, 'burn.ass');
           fs.writeFileSync(
             assPath,

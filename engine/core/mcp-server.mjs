@@ -1,13 +1,13 @@
-// AgentCut v2.0 — Pure Zero-Dependency JSON-RPC 2.0 Stdio MCP Server
+// Reels Studio v2.0 — Pure Zero-Dependency JSON-RPC 2.0 Stdio MCP Server
 
 import readline from 'node:readline';
-import { asAgentCutError } from './errors.mjs';
+import { asReelsStudioError } from './errors.mjs';
 import { redactDeep, redactText } from './paths.mjs';
 
 const SUPPORTED_PROTOCOLS = new Set(['2025-03-26', '2024-11-05']);
 const DEFAULT_PROTOCOL = '2024-11-05';
 
-function sanitizeAgentCutError(ace) {
+function sanitizeReelsStudioError(ace) {
   const raw = ace.toJSON();
   const out = {
     code: raw.code,
@@ -58,7 +58,7 @@ export async function handleJsonRpcMessage(msg, ctx) {
         resources: { listChanged: false },
       },
       serverInfo: {
-        name: ctx.serverName || 'agentcut',
+        name: ctx.serverName || 'reels-studio',
         version: ctx.serverVersion || '2.0.0',
       },
     });
@@ -93,8 +93,8 @@ export async function handleJsonRpcMessage(msg, ctx) {
             isError: false,
           });
     } catch (err) {
-      const ace = asAgentCutError(err);
-      const safeErr = sanitizeAgentCutError(ace);
+      const ace = asReelsStudioError(err);
+      const safeErr = sanitizeReelsStudioError(ace);
       return isNotification
         ? null
         : makeResult(id, {
@@ -134,8 +134,8 @@ export async function handleJsonRpcMessage(msg, ctx) {
             ],
           });
     } catch (err) {
-      const ace = asAgentCutError(err);
-      const safeErr = sanitizeAgentCutError(ace);
+      const ace = asReelsStudioError(err);
+      const safeErr = sanitizeReelsStudioError(ace);
       return isNotification ? null : makeError(id, -32603, safeErr.message, safeErr);
     }
   }

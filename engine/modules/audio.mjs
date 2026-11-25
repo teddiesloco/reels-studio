@@ -1,9 +1,9 @@
-// AgentCut v2.0 — Audio Module: 100% Offline Node.js DSP Synth (bed + 7 SFX) & FFmpeg Sidechain Mix
+// Reels Studio v2.0 — Audio Module: 100% Offline Node.js DSP Synth (bed + 7 SFX) & FFmpeg Sidechain Mix
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { AgentCutError, ERROR_CODES } from '../core/errors.mjs';
+import { ReelsStudioError, ERROR_CODES } from '../core/errors.mjs';
 import { runCmd } from '../core/exec.mjs';
 import {
   atomicWriteFile,
@@ -24,7 +24,7 @@ const NOTE_SEMITONES = Object.freeze({
 });
 
 function createPrng(seedText) {
-  const digest = crypto.createHash('sha256').update(String(seedText || 'agentcut')).digest();
+  const digest = crypto.createHash('sha256').update(String(seedText || 'reels-studio')).digest();
   let state = digest.readUInt32LE(0) || 0x9e3779b9;
   return () => {
     state = (state + 0x6d2b79f5) | 0;
@@ -41,7 +41,7 @@ function midiToHz(midi) {
 function parseMusicalKey(keyStr) {
   const m = String(keyStr || 'Am').trim().match(/^([A-Ga-g])([#b]?)(m?)$/);
   if (!m) {
-    throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `Invalid musical key: "${keyStr}" (e.g. Am, Cm, C, G)`);
+    throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Invalid musical key: "${keyStr}" (e.g. Am, Cm, C, G)`);
   }
   const noteName = m[1].toUpperCase() + m[2];
   const minor = m[3] === 'm';
@@ -101,7 +101,7 @@ function getSectionAt(frac) {
   return 'outro';
 }
 
-export function synthesizeBed({ duration = 12, bpm = 112, seed = 'agentcut-bed', key = 'Am' }) {
+export function synthesizeBed({ duration = 12, bpm = 112, seed = 'reels-studio-bed', key = 'Am' }) {
   const keyInfo = parseMusicalKey(key);
   const rand = createPrng(`${seed}:${bpm}:${keyInfo.name}:${duration}`);
   const totalSamples = Math.round(duration * SAMPLE_RATE);
@@ -259,9 +259,9 @@ export function synthesizeBed({ duration = 12, bpm = 112, seed = 'agentcut-bed',
   return { wavBuffer, beatGrid };
 }
 
-export function synthesizeSfx({ name, duration = 0.6, seed = 'agentcut-sfx' }) {
+export function synthesizeSfx({ name, duration = 0.6, seed = 'reels-studio-sfx' }) {
   if (!SFX_NAMES.has(name)) {
-    throw new AgentCutError(
+    throw new ReelsStudioError(
       ERROR_CODES.INPUT_INVALID,
       `Unknown SFX name: "${name}"`,
       { hint: `Valid SFX names: ${[...SFX_NAMES].join(', ')}` },
@@ -374,20 +374,20 @@ export function synthesizeSfx({ name, duration = 0.6, seed = 'agentcut-sfx' }) {
 function parseStemSpec(spec, label, baseDir) {
   if (spec === undefined || spec === null) return null;
   if (typeof spec === 'string') {
-    if (!spec.trim()) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `${label} path must be non-empty`);
+    if (!spec.trim()) throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `${label} path must be non-empty`);
     return { path: path.resolve(baseDir, spec), gain_db: 0 };
   }
   if (typeof spec === 'object' && !Array.isArray(spec)) {
     if (typeof spec.path !== 'string' || !spec.path.trim()) {
-      throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `${label}.path must be a non-empty string`);
+      throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `${label}.path must be a non-empty string`);
     }
     const gainDb = spec.gain_db === undefined ? 0 : Number(spec.gain_db);
     if (!Number.isFinite(gainDb)) {
-      throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `${label}.gain_db must be a finite number`);
+      throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `${label}.gain_db must be a finite number`);
     }
     return { path: path.resolve(baseDir, spec.path), gain_db: gainDb };
   }
-  throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `${label} must be a path string or { path, gain_db }`);
+  throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `${label} must be a path string or { path, gain_db }`);
 }
 
 async function probeDuration(filePath) {
@@ -398,7 +398,7 @@ async function probeDuration(filePath) {
   );
   const d = Number.parseFloat(res.stdout);
   if (!Number.isFinite(d) || d <= 0) {
-    throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Cannot determine audio duration for ${filePath}`);
+    throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Cannot determine audio duration for ${filePath}`);
   }
   return d;
 }
@@ -415,23 +415,23 @@ export default {
     api.registerCommand({
       name: 'synth',
       summary: '100% offline DSP synthesizer: music beds (`synth bed`) and 7 one-shot SFX (`synth sfx`)',
-      usage: 'agentcut synth [bed --out <file.wav> --duration 12 --bpm 112 --seed <slug> --key Am | sfx --name <whoosh|pop|riser|boom|chime|click|tick> --out <file.wav> --duration 0.6]',
+      usage: 'reels-studio synth [bed --out <file.wav> --duration 12 --bpm 112 --seed <slug> --key Am | sfx --name <whoosh|pop|riser|boom|chime|click|tick> --out <file.wav> --duration 0.6]',
       async run({ args, flags }) {
         const sub = args[0];
         const outArg = flags.out ? String(flags.out) : '';
-        if (!outArg) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--out <file.wav> is required');
+        if (!outArg) throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--out <file.wav> is required');
         const absOut = guardNotOverwriteSource(outArg, []);
 
         if (sub === 'bed') {
           const duration = Number.parseFloat(String(flags.duration ?? '12'));
           const bpm = Number.parseFloat(String(flags.bpm ?? '112'));
           if (!Number.isFinite(duration) || duration <= 0 || duration > 600) {
-            throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--duration must be > 0 and <= 600 seconds');
+            throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--duration must be > 0 and <= 600 seconds');
           }
           if (!Number.isFinite(bpm) || bpm < 60 || bpm > 200) {
-            throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--bpm must be between 60 and 200');
+            throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--bpm must be between 60 and 200');
           }
-          const seed = String(flags.seed || 'agentcut-bed');
+          const seed = String(flags.seed || 'reels-studio-bed');
           const key = String(flags.key || 'Am');
 
           const gridPath = guardNotOverwriteSource(
@@ -461,7 +461,7 @@ export default {
           const name = String(flags.name || args[1] || '');
           const duration = Number.parseFloat(String(flags.duration ?? '0.6'));
           if (!Number.isFinite(duration) || duration <= 0 || duration > 15) {
-            throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--duration must be > 0 and <= 15 seconds');
+            throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--duration must be > 0 and <= 15 seconds');
           }
           const seed = String(flags.seed || `sfx-${name}`);
           const wavBuffer = synthesizeSfx({ name, duration, seed });
@@ -478,10 +478,10 @@ export default {
           };
         }
 
-        throw new AgentCutError(
+        throw new ReelsStudioError(
           ERROR_CODES.INPUT_INVALID,
           `Unknown synth subcommand: "${sub || ''}"`,
-          { hint: 'Use `agentcut synth bed` or `agentcut synth sfx`.' },
+          { hint: 'Use `reels-studio synth bed` or `reels-studio synth sfx`.' },
         );
       },
     });
@@ -489,25 +489,25 @@ export default {
     api.registerCommand({
       name: 'mix',
       summary: 'Mix voice + sidechain-ducked music + timed SFX cues into a master WAV',
-      usage: 'agentcut mix --plan <mix.json> --out <file.wav>',
+      usage: 'reels-studio mix --plan <mix.json> --out <file.wav>',
       async run({ flags }) {
         const planArg = flags.plan ? String(flags.plan) : '';
         const outArg = flags.out ? String(flags.out) : '';
-        if (!planArg) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--plan <mix.json> is required');
-        if (!outArg) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--out <file.wav> is required');
+        if (!planArg) throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--plan <mix.json> is required');
+        if (!outArg) throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--out <file.wav> is required');
 
         const absPlan = path.resolve(planArg);
         if (!fs.existsSync(absPlan)) {
-          throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Mix plan not found: ${planArg}`);
+          throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Mix plan not found: ${planArg}`);
         }
         let plan;
         try {
           plan = JSON.parse(fs.readFileSync(absPlan, 'utf8'));
         } catch {
-          throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'Invalid JSON in mix plan');
+          throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'Invalid JSON in mix plan');
         }
         if (!plan || typeof plan !== 'object' || Array.isArray(plan)) {
-          throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'Mix plan must be a JSON object');
+          throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'Mix plan must be a JSON object');
         }
 
         const baseDir = path.dirname(absPlan);
@@ -515,43 +515,43 @@ export default {
         const music = parseStemSpec(plan.music, 'music', baseDir);
 
         if (plan.cues !== undefined && !Array.isArray(plan.cues)) {
-          throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'mix.cues must be an array');
+          throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'mix.cues must be an array');
         }
         const cues = (plan.cues || []).map((c, idx) => {
           if (!c || typeof c !== 'object' || typeof c.path !== 'string' || !c.path.trim()) {
-            throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `cues[${idx}].path must be a non-empty string`);
+            throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `cues[${idx}].path must be a non-empty string`);
           }
           const at = Number(c.at);
           if (!Number.isFinite(at) || at < 0) {
-            throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `cues[${idx}].at must be a finite number >= 0`);
+            throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `cues[${idx}].at must be a finite number >= 0`);
           }
           const gainDb = c.gain_db === undefined ? 0 : Number(c.gain_db);
           if (!Number.isFinite(gainDb)) {
-            throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `cues[${idx}].gain_db must be a finite number`);
+            throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `cues[${idx}].gain_db must be a finite number`);
           }
           return { path: path.resolve(baseDir, c.path), at, gain_db: gainDb };
         });
 
         if (!voice && !music && cues.length === 0) {
-          throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'Mix plan must provide at least one of voice, music, or cues');
+          throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'Mix plan must provide at least one of voice, music, or cues');
         }
 
         const fadeOut = plan.fade_out === undefined ? 0.4 : Number(plan.fade_out);
         if (!Number.isFinite(fadeOut) || fadeOut < 0) {
-          throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'mix.fade_out must be a finite number >= 0');
+          throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'mix.fade_out must be a finite number >= 0');
         }
 
         const sources = [absPlan];
         if (voice) {
-          if (!fs.existsSync(voice.path)) throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Voice file not found: ${voice.path}`);
+          if (!fs.existsSync(voice.path)) throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Voice file not found: ${voice.path}`);
           sources.push(voice.path);
         }
         if (music) {
-          if (!fs.existsSync(music.path)) throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Music file not found: ${music.path}`);
+          if (!fs.existsSync(music.path)) throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Music file not found: ${music.path}`);
           sources.push(music.path);
         }
         for (const c of cues) {
-          if (!fs.existsSync(c.path)) throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Cue file not found: ${c.path}`);
+          if (!fs.existsSync(c.path)) throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Cue file not found: ${c.path}`);
           sources.push(c.path);
         }
 
@@ -559,7 +559,7 @@ export default {
 
         let duration = plan.duration === undefined ? null : Number(plan.duration);
         if (duration !== null && (!Number.isFinite(duration) || duration <= 0)) {
-          throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'mix.duration must be a positive finite number');
+          throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'mix.duration must be a positive finite number');
         }
         if (duration === null) {
           if (voice) {
@@ -633,7 +633,7 @@ export default {
           );
         }
 
-        await withSafeTempDir('agentcut-mix', async (tmpDir) => {
+        await withSafeTempDir('reels-studio-mix', async (tmpDir) => {
           const tmpOut = path.join(tmpDir, 'master.wav');
           await runCmd(
             'ffmpeg',

@@ -1,9 +1,9 @@
-// AgentCut v2.0 — Media Module: fetch, inspect, broll, redact
+// Reels Studio v2.0 — Media Module: fetch, inspect, broll, redact
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { getKey } from '../core/config.mjs';
-import { AgentCutError, ERROR_CODES } from '../core/errors.mjs';
+import { ReelsStudioError, ERROR_CODES } from '../core/errors.mjs';
 import { runCmd, whichBin } from '../core/exec.mjs';
 import {
   atomicWriteFile,
@@ -21,7 +21,7 @@ import {
 
 const HTTP_URL_RE = /^https?:\/\//i;
 const REGION_RE = /^\d+,\d+,\d+,\d+$/;
-// Narrow strictly to unambiguous local filesystem errors so remote HTTP 403 / server permission errors stay E-agentcut-v2-006
+// Narrow strictly to unambiguous local filesystem errors so remote HTTP 403 / server permission errors stay E-reels-studio-006
 const YTDLP_DISK_ERR_RE = /(errno 13|errno 28|errno 30|no space left on device|read-only file system|unable to open for writing|disk quota exceeded)/i;
 
 export async function fetchJson(url, opts = {}) {
@@ -31,11 +31,11 @@ export async function fetchJson(url, opts = {}) {
   let resp;
   try {
     resp = await fetchImpl(url, {
-      headers: { 'User-Agent': 'AgentCut/2.0 (MIT; open-source)', ...headers },
+      headers: { 'User-Agent': 'ReelsStudio/2.0 (MIT; open-source)', ...headers },
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (err) {
-    throw new AgentCutError(
+    throw new ReelsStudioError(
       ERROR_CODES.NETWORK_OR_REMOTE,
       `${label} request failed for ${safeUrl}: ${redactText(err?.message || String(err))}`,
       { exitCode: 1 },
@@ -44,7 +44,7 @@ export async function fetchJson(url, opts = {}) {
 
   if (!resp || !resp.ok) {
     const status = resp ? `${resp.status} ${resp.statusText || ''}`.trim() : 'no response';
-    throw new AgentCutError(
+    throw new ReelsStudioError(
       ERROR_CODES.NETWORK_OR_REMOTE,
       `${label} returned HTTP ${status} for ${safeUrl}`,
       { exitCode: 1 },
@@ -55,7 +55,7 @@ export async function fetchJson(url, opts = {}) {
   try {
     bodyText = await resp.text();
   } catch (err) {
-    throw new AgentCutError(
+    throw new ReelsStudioError(
       ERROR_CODES.NETWORK_OR_REMOTE,
       `${label} response read failed for ${safeUrl}: ${redactText(err?.message || String(err))}`,
       { exitCode: 1 },
@@ -65,7 +65,7 @@ export async function fetchJson(url, opts = {}) {
   try {
     return JSON.parse(bodyText);
   } catch (err) {
-    throw new AgentCutError(
+    throw new ReelsStudioError(
       ERROR_CODES.NETWORK_OR_REMOTE,
       `${label} returned invalid JSON for ${safeUrl}: ${redactText(err?.message || String(err))}`,
       { exitCode: 1 },
@@ -80,11 +80,11 @@ export async function downloadToFile(url, destPath, opts = {}) {
   let resp;
   try {
     resp = await fetchImpl(url, {
-      headers: { 'User-Agent': 'AgentCut/2.0 (MIT; open-source)', ...headers },
+      headers: { 'User-Agent': 'ReelsStudio/2.0 (MIT; open-source)', ...headers },
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (err) {
-    throw new AgentCutError(
+    throw new ReelsStudioError(
       ERROR_CODES.NETWORK_OR_REMOTE,
       `Network error fetching ${safeUrl}: ${redactText(err?.message || String(err))}`,
       { exitCode: 1 },
@@ -93,7 +93,7 @@ export async function downloadToFile(url, destPath, opts = {}) {
 
   if (!resp || !resp.ok) {
     const status = resp ? `${resp.status} ${resp.statusText || ''}`.trim() : 'no response';
-    throw new AgentCutError(
+    throw new ReelsStudioError(
       ERROR_CODES.NETWORK_OR_REMOTE,
       `HTTP error (${status}) fetching ${safeUrl}`,
       { exitCode: 1 },
@@ -105,7 +105,7 @@ export async function downloadToFile(url, destPath, opts = {}) {
     const ab = await resp.arrayBuffer();
     dataBuf = Buffer.from(ab);
   } catch (err) {
-    throw new AgentCutError(
+    throw new ReelsStudioError(
       ERROR_CODES.NETWORK_OR_REMOTE,
       `Network stream read error for ${safeUrl}: ${redactText(err?.message || String(err))}`,
       { exitCode: 1 },
@@ -115,10 +115,10 @@ export async function downloadToFile(url, destPath, opts = {}) {
   try {
     atomicWriteFile(destPath, dataBuf, { rejectHardlink: true });
   } catch (err) {
-    if (err instanceof AgentCutError && err.code === ERROR_CODES.PATH_FORBIDDEN) {
+    if (err instanceof ReelsStudioError && err.code === ERROR_CODES.PATH_FORBIDDEN) {
       throw err;
     }
-    throw new AgentCutError(
+    throw new ReelsStudioError(
       ERROR_CODES.PATH_FORBIDDEN,
       `Disk write failed for "${destPath}": ${redactText(err?.message || String(err))}`,
       { exitCode: 2 },
@@ -199,22 +199,22 @@ export function parseScenes(stderrText) {
 
 function parseRegions(rawRegions) {
   if (typeof rawRegions !== 'string' || !rawRegions.trim()) {
-    throw new AgentCutError(
+    throw new ReelsStudioError(
       ERROR_CODES.INPUT_INVALID,
       'Missing --regions (expected x,y,w,h[;x,y,w,h])',
     );
   }
   const chunks = rawRegions.split(';').map((s) => s.trim()).filter(Boolean);
   if (!chunks.length) {
-    throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'No valid redaction regions supplied');
+    throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'No valid redaction regions supplied');
   }
   return chunks.map((chunk) => {
     if (!REGION_RE.test(chunk)) {
-      throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `Invalid region format "${chunk}" (expected x,y,w,h integers)`);
+      throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Invalid region format "${chunk}" (expected x,y,w,h integers)`);
     }
     const [x, y, w, h] = chunk.split(',').map((n) => Number.parseInt(n, 10));
     if (w <= 0 || h <= 0) {
-      throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `Region width/height must be positive: "${chunk}"`);
+      throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Region width/height must be positive: "${chunk}"`);
     }
     return { x, y, w, h };
   });
@@ -229,9 +229,9 @@ function loadRedactionRegistry(projectDir) {
       return { regPath, data: parsed };
     }
   } catch (err) {
-    if (err instanceof AgentCutError) throw err;
+    if (err instanceof ReelsStudioError) throw err;
     if (err.code !== 'ENOENT') {
-      throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Cannot read redaction registry: ${err.message}`);
+      throw new ReelsStudioError(ERROR_CODES.PATH_FORBIDDEN, `Cannot read redaction registry: ${err.message}`);
     }
   }
   return { regPath, data: { version: '2.0.0', files: {} } };
@@ -338,19 +338,19 @@ export default {
     api.registerCommand({
       name: 'fetch',
       summary: 'Ingest local file, local folder, or HTTP(S) URL into a normalized workspace',
-      usage: 'agentcut fetch <source> --out <dir> [--frames 3]',
+      usage: 'reels-studio fetch <source> --out <dir> [--frames 3]',
       async run({ args, flags }) {
         const source = args[0];
         if (!source) {
-          throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'Source path or URL is required');
+          throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'Source path or URL is required');
         }
         const outDir = flags.out ? path.resolve(String(flags.out)) : null;
         if (!outDir) {
-          throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--out <dir> is required');
+          throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--out <dir> is required');
         }
         const framesCount = Number.parseInt(String(flags.frames ?? '3'), 10);
         if (!Number.isFinite(framesCount) || framesCount < 0 || framesCount > 30) {
-          throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--frames must be an integer between 0 and 30');
+          throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--frames must be an integer between 0 and 30');
         }
 
         ensureDirSafe(outDir);
@@ -360,7 +360,7 @@ export default {
           try {
             parsedUrl = new URL(source);
           } catch {
-            throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Malformed URL: ${redactText(source)}`);
+            throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Malformed URL: ${redactText(source)}`);
           }
           const safeUrl = redactUrl(parsedUrl.toString());
           const metaDest = guardNotOverwriteSource(path.join(outDir, 'meta.json'), []);
@@ -378,7 +378,7 @@ export default {
           let downloadedDest = null;
           const frames = [];
 
-          await withSafeTempDir('agentcut-url-fetch', async (tmpDir) => {
+          await withSafeTempDir('reels-studio-url-fetch', async (tmpDir) => {
             const ytdlp = whichBin(['yt-dlp']);
             let stagedMediaPath = null;
             let finalLeaf = null;
@@ -396,7 +396,7 @@ export default {
                 const code = YTDLP_DISK_ERR_RE.test(errText)
                   ? ERROR_CODES.PATH_FORBIDDEN
                   : ERROR_CODES.NETWORK_OR_REMOTE;
-                throw new AgentCutError(code, `yt-dlp failed for ${safeUrl}: ${errText.slice(-500)}`);
+                throw new ReelsStudioError(code, `yt-dlp failed for ${safeUrl}: ${errText.slice(-500)}`);
               }
               const found = fs.readdirSync(tmpDir).filter((f) => f.startsWith('source.')).sort();
               if (found.length) {
@@ -436,7 +436,7 @@ export default {
                   { allowFail: true, timeoutMs: 30_000 },
                 );
                 if (!res.ok) {
-                  throw new AgentCutError(
+                  throw new ReelsStudioError(
                     ERROR_CODES.RENDER_FAILED,
                     `Sample frame extraction failed: ${redactText(res.stderr).trim().slice(-400)}`,
                     { exitCode: 1 },
@@ -444,7 +444,7 @@ export default {
                 }
                 const extracted = fs.readdirSync(tmpDir).filter((f) => /^frame-\d+\.jpg$/.test(f)).sort();
                 if (extracted.length === 0) {
-                  throw new AgentCutError(
+                  throw new ReelsStudioError(
                     ERROR_CODES.RENDER_FAILED,
                     `Sample frame extraction produced 0 frames for "${finalLeaf}"`,
                     { exitCode: 1 },
@@ -488,7 +488,7 @@ export default {
 
         const absSrc = path.resolve(source);
         if (!fs.existsSync(absSrc)) {
-          throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Source not found: ${source}`);
+          throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Source not found: ${source}`);
         }
         const st = fs.statSync(absSrc);
 
@@ -538,16 +538,16 @@ export default {
         let metaPath = null;
         const srcSha256 = sha256File(absSrc);
 
-        await withSafeTempDir('agentcut-fetch', async (tmpDir) => {
+        await withSafeTempDir('reels-studio-fetch', async (tmpDir) => {
           // 1. Stage media copy inside tmpDir
           const stagedMedia = path.join(tmpDir, 'staged_media' + path.extname(absSrc));
           try {
             fs.copyFileSync(absSrc, stagedMedia, fs.constants.COPYFILE_EXCL);
           } catch (err) {
-            throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Cannot stage source file "${absSrc}": ${err.message}`);
+            throw new ReelsStudioError(ERROR_CODES.PATH_FORBIDDEN, `Cannot stage source file "${absSrc}": ${err.message}`);
           }
 
-          // 2. Stage extracted frames inside tmpDir (non-silent: fail with E-agentcut-v2-004 if extraction fails or yields 0 frames)
+          // 2. Stage extracted frames inside tmpDir (non-silent: fail with E-reels-studio-004 if extraction fails or yields 0 frames)
           const stagedFrames = [];
           if (framesCount > 0 && isVideoSrc) {
             const probe = await runCmd(
@@ -564,7 +564,7 @@ export default {
               { allowFail: true, timeoutMs: 30_000 },
             );
             if (!res.ok) {
-              throw new AgentCutError(
+              throw new ReelsStudioError(
                 ERROR_CODES.RENDER_FAILED,
                 `Sample frame extraction failed: ${redactText(res.stderr).trim().slice(-400)}`,
                 { exitCode: 1 },
@@ -572,7 +572,7 @@ export default {
             }
             const extracted = fs.readdirSync(tmpDir).filter((f) => /^frame-\d+\.jpg$/.test(f)).sort();
             if (extracted.length === 0) {
-              throw new AgentCutError(
+              throw new ReelsStudioError(
                 ERROR_CODES.RENDER_FAILED,
                 `Sample frame extraction produced 0 frames for "${path.basename(absSrc)}"`,
                 { exitCode: 1 },
@@ -620,15 +620,15 @@ export default {
     api.registerCommand({
       name: 'inspect',
       summary: 'Probe streams, integrated LUFS, silences, scene cuts, and optional contact sheet',
-      usage: 'agentcut inspect <file> [--out-dir <dir>] [--no-sheet]',
+      usage: 'reels-studio inspect <file> [--out-dir <dir>] [--no-sheet]',
       async run({ args, flags }) {
         const input = args[0];
         if (!input) {
-          throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'Input media file is required');
+          throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'Input media file is required');
         }
         const absIn = path.resolve(input);
         if (!fs.existsSync(absIn) || !fs.statSync(absIn).isFile()) {
-          throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Media file not found: ${input}`);
+          throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Media file not found: ${input}`);
         }
 
         const probeRes = await runCmd(
@@ -640,14 +640,14 @@ export default {
         try {
           parsed = JSON.parse(probeRes.stdout);
         } catch {
-          throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Unreadable media metadata for ${input}`);
+          throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Unreadable media metadata for ${input}`);
         }
 
         const streams = Array.isArray(parsed.streams) ? parsed.streams : [];
         const vStream = streams.find((s) => s.codec_type === 'video') || null;
         const aStream = streams.find((s) => s.codec_type === 'audio') || null;
         if (!vStream && !aStream) {
-          throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `No valid audio or video streams in ${input}`);
+          throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `No valid audio or video streams in ${input}`);
         }
 
         const duration = Number.parseFloat(parsed.format?.duration || vStream?.duration || aStream?.duration || '0') || 0;
@@ -684,7 +684,7 @@ export default {
             const outDir = ensureDirSafe(String(flags['out-dir']));
             const sheetPath = guardNotOverwriteSource(path.join(outDir, 'contact-sheet.jpg'), [absIn]);
             const fpsRate = (12 / Math.max(duration, 0.5)).toFixed(4);
-            await withSafeTempDir('agentcut-inspect-sheet', async (tmpDir) => {
+            await withSafeTempDir('reels-studio-inspect-sheet', async (tmpDir) => {
               const tmpSheet = path.join(tmpDir, 'contact-sheet.jpg');
               const shRes = await runCmd(
                 'ffmpeg',
@@ -735,19 +735,19 @@ export default {
     api.registerCommand({
       name: 'broll',
       summary: 'Search and download free stock B-roll (Wikimedia 0-key, optional Pexels/Pixabay) with credits.json',
-      usage: 'agentcut broll <query> [--source all|wikimedia|pexels|pixabay] [--orientation portrait|landscape|square] [--limit 5] [--download <dir>]',
+      usage: 'reels-studio broll <query> [--source all|wikimedia|pexels|pixabay] [--orientation portrait|landscape|square] [--limit 5] [--download <dir>]',
       async run({ args, flags }) {
         const query = args.join(' ').trim();
         if (!query) {
-          throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'Search query is required');
+          throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'Search query is required');
         }
         const source = String(flags.source || 'all');
         if (!['all', 'wikimedia', 'pexels', 'pixabay'].includes(source)) {
-          throw new AgentCutError(ERROR_CODES.INPUT_INVALID, `Unsupported --source "${source}"`);
+          throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Unsupported --source "${source}"`);
         }
         const limit = Number.parseInt(String(flags.limit ?? '5'), 10);
         if (!Number.isFinite(limit) || limit < 1 || limit > 25) {
-          throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--limit must be between 1 and 25');
+          throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--limit must be between 1 and 25');
         }
         const orientation = flags.orientation ? String(flags.orientation) : undefined;
 
@@ -761,8 +761,8 @@ export default {
           if (pexKey) {
             items.push(...(await searchPexels(query, limit, orientation, pexKey)));
           } else if (source === 'pexels') {
-            throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'PEXELS_API_KEY not configured', {
-              hint: 'Set it via AGENTCUT_KEY_VALUE=... agentcut keys set PEXELS_API_KEY, or use --source wikimedia (0 API key).',
+            throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'PEXELS_API_KEY not configured', {
+              hint: 'Set it via REELS_STUDIO_KEY_VALUE=... reels-studio keys set PEXELS_API_KEY, or use --source wikimedia (0 API key).',
             });
           }
         }
@@ -771,8 +771,8 @@ export default {
           if (pixKey) {
             items.push(...(await searchPixabay(query, limit, pixKey)));
           } else if (source === 'pixabay') {
-            throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'PIXABAY_API_KEY not configured', {
-              hint: 'Set it via AGENTCUT_KEY_VALUE=... agentcut keys set PIXABAY_API_KEY, or use --source wikimedia (0 API key).',
+            throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'PIXABAY_API_KEY not configured', {
+              hint: 'Set it via REELS_STUDIO_KEY_VALUE=... reels-studio keys set PIXABAY_API_KEY, or use --source wikimedia (0 API key).',
             });
           }
         }
@@ -831,18 +831,18 @@ export default {
     api.registerCommand({
       name: 'redact',
       summary: 'Blur sensitive regions (apply) and enforce privacy gate (mark-clean | gate)',
-      usage: 'agentcut redact [apply --input <f> --regions x,y,w,h --out <f> | mark-clean --project <dir> --files f1,f2 | gate --project <dir> --files f1,f2]',
+      usage: 'reels-studio redact [apply --input <f> --regions x,y,w,h --out <f> | mark-clean --project <dir> --files f1,f2 | gate --project <dir> --files f1,f2]',
       async run({ args, flags }) {
         const action = args[0];
         if (action === 'apply') {
           const input = flags.input ? String(flags.input) : args[1];
           const out = flags.out ? String(flags.out) : '';
-          if (!input) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--input <media> is required');
-          if (!out) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--out <file> is required');
+          if (!input) throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--input <media> is required');
+          if (!out) throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--out <file> is required');
 
           const absIn = path.resolve(input);
           if (!fs.existsSync(absIn) || !fs.statSync(absIn).isFile()) {
-            throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Input file not found: ${input}`);
+            throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Input file not found: ${input}`);
           }
           const absOut = guardNotOverwriteSource(out, [absIn]);
           const regions = parseRegions(String(flags.regions || ''));
@@ -859,7 +859,7 @@ export default {
           });
 
           const isImage = /\.(png|jpg|jpeg|webp|bmp)$/i.test(absOut);
-          await withSafeTempDir('agentcut-redact', async (tmpDir) => {
+          await withSafeTempDir('reels-studio-redact', async (tmpDir) => {
             const tmpOut = path.join(tmpDir, path.basename(absOut));
             const ffArgs = [
               '-y', '-hide_banner', '-loglevel', 'error',
@@ -892,7 +892,7 @@ export default {
           const project = flags.project ? String(flags.project) : '';
           const rawFiles = flags.files ? String(flags.files) : '';
           if (!project || !rawFiles) {
-            throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--project <dir> and --files <f1,f2> are required');
+            throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--project <dir> and --files <f1,f2> are required');
           }
           const absProj = path.resolve(project);
           const { data } = loadRedactionRegistry(absProj);
@@ -900,7 +900,7 @@ export default {
           for (const raw of rawFiles.split(',').map((s) => s.trim()).filter(Boolean)) {
             const absFile = path.isAbsolute(raw) ? raw : path.resolve(absProj, raw);
             if (!fs.existsSync(absFile)) {
-              throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `File not found: ${raw}`);
+              throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `File not found: ${raw}`);
             }
             const digest = sha256File(absFile);
             data.files[absFile] = { status: 'clean', sha256: digest, updated_at: new Date().toISOString() };
@@ -914,7 +914,7 @@ export default {
           const project = flags.project ? String(flags.project) : '';
           const rawFiles = flags.files ? String(flags.files) : '';
           if (!project || !rawFiles) {
-            throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--project <dir> and --files <f1,f2> are required');
+            throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--project <dir> and --files <f1,f2> are required');
           }
           const absProj = path.resolve(project);
           const { data } = loadRedactionRegistry(absProj);
@@ -923,7 +923,7 @@ export default {
           for (const raw of rawFiles.split(',').map((s) => s.trim()).filter(Boolean)) {
             const absFile = path.isAbsolute(raw) ? raw : path.resolve(absProj, raw);
             if (!fs.existsSync(absFile)) {
-              throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `File not found: ${raw}`);
+              throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `File not found: ${raw}`);
             }
             const digest = sha256File(absFile);
             const entry = data.files[absFile];
@@ -934,12 +934,12 @@ export default {
             }
           }
           if (failed.length > 0) {
-            throw new AgentCutError(
+            throw new ReelsStudioError(
               ERROR_CODES.INPUT_INVALID,
               `Redaction gate failed for ${failed.length} file(s)`,
               {
                 exitCode: 2,
-                hint: 'Blur sensitive regions with `agentcut redact apply --project <dir>` or confirm with `agentcut redact mark-clean`.',
+                hint: 'Blur sensitive regions with `reels-studio redact apply --project <dir>` or confirm with `reels-studio redact mark-clean`.',
                 detail: { failed },
               },
             );
@@ -947,7 +947,7 @@ export default {
           return { action: 'gate', passed: true, checked };
         }
 
-        throw new AgentCutError(
+        throw new ReelsStudioError(
           ERROR_CODES.INPUT_INVALID,
           `Unknown redact subcommand: "${action || ''}"`,
           { hint: 'Use one of: apply, mark-clean, gate.' },

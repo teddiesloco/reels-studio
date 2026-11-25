@@ -1,9 +1,9 @@
-// AgentCut v2.0 — Safe Subprocess Execution (shell: false ONLY)
+// Reels Studio v2.0 — Safe Subprocess Execution (shell: false ONLY)
 
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { AgentCutError, ERROR_CODES } from './errors.mjs';
+import { ReelsStudioError, ERROR_CODES } from './errors.mjs';
 import { redactText } from './paths.mjs';
 
 const DEFAULT_TIMEOUT_MS = 120_000;
@@ -62,10 +62,10 @@ export function runCmd(bin, args = [], opts = {}) {
   } = opts;
 
   if (typeof bin !== 'string' || !bin.trim()) {
-    return Promise.reject(new AgentCutError(ERROR_CODES.INPUT_INVALID, 'Executable name is required'));
+    return Promise.reject(new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'Executable name is required'));
   }
   if (!Array.isArray(args)) {
-    return Promise.reject(new AgentCutError(ERROR_CODES.INPUT_INVALID, 'Command arguments must be an array'));
+    return Promise.reject(new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'Command arguments must be an array'));
   }
 
   return new Promise((resolve, reject) => {
@@ -129,7 +129,7 @@ export function runCmd(bin, args = [], opts = {}) {
           resolve({ ok: false, code: -1, enoent: true, stdout: '', stderr: safeErr });
           return;
         }
-        reject(new AgentCutError(ERROR_CODES.TOOL_MISSING, `Required tool not found: ${bin}`, {
+        reject(new ReelsStudioError(ERROR_CODES.TOOL_MISSING, `Required tool not found: ${bin}`, {
           exitCode: 2,
           hint: missingHint,
         }));
@@ -139,7 +139,7 @@ export function runCmd(bin, args = [], opts = {}) {
         resolve({ ok: false, code: -1, stdout: '', stderr: safeErr });
         return;
       }
-      reject(new AgentCutError(errorCode, `Failed to start "${bin}": ${safeErr}`));
+      reject(new ReelsStudioError(errorCode, `Failed to start "${bin}": ${safeErr}`));
     });
 
     child.on('close', (code, signal) => {
@@ -150,7 +150,7 @@ export function runCmd(bin, args = [], opts = {}) {
       const stderr = Buffer.concat(errChunks).toString('utf8');
 
       if (timedOut) {
-        reject(new AgentCutError(timeoutCode, `Command timed out after ${timeoutMs}ms: ${bin}`, {
+        reject(new ReelsStudioError(timeoutCode, `Command timed out after ${timeoutMs}ms: ${bin}`, {
           detail: {
             bin,
             timeout_ms: timeoutMs,
@@ -173,7 +173,7 @@ export function runCmd(bin, args = [], opts = {}) {
 
       const safeStderrShort = trimStderr(stderr, 500);
       const safeStdoutShort = trimStderr(stdout, 300);
-      reject(new AgentCutError(
+      reject(new ReelsStudioError(
         errorCode,
         `Command "${bin}" exited with code ${code ?? signal}: ${safeStderrShort || safeStdoutShort || 'no error output'}`,
         {

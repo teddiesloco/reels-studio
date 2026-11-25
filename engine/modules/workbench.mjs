@@ -1,10 +1,10 @@
-// AgentCut v2.0 — Workbench Module: Local Review Studio (strict 127.0.0.1 + timingSafeEqual + Host/Origin checks)
+// Reels Studio v2.0 — Workbench Module: Local Review Studio (strict 127.0.0.1 + timingSafeEqual + Host/Origin checks)
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { AgentCutError, ERROR_CODES } from '../core/errors.mjs';
+import { ReelsStudioError, ERROR_CODES } from '../core/errors.mjs';
 import { ensureContainedNonSymlink, ensureDirSafe, safeWriteText } from '../core/paths.mjs';
 import { getReviewStatus } from './quality.mjs';
 
@@ -32,9 +32,9 @@ export function loadProjectComments(projectDir) {
     const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
     return Array.isArray(parsed?.comments) ? parsed.comments : [];
   } catch (err) {
-    if (err instanceof AgentCutError) throw err;
+    if (err instanceof ReelsStudioError) throw err;
     if (err.code === 'ENOENT') return [];
-    throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Cannot read project comments: ${err.message}`);
+    throw new ReelsStudioError(ERROR_CODES.PATH_FORBIDDEN, `Cannot read project comments: ${err.message}`);
   }
 }
 
@@ -68,7 +68,7 @@ function parseCookiesStrict(header) {
       try {
         map[k] = decodeURIComponent(rawVal);
       } catch {
-        throw new AgentCutError(ERROR_CODES.INPUT_INVALID, 'Malformed percent-encoding in Cookie header');
+        throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'Malformed percent-encoding in Cookie header');
       }
     }
   }
@@ -83,7 +83,7 @@ function extractToken(req, urlObj) {
   }
   const qTok = urlObj.searchParams.get('token');
   if (qTok) return qTok;
-  if (cookies.agentcut_token) return cookies.agentcut_token;
+  if (cookies.reels_studio_token) return cookies.reels_studio_token;
   return null;
 }
 
@@ -94,7 +94,7 @@ function readJsonBody(req) {
     req.on('data', (chunk) => {
       total += chunk.length;
       if (total > MAX_BODY_BYTES) {
-        reject(new AgentCutError(ERROR_CODES.INPUT_INVALID, 'Request body exceeds 64KB limit'));
+        reject(new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'Request body exceeds 64KB limit'));
         req.destroy();
         return;
       }
@@ -106,7 +106,7 @@ function readJsonBody(req) {
       try {
         resolve(JSON.parse(raw));
       } catch {
-        reject(new AgentCutError(ERROR_CODES.INPUT_INVALID, 'Malformed JSON request body'));
+        reject(new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'Malformed JSON request body'));
       }
     });
     req.on('error', (err) => reject(err));
@@ -132,7 +132,7 @@ function renderStudioHtml(port) {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>AgentCut v2 Local Review Studio</title>
+  <title>Reels Studio v2 Local Review Studio</title>
   <style>
     :root { --bg: #0b1220; --card: #111827; --border: #1f2937; --fg: #f8fafc; --muted: #94a3b8; --accent: #2563eb; --ok: #0f766e; --warn: #b45309; --err: #b91c1c; }
     * { box-sizing: border-box; }
@@ -165,14 +165,14 @@ function renderStudioHtml(port) {
 </head>
 <body>
   <header class="bar" data-testid="studio-gate-bar">
-    <strong>AgentCut v2 Studio · 127.0.0.1:${port}</strong>
+    <strong>Reels Studio v2 Studio · 127.0.0.1:${port}</strong>
     <div id="gates" class="badges"><span class="badge">Loading gates...</span></div>
   </header>
   <main class="grid">
     <section class="card" data-testid="studio-video-player">
       <div id="status-banner" class="state-banner state-loading">Loading — Đang nạp dữ liệu dự án...</div>
       <video id="player" controls playsinline hidden></video>
-      <div id="empty-video" class="state-banner state-empty" hidden>Chưa có video trong dự án. Hãy chạy <code>agentcut compose</code> hoặc <code>agentcut split-podcast</code>.</div>
+      <div id="empty-video" class="state-banner state-empty" hidden>Chưa có video trong dự án. Hãy chạy <code>reels-studio compose</code> hoặc <code>reels-studio split-podcast</code>.</div>
       <div id="qc-panel" data-testid="studio-qc-panel" style="margin-top:12px;">
         <strong>QC Panel:</strong> <span id="qc-summary" class="muted">Đang kiểm tra trạng thái...</span>
       </div>
@@ -300,11 +300,11 @@ function renderStudioHtml(port) {
 
 export async function createStudioServer({ projectDir, port = STUDIO_DEFAULT_PORT, token } = {}) {
   if (!projectDir) {
-    throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--project <dir> is required');
+    throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--project <dir> is required');
   }
   const absProj = path.resolve(projectDir);
   if (!fs.existsSync(absProj) || !fs.statSync(absProj).isDirectory()) {
-    throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Project directory not found: ${projectDir}`);
+    throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Project directory not found: ${projectDir}`);
   }
   const sessionToken = token || crypto.randomBytes(24).toString('hex');
 
@@ -392,7 +392,7 @@ export async function createStudioServer({ projectDir, port = STUDIO_DEFAULT_POR
           'X-Content-Type-Options': 'nosniff',
         };
         if (urlObj.searchParams.get('token')) {
-          hdrs['Set-Cookie'] = `agentcut_token=${encodeURIComponent(sessionToken)}; HttpOnly; SameSite=Strict; Path=/`;
+          hdrs['Set-Cookie'] = `reels_studio_token=${encodeURIComponent(sessionToken)}; HttpOnly; SameSite=Strict; Path=/`;
         }
         res.writeHead(200, hdrs);
         res.end(html);
@@ -520,14 +520,14 @@ export async function createStudioServer({ projectDir, port = STUDIO_DEFAULT_POR
 
       return sendJson(res, 404, { ok: false, error: { code: ERROR_CODES.SOURCE_INVALID, message: 'Not found' } });
     } catch (err) {
-      const code = err instanceof AgentCutError ? err.code : ERROR_CODES.RENDER_FAILED;
+      const code = err instanceof ReelsStudioError ? err.code : ERROR_CODES.RENDER_FAILED;
       const status = code === ERROR_CODES.PATH_FORBIDDEN ? 403 : 400;
       return sendJson(res, status, { ok: false, error: { code, message: err.message } });
     }
   });
 
   await new Promise((resolve, reject) => {
-    server.once('error', (err) => reject(new AgentCutError(ERROR_CODES.RENDER_FAILED, `Studio failed to bind ${STUDIO_BIND_HOST}:${port}: ${err.message}`)));
+    server.once('error', (err) => reject(new ReelsStudioError(ERROR_CODES.RENDER_FAILED, `Studio failed to bind ${STUDIO_BIND_HOST}:${port}: ${err.message}`)));
     server.listen(port, STUDIO_BIND_HOST, () => {
       const addr = server.address();
       actualPort = typeof addr === 'object' && addr ? addr.port : port;
@@ -557,13 +557,13 @@ export default {
     api.registerCommand({
       name: 'studio',
       summary: 'Start 127.0.0.1 Local Review Studio (or inspect/resolve project comments)',
-      usage: 'agentcut studio --project <dir> [--port 7717] [--comments-ls] [--resolve <id>]',
+      usage: 'reels-studio studio --project <dir> [--port 7717] [--comments-ls] [--resolve <id>]',
       async run({ flags }) {
         const projectDir = flags.project ? String(flags.project) : '';
-        if (!projectDir) throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--project <dir> is required');
+        if (!projectDir) throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--project <dir> is required');
         const absProj = path.resolve(projectDir);
         if (!fs.existsSync(absProj) || !fs.statSync(absProj).isDirectory()) {
-          throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Project directory not found: ${projectDir}`);
+          throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Project directory not found: ${projectDir}`);
         }
 
         if (flags['comments-ls']) {
@@ -576,7 +576,7 @@ export default {
           const comments = loadProjectComments(absProj);
           const found = comments.find((c) => c.id === id);
           if (!found) {
-            throw new AgentCutError(ERROR_CODES.SOURCE_INVALID, `Comment not found: ${id}`);
+            throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Comment not found: ${id}`);
           }
           found.resolved = true;
           found.updated_at = new Date().toISOString();
@@ -586,7 +586,7 @@ export default {
 
         const port = Number.parseInt(String(flags.port ?? STUDIO_DEFAULT_PORT), 10);
         if (!Number.isFinite(port) || port < 0 || port > 65535) {
-          throw new AgentCutError(ERROR_CODES.INPUT_INVALID, '--port must be between 0 and 65535');
+          throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--port must be between 0 and 65535');
         }
 
         const studio = await createStudioServer({ projectDir: absProj, port });

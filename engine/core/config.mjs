@@ -1,35 +1,35 @@
-// AgentCut v2.0 — Home Config & 0600 Secret Key Store
+// Reels Studio v2.0 — Home Config & 0600 Secret Key Store
 
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { AgentCutError, ERROR_CODES } from './errors.mjs';
+import { ReelsStudioError, ERROR_CODES } from './errors.mjs';
 import { ensureContainedNonSymlink, safeWriteText } from './paths.mjs';
 
-export function getAgentCutHome() {
-  const custom = process.env.AGENTCUT_HOME;
+export function getReelsStudioHome() {
+  const custom = process.env.REELS_STUDIO_HOME;
   if (custom && custom.trim()) {
     return path.resolve(custom.trim());
   }
-  return path.join(os.homedir(), '.agentcut');
+  return path.join(os.homedir(), '.reels-studio');
 }
 
 export function ensureHomeDir() {
-  const home = getAgentCutHome();
+  const home = getReelsStudioHome();
   try {
     fs.mkdirSync(home, { recursive: true, mode: 0o700 });
   } catch (err) {
-    throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Cannot create AgentCut home dir "${home}": ${err.message}`);
+    throw new ReelsStudioError(ERROR_CODES.PATH_FORBIDDEN, `Cannot create Reels Studio home dir "${home}": ${err.message}`);
   }
   return home;
 }
 
 export function getConfigPath() {
-  return path.join(getAgentCutHome(), 'config.json');
+  return path.join(getReelsStudioHome(), 'config.json');
 }
 
 export function getKeysPath() {
-  return path.join(getAgentCutHome(), 'keys.env');
+  return path.join(getReelsStudioHome(), 'keys.env');
 }
 
 export function loadConfig() {
@@ -68,7 +68,7 @@ export function loadKeys() {
     raw = fs.readFileSync(keysPath, 'utf8');
   } catch (err) {
     if (err.code === 'ENOENT') return keys;
-    throw new AgentCutError(ERROR_CODES.PATH_FORBIDDEN, `Cannot read keys file: ${err.message}`);
+    throw new ReelsStudioError(ERROR_CODES.PATH_FORBIDDEN, `Cannot read keys file: ${err.message}`);
   }
   for (const line of raw.split(/\r?\n/)) {
     const trimmed = line.trim();
