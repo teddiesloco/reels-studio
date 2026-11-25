@@ -1,6 +1,6 @@
 {
   "name": "reels-studio",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Open-source modular AI-agent video editing studio (MIT, Node.js ESM, zero runtime dependencies)",
   "type": "module",
   "license": "MIT",

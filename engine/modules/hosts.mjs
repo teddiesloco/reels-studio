@@ -599,6 +599,86 @@ function buildBuiltinMcpTools(kernel) {
       },
       handler: (args = {}) => kernel.runCommand('studio', [], { project: args.project, 'comments-ls': true }),
     },
+    {
+      name: 'reels_studio_concept_ls',
+      description: 'List all 8 built-in viral video concepts optimized for sends/reach and watch-time',
+      inputSchema: { type: 'object', properties: {} },
+      handler: () => kernel.runCommand('concept', ['ls'], {}),
+    },
+    {
+      name: 'reels_studio_auto_edit',
+      description: 'Run 1-command 0-key automated edit (DSP bed/SFX, compose/podcast split, -14 LUFS deliver, QC & optional CapCut export)',
+      inputSchema: {
+        type: 'object',
+        required: ['input', 'out'],
+        properties: {
+          input: { type: 'string' },
+          out: { type: 'string' },
+          concept: { type: 'string' },
+          title: { type: 'string' },
+          subs: { type: 'string' },
+          bpm: { type: 'number' },
+          duration: { type: 'number' },
+          aspect: { type: 'string' },
+          capcut: { type: 'boolean' },
+        },
+      },
+      handler: (args = {}) => {
+        const flags = { out: args.out };
+        if (args.concept) flags.concept = args.concept;
+        if (args.title) flags.title = args.title;
+        if (args.subs) flags.subs = args.subs;
+        if (args.bpm !== undefined) flags.bpm = String(args.bpm);
+        if (args.duration !== undefined) flags.duration = String(args.duration);
+        if (args.aspect) flags.aspect = args.aspect;
+        if (args.capcut) flags.capcut = true;
+        return kernel.runCommand('auto-edit', [args.input], flags);
+      },
+    },
+    {
+      name: 'reels_studio_storyboard',
+      description: 'Generate deterministic storyboard.json and character-sheet.json for AI video production',
+      inputSchema: {
+        type: 'object',
+        required: ['topic', 'out'],
+        properties: {
+          topic: { type: 'string' },
+          out: { type: 'string' },
+          concept: { type: 'string' },
+          scenes: { type: 'number' },
+          aspect: { type: 'string' },
+          lang: { type: 'string' },
+        },
+      },
+      handler: (args = {}) => {
+        const flags = { topic: args.topic, out: args.out };
+        if (args.concept) flags.concept = args.concept;
+        if (args.scenes !== undefined) flags.scenes = String(args.scenes);
+        if (args.aspect) flags.aspect = args.aspect;
+        if (args.lang) flags.lang = args.lang;
+        return kernel.runCommand('storyboard', [], flags);
+      },
+    },
+    {
+      name: 'reels_studio_capcut_export',
+      description: 'Export a timeline.json into a CapCut Desktop draft project (draft_content.json + draft_meta_info.json)',
+      inputSchema: {
+        type: 'object',
+        required: ['plan', 'out'],
+        properties: {
+          plan: { type: 'string' },
+          out: { type: 'string' },
+          name: { type: 'string' },
+          aspect: { type: 'string' },
+        },
+      },
+      handler: (args = {}) => {
+        const flags = { plan: args.plan, out: args.out };
+        if (args.name) flags.name = args.name;
+        if (args.aspect) flags.aspect = args.aspect;
+        return kernel.runCommand('capcut', ['export'], flags);
+      },
+    },
   ];
 }
 

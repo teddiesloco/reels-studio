@@ -128,12 +128,12 @@ describe('AC-01: Plugin Kernel, Doctor, Fault Isolation & MCP Stdio', () => {
     }
   });
 
-  test('plugins ls lists all 9 modules and supports disable/enable; kernel isolates broken plugin', async () => {
+  test('plugins ls lists all 12 modules and supports disable/enable; kernel isolates broken plugin', async () => {
     const ls = runCli(['plugins', 'ls', '--json']);
     assert.equal(ls.status, 0);
     assert.equal(ls.json.ok, true);
     assert.equal(ls.json.zero_paywall, true);
-    assert.equal(ls.json.plugins.length, 9);
+    assert.equal(ls.json.plugins.length, 12);
     assert.ok(ls.json.plugins.every((p) => p.status === 'active'));
 
     const dis = runCli(['plugins', 'disable', 'scenes', '--json']);
@@ -228,6 +228,10 @@ describe('AC-01: Plugin Kernel, Doctor, Fault Isolation & MCP Stdio', () => {
       'reels_studio_check',
       'reels_studio_review_status',
       'reels_studio_studio_comments',
+      'reels_studio_concept_ls',
+      'reels_studio_auto_edit',
+      'reels_studio_storyboard',
+      'reels_studio_capcut_export',
     ]) {
       assert.ok(toolNames.includes(expected), `Missing MCP tool ${expected}`);
     }
@@ -238,7 +242,7 @@ describe('AC-01: Plugin Kernel, Doctor, Fault Isolation & MCP Stdio', () => {
 
     assert.ok(byId.get(5).result.resources.some((r) => r.uri === 'reels-studio://skill/SKILL.md'));
     const skillText = byId.get(6).result.contents[0].text;
-    assert.ok(skillText.includes('Reels Studio v2.0'));
+    assert.ok(skillText.includes('Reels Studio v2.1'));
 
     const parseErr = lines.find((m) => m.error?.code === -32700);
     assert.ok(parseErr, 'Expected JSON-RPC -32700 parse error');
@@ -1304,5 +1308,180 @@ describe('AC-05: Local Studio Security, Multi-Agent Skills, Keys Guard, Remote C
       hasAssertionKillInFailedTapBlock("not ok 1 - crash\n  ---\n  type: 'test'\n  error: 'fake AssertionError text'\n  code: 'ERR_TEST_FAILURE'\n  ...\n"),
       false,
     );
+  });
+});
+
+describe('v2.1 Modules: AI-Gen Hub, 8 Viral Concepts & Auto-Edit, CapCut Desktop Exporter', () => {
+  test('image ls/create --dry-run, video-ai ls/create --dry-run, and storyboard generate valid structured outputs', () => {
+    const imgLs = runCli(['image', 'ls', '--json']);
+    assert.equal(imgLs.status, 0, imgLs.stdout);
+    const imgIds = imgLs.json.providers.map((p) => p.id);
+    for (const id of ['pollinations', 'openai-compat', 'gemini', 'fal', 'openrouter']) {
+      assert.ok(imgIds.includes(id), `Missing image provider ${id}`);
+    }
+
+    const imgDry = runCli([
+      'image', 'create',
+      '--prompt', 'Editorial neon studio desk',
+      '--out', path.join(WORK_DIR, 'dry-img.png'),
+      '--provider', 'openai-compat',
+      '--model', 'gpt-image-2',
+      '--aspect', '9:16',
+      '--base-url', 'https://u:pw@gateway.example/v1?api_key=leak99#access_token=frag99',
+      '--dry-run',
+    ]);
+    assert.equal(imgDry.status, 0, imgDry.stdout);
+    assert.equal(imgDry.json.dry_run, true);
+    assert.equal(imgDry.json.provider, 'openai-compat');
+    assert.equal(imgDry.json.model, 'gpt-image-2');
+    assert.equal(imgDry.json.width, 1080);
+    assert.equal(imgDry.json.height, 1920);
+    assert.equal(imgDry.json.requires_key, true);
+    assert.ok(!imgDry.json.endpoint.includes('leak99') && !imgDry.json.endpoint.includes('pw@') && !imgDry.json.endpoint.includes('frag99'));
+
+    const vidLs = runCli(['video-ai', 'ls', '--json']);
+    assert.equal(vidLs.status, 0, vidLs.stdout);
+    assert.deepEqual(vidLs.json.providers.map((p) => p.id), ['veo', 'fal', 'openrouter', 'openai-compat']);
+
+    const vidDry = runCli([
+      'video-ai', 'create',
+      '--prompt', 'Smooth camera pan across workspace',
+      '--out', path.join(WORK_DIR, 'dry-vid.mp4'),
+      '--provider', 'veo',
+      '--duration', '5',
+      '--aspect', '9:16',
+      '--dry-run',
+    ]);
+    assert.equal(vidDry.status, 0, vidDry.stdout);
+    assert.equal(vidDry.json.dry_run, true);
+    assert.equal(vidDry.json.provider, 'veo');
+    assert.equal(vidDry.json.duration, 5);
+    assert.equal(vidDry.json.requires_key, true);
+
+    // Live video-ai without key fails closed cleanly with E-reels-studio-003
+    const vidNoKey = runCli([
+      'video-ai', 'create',
+      '--prompt', 'Test missing key',
+      '--out', path.join(WORK_DIR, 'no-key.mp4'),
+      '--provider', 'veo',
+    ], { env: { GEMINI_API_KEY: '' } });
+    assert.equal(vidNoKey.status, 2);
+    assert.equal(vidNoKey.json.error.code, 'E-reels-studio-003');
+
+    // Storyboard deterministic JSON generation
+    const sbDir = path.join(WORK_DIR, 'sb-out');
+    const sb = runCli([
+      'storyboard', '--topic', 'AI Video Workflow', '--out', sbDir,
+      '--concept', 'motion-comic', '--scenes', '5', '--aspect', '9:16', '--lang', 'vi',
+    ]);
+    assert.equal(sb.status, 0, sb.stdout);
+    assert.equal(sb.json.scenes_count, 5);
+    const sbJson = JSON.parse(fs.readFileSync(sb.json.storyboard, 'utf8'));
+    const csJson = JSON.parse(fs.readFileSync(sb.json.character_sheet, 'utf8'));
+    assert.equal(sbJson.scenes.length, 5);
+    assert.ok(csJson.protagonist.visual_anchor.length > 10);
+    for (const sc of sbJson.scenes) {
+      assert.ok(sc.on_screen_hook.split(/\s+/).filter(Boolean).length <= 8, `Hook > 8 words: ${sc.on_screen_hook}`);
+      assert.ok(['ken-burns-in', 'pan-left', 'zoom-out'].includes(sc.camera_motion));
+      assert.ok(['whoosh', 'pop', 'boom', 'riser', 'chime'].includes(sc.sfx_cue));
+    }
+  });
+
+  test('concept ls (8 concepts) & concept scaffold produce scene.html, script.txt & timeline-template.json', () => {
+    const cLs = runCli(['concept', 'ls', '--json']);
+    assert.equal(cLs.status, 0, cLs.stdout);
+    assert.equal(cLs.json.count, 8);
+    const ids = cLs.json.concepts.map((c) => c.id);
+    for (const id of [
+      'podcast-2face',
+      'text-reel-6s',
+      'dictionary-series',
+      'receipt-story',
+      'three-levels',
+      'tiny-text-zoom',
+      'motion-comic',
+      'illustrated-explainer',
+    ]) {
+      assert.ok(ids.includes(id), `Missing viral concept ${id}`);
+    }
+
+    const scafDir = path.join(WORK_DIR, 'concept-scaf');
+    const scaf = runCli([
+      'concept', 'scaffold', 'receipt-story',
+      '--topic', 'Auto Video Editing',
+      '--out', scafDir,
+      '--episode', '2',
+      '--aspect', '9:16',
+      '--lang', 'vi',
+    ]);
+    assert.equal(scaf.status, 0, scaf.stdout);
+    for (const fname of ['brief.json', 'script.txt', 'subtitles.srt', 'scene.html', 'mix-template.json', 'timeline-template.json']) {
+      assert.ok(fs.existsSync(path.join(scafDir, fname)), `Missing scaffold file ${fname}`);
+    }
+    const html = fs.readFileSync(path.join(scafDir, 'scene.html'), 'utf8');
+    assert.ok(html.includes('1080px') && html.includes('1920px'));
+    const tl = JSON.parse(fs.readFileSync(path.join(scafDir, 'timeline-template.json'), 'utf8'));
+    assert.equal(tl.watermark, false);
+  });
+
+  test('auto-edit + --capcut runs full 0-key local pipeline and capcut export enforces zero-watermark & source guards', () => {
+    const inDir = path.join(WORK_DIR, 'auto-edit-in');
+    fs.mkdirSync(inDir, { recursive: true });
+    fs.copyFileSync(path.join(WORK_DIR, 'clip1.mp4'), path.join(inDir, '01-clip.mp4'));
+    fs.copyFileSync(path.join(WORK_DIR, 'still.png'), path.join(inDir, '02-card.png'));
+
+    const autoOut = path.join(WORK_DIR, 'auto-edit-out');
+    const res = runCli([
+      'auto-edit', inDir,
+      '--out', autoOut,
+      '--concept', 'illustrated-explainer',
+      '--title', 'FAST AUTO EDIT',
+      '--subs', path.join(WORK_DIR, 'podcast.srt'),
+      '--bpm', '116',
+      '--duration', '3',
+      '--aspect', '9:16',
+      '--capcut',
+    ]);
+    assert.equal(res.status, 0, res.stdout);
+    assert.equal(res.json.watermark, false);
+    assert.ok(fs.existsSync(res.json.delivered));
+    assert.ok(fs.existsSync(res.json.contact_sheet));
+    assert.ok(['ready', 'look', 'not_ready'].includes(res.json.qc.verdict));
+
+    // Verify CapCut Desktop draft artifacts & microsecond tracks
+    assert.ok(res.json.capcut_draft);
+    const contentPath = res.json.capcut_draft.draft_content;
+    const metaPath = res.json.capcut_draft.draft_meta_info;
+    assert.ok(fs.existsSync(contentPath));
+    assert.ok(fs.existsSync(metaPath));
+
+    const draft = JSON.parse(fs.readFileSync(contentPath, 'utf8'));
+    const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+    assert.equal(draft.canvas_config.width, 1080);
+    assert.equal(draft.canvas_config.height, 1920);
+    assert.ok(draft.duration >= 2_000_000, `Expected microsecond duration >= 2_000_000, got ${draft.duration}`);
+    assert.equal(draft.materials.videos.length, 2);
+    assert.ok(draft.materials.audios.length >= 1);
+    assert.ok(draft.materials.texts.length >= 1);
+    assert.ok(draft.tracks.some((t) => t.type === 'video' && t.segments.length === 2));
+    assert.ok(draft.tracks.some((t) => t.type === 'audio'));
+    assert.ok(draft.tracks.some((t) => t.type === 'text'));
+    assert.equal(meta.tm_duration, draft.duration);
+
+    // capcut export rejects watermark: true -> E-reels-studio-003
+    const wmPlan = path.join(WORK_DIR, 'capcut-wm.json');
+    fs.writeFileSync(wmPlan, JSON.stringify({ watermark: true, clips: [{ src: path.join(inDir, '01-clip.mp4') }] }));
+    const wmRes = runCli(['capcut', 'export', '--plan', wmPlan, '--out', path.join(WORK_DIR, 'cc-wm-out')]);
+    assert.equal(wmRes.status, 2);
+    assert.equal(wmRes.json.error.code, 'E-reels-studio-003');
+
+    // capcut export rejects source overwrite (plan file itself named draft_content.json inside --out) -> E-reels-studio-005
+    const owDir = path.join(WORK_DIR, 'capcut-ow-trap');
+    fs.mkdirSync(owDir, { recursive: true });
+    const trapPlan = path.join(owDir, 'draft_content.json');
+    fs.writeFileSync(trapPlan, JSON.stringify({ watermark: false, clips: [{ src: path.join(inDir, '02-card.png'), duration: 2 }] }));
+    const owRes = runCli(['capcut', 'export', '--plan', trapPlan, '--out', owDir]);
+    assert.equal(owRes.status, 2);
+    assert.equal(owRes.json.error.code, 'E-reels-studio-005');
   });
 });

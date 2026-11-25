@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { loadConfig } from './config.mjs';
 import { ReelsStudioError, ERROR_CODES } from './errors.mjs';
 
-export const VERSION = '2.0.0';
+export const VERSION = '2.1.0';
 export const ZERO_PAYWALL = true;
 export const ZERO_WATERMARK = true;
 
@@ -22,6 +22,9 @@ const BUILTIN_MODULE_FILES = [
   '../modules/scenes.mjs',
   '../modules/quality.mjs',
   '../modules/workbench.mjs',
+  '../modules/ai-gen.mjs',
+  '../modules/concepts.mjs',
+  '../modules/capcut.mjs',
 ];
 
 const BOOLEAN_FLAGS = new Set([
@@ -36,6 +39,7 @@ const BOOLEAN_FLAGS = new Set([
   'no-loudnorm',
   'comments-ls',
   'skip-doctor',
+  'capcut',
 ]);
 
 export function parseCliArgs(argv) {

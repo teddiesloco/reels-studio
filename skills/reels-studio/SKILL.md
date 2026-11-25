@@ -1,48 +1,35 @@
 ---
 name: reels-studio
-description: Open-source MIT modular AI-agent video studio (Node.js >= 20 ESM, zero runtime deps, CLI + MCP stdio) for Podcast 2-Face Shorts, offline DSP music/SFX, 2-pass -14 LUFS mastering, deep QC, SHA-256 review gates, Local Studio, and VPS offload.
+description: Open-source MIT modular AI-agent video studio (Node.js >= 20 ESM, zero deps, CLI + MCP stdio) with 12 plugins: Podcast 2-Face Shorts, 8 viral concepts & 1-command auto-edit, multi-model AI image/video/storyboard, offline DSP music/SFX, 2-pass -14 LUFS, deep QC, SHA-256 review gates, CapCut export, Local Studio & VPS offload.
 ---
 
-# Reels Studio v2.0 — AI-Agent Video Studio (MIT)
+# Reels Studio v2.1 — AI-Agent Video Studio (MIT)
 
-Bộ công cụ dựng video mã nguồn mở MIT chạy thuần Node.js >= 20 + FFmpeg (0 dependency nặng, 0 watermark, 0 paywall) cho **Claude Code, Codex, Antigravity, DSH**. Mọi lệnh mặc định trả 1 dòng JSON gọn (`--pretty` để xem đẹp).
+Studio dựng video mã nguồn mở MIT chạy thuần Node.js >= 20 + FFmpeg (12 plugin, 0 dependency ngoài, 0 watermark, 0 paywall) cho **Claude Code, Codex, Antigravity, DSH**. Mọi lệnh mặc định trả 1 dòng JSON gọn (`--pretty` để xem đẹp).
 
-## 1. Setup & MCP (1 lệnh)
-- Kiểm tra máy: `reels-studio doctor --json` (hoặc `--remote vps-cloud`).
-- Cài skill 4 agent: `reels-studio setup --target all` (hỗ trợ `claude`, `codex`, `antigravity`, `dsh`).
-- Khởi chạy MCP stdio (JSON-RPC 2.0): `reels-studio mcp serve` · Tự đăng ký host: `reels-studio mcp register --host all`.
-- Lưu khóa API (0600, CẤM truyền qua argv): `REELS_STUDIO_KEY_VALUE="$K" reels-studio keys set PEXELS_API_KEY`.
+## 1. Setup, MCP & Keys
+- `reels-studio doctor --json` · `reels-studio setup --target all` · `reels-studio plugins ls`
+- `reels-studio mcp serve` (JSON-RPC 2.0 stdio, 12 tools) · `reels-studio mcp register --host all`
+- Lưu key 0600 (CẤM truyền qua argv): `REELS_STUDIO_KEY_VALUE="$K" reels-studio keys set OPENAI_API_KEY`
 
-## 2. Quy Trình Sản Xuất Video Chuẩn
-1. **Ingest & Privacy:**
-   - `reels-studio fetch <url|file|dir> --out ./work/in`
-   - `reels-studio inspect <video> --out-dir ./work/qc`
-   - `reels-studio broll "ocean sunset" --source wikimedia --limit 5 --download ./work/broll` (0 API key, tự xuất `credits.json`)
-   - `reels-studio redact apply --input raw.mp4 --regions 100,80,220,90 --out clean.mp4 --project ./work` · `reels-studio redact gate --project ./work --files clean.mp4`
-2. **Voice, Transcript & Viral Picks:**
-   - `reels-studio tts --text @script.txt --out vo.mp3 --voice vi-VN-HoaiMyNeural --dict pron.json`
-   - `reels-studio transcribe podcast.mp4 --out ./work/stt [--srt-in sub.srt --script script.txt]`
-   - `reels-studio viral-score ./work/stt/transcript.json --top 3 --min-sec 15 --max-sec 60`
-3. **Offline DSP Synth & Ducking Mix (0 API key):**
-   - `reels-studio synth bed --out bed.wav --duration 30 --bpm 112 --seed hook-01 --key Am`
-   - `reels-studio synth sfx --name whoosh --out whoosh.wav --duration 0.6` (`whoosh|pop|riser|boom|chime|click|tick`)
-   - `reels-studio mix --plan mix.json --out master.wav` (FFmpeg `sidechaincompress` ducking + cue SFX)
-4. **Dựng Video & Podcast 2-Face 9:16:**
-   - `reels-studio split-podcast raw.mp4 --out short.mp4 --start 12 --end 45 --layout split-2face --subs sub.srt --style hormozi --title "HOOK"`
-   - `reels-studio compose --plan timeline.json --out cut.mp4 --aspect 9:16` (2-pass linear `-14 LUFS`, 0 watermark, tự xuất `.provenance.json`)
-   - `reels-studio sub cut.mp4 --srt sub.srt --out subbed.mp4 --style karaoke --position bottom_safe`
-5. **HTML Scenes & Safe-Zones:**
-   - `reels-studio safe-zones --width 1080 --height 1920 --platform universal --boxes boxes.json`
-   - `reels-studio render scene.html --out overlay.png --width 1080 --height 1920` · `reels-studio motion-init ./overlay`
-6. **Deep QC, Review Gates & Delivery:**
-   - `reels-studio check cut.mp4 --lufs -14 --size 1080x1920 --fps 30` -> `verdict: ready | look | not_ready`
-   - `reels-studio review stamp --project ./work --gate B --author editor --reviewer lead --files cut.mp4` (tự chuyển `stale` khi SHA-256 đổi)
-   - `reels-studio deliver cut.mp4 --out final.mp4 --max-mb 25` (2-pass `-14 LUFS` + lưới 12 khung `contact-sheet.jpg`)
-7. **Local Review Studio & Cloud VPS Offload:**
-   - `reels-studio studio --project ./work --port 7717` (chỉ bind `127.0.0.1` + token phiên + kiểm `Host`/`Origin`)
-   - `reels-studio remote --host vps-cloud --upload raw.mp4 --cmd "split-podcast raw.mp4 --out short.mp4" --pull short.mp4 --pull-dir ./out`
+## 2. Viral Concepts, Auto-Edit & CapCut Export (v2.1)
+- **8 Viral Concepts:** `reels-studio concept ls` · `reels-studio concept scaffold dictionary-series --topic "AI Agent" --out ./work/ep01 --episode 1 --lang vi`
+- **1-Command Auto-Edit (0 API key):** `reels-studio auto-edit ./clips --out ./work/auto --concept illustrated-explainer --title "3 BUOC GON" --bpm 116 --duration 12 --capcut` (tự sinh DSP bed/SFX -> dựng -14 LUFS -> `deliver` 12-khung -> `check` QC -> xuất CapCut draft)
+- **CapCut Desktop Export:** `reels-studio capcut export --plan timeline.json --out ./work/capcut-draft --name "Ep01" --aspect 9:16`
 
-## 3. Quy Tắc Bất Biến
-- Không bao giờ ghi đè tệp nguồn (kiểm cả symlink/hardlink -> `E-reels-studio-005`).
-- Không watermark (`watermark: true` -> `E-reels-studio-003`), không self-review (`author == reviewer` -> `E-reels-studio-003`).
-- Chi tiết công thức từng luồng xem `PLAYBOOK.md` (hoặc MCP resource `reels-studio://skill/PLAYBOOK.md`).
+## 3. Multi-Model AI Image, Video & Storyboard (v2.1)
+- **Storyboard:** `reels-studio storyboard --topic "AI Automation" --out ./work/sb --scenes 5 --aspect 9:16 --lang vi`
+- **AI Image (`pollinations` free 0-key, `openai-compat`, `gemini`, `fal`, `openrouter`):**
+  `reels-studio image ls` · `reels-studio image create --prompt "..." --out plate.png --provider auto --aspect 9:16 [--dry-run]`
+- **AI Video (`veo`, `fal`, `openrouter`, `openai-compat`):**
+  `reels-studio video-ai ls` · `reels-studio video-ai create --prompt "..." --out clip.mp4 --provider veo --duration 5 [--dry-run]`
+
+## 4. Core Media, DSP Audio, Podcast, QC & Studio
+- **Ingest/Privacy:** `fetch <src> --out <dir>` · `inspect <vid>` · `broll "<q>" --source wikimedia --download <dir>` · `redact apply|mark-clean|gate`
+- **Speech/Audio:** `tts --text @script.txt --out vo.mp3` · `transcribe <vid> --out <dir>` · `viral-score transcript.json` · `synth bed|sfx` · `mix --plan mix.json --out master.wav`
+- **Video/Scenes:** `split-podcast raw.mp4 --out short.mp4 --layout split-2face --subs sub.srt --style hormozi` · `compose --plan timeline.json --out cut.mp4` · `sub` · `safe-zones` · `render scene.html` · `motion-init`
+- **QC/Review/Deliver:** `check cut.mp4 --lufs -14 --size 1080x1920` · `review stamp|status --project <dir>` (SHA-256 `stale`) · `deliver cut.mp4 --out final.mp4`
+- **Studio/VPS:** `studio --project ./work --port 7717` (`127.0.0.1` + token) · `remote --host vps-cloud --cmd "..."`
+
+## 5. Quy Tắc Bất Biến
+- Cấm ghi đè tệp nguồn / symlink / hardlink (`E-reels-studio-005`), cấm `watermark: true` (`E-reels-studio-003`), cấm self-review (`author == reviewer` -> `E-reels-studio-003`). Chi tiết xem `PLAYBOOK.md`.
