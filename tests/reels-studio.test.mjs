@@ -223,9 +223,10 @@ describe('AC-01: Plugin Kernel, Doctor, Fault Isolation & MCP Stdio', () => {
     assert.deepEqual(byId.get(2).result, {});
 
     const toolNames = byId.get(3).result.tools.map((t) => t.name);
-    assert.equal(toolNames.length, 46, `Expected 46 MCP tools, got ${toolNames.length}`);
+    assert.equal(toolNames.length, 47, `Expected 47 MCP tools, got ${toolNames.length}`);
     for (const expected of [
       'reels_studio_doctor',
+      'reels_motion_render',
       'reels_studio_inspect',
       'reels_studio_viral_score',
       'reels_studio_split_podcast',

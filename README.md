@@ -2,7 +2,7 @@
 
 **Xưởng dựng video AI mã nguồn mở toàn diện cho AI Coding Agents — Antigravity (`agy`), Codex (`codex`), Claude Code (`claude`) và DeepSeek Harness.**
 
-Chạy thuần **Node.js >= 20 ESM + FFmpeg** · **25 mô-đun Plugin** · **70 lệnh CLI** · **46 công cụ MCP `stdio`** · **17 xưởng Local Studio chạy thật** · **0 dependency npm ngoài** · **0 MB RAM nhàn rỗi** · **0 watermark** · **0 paywall**.
+Chạy thuần **Node.js >= 20 ESM + FFmpeg** · **25 mô-đun Plugin** · **71 lệnh CLI** · **47 công cụ MCP `stdio`** · **17 xưởng Local Studio chạy thật** · **Engine Motion 30/60fps (`motion-render` Playwright Chromium)** · **0 dependency npm ngoài** · **0 MB RAM nhàn rỗi** · **0 watermark** · **0 paywall**.
 
 > **Nâng cấp lớn v3.0.0 (Clean-Room):** **Tonal Auto-SFX Engine (`tonal-sfx`, 80% Waveform + 20% Visual)** tự dò 24 cung nhạc + BPM và tự ghép 10 dòng Tonal SFX khớp tone cho Đám cưới/Podcast/Vlog/Cinematic/Bán hàng, **18 mẫu ngành & định dạng** (phủ đủ BĐS, Spa/Salon, Nha khoa, F&B, Gym/Yoga, Thời trang, Nông sản, Du lịch, Bài giảng, Myth-vs-Fact, Side-by-Side, Đám cưới, Khoa học), **132 thẻ FX + 50 phong cách Art & Explainer + Zero-Token Live Param Studio** (`theme-swap`, tốn **0 token LLM**), phụ đề tiếng Việt **đủ dấu 100% qua `rsvg-convert`**, **Xuất Đa Tỷ Lệ 5 khung hình + ZIP/CapCut**, **Voice-Anchored B-Roll**, **Safe-Cut (`--cut-confidence 0.85`)**, **7 Pipeline chuyên biệt**, **Vault AES-256-GCM + BudgetGuard + Secret-Guard**, và **Agent Bridge** gắn native vào Antigravity, Codex, Claude Code.
 
@@ -84,7 +84,7 @@ reels split-podcast podcast.mp4 --start 12 --end 48 --layout split-2face --style
 engine/modules/
   env, hosts, batch             Môi trường, khóa 0600, MCP 46 tool, VPS SSH, chạy lô 1..4 luồng
   media, speech, audio          Nạp liệu, B-roll CC0, redact, TTS/STT, viral-score, DSP nhạc & 7 SFX, mix
-  video, scenes, quality        Compose, split-podcast, phụ đề ASS/rsvg-convert Việt có dấu, Chrome render, QC, deliver
+  video, scenes, quality        Compose, split-podcast, phụ đề ASS/rsvg-convert Việt có dấu, motion-render 30/60fps Chromium, QC, deliver
   ai-gen, concepts, capcut      Storyboard, ảnh/video đa model, 8 concepts, auto-edit, xuất CapCut
   postprod, script-qa           cut-silence, audio-enhance, mobile-copy, kiểm kịch bản Việt vi-script
   talking-head                  talking-head (jump-cut + zoom 1.12x luân phiên + 55/45 + 4 bộ màu SDR)

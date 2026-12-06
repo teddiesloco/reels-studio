@@ -1,11 +1,11 @@
 ---
 name: reels-studio
-description: Open-source MIT AI-agent video studio v3.0 (Node.js >= 20 ESM, zero deps, CLI + MCP stdio) with 25 plugins, 70 CLI commands, 46 MCP tools: Tonal Auto-SFX (80% waveform + 20% visual, 24 keys), Zero-Token Live Editor, Multi-Format 5 ratios + Voice B-Roll + Safe-Cut, 132 FX & 50 Art/Explainer styles, 18 industry templates, 8 pipelines (+ ai-host), AES-256-GCM Vault + BudgetGuard + Secret-Guard, Local Studio (17 workspaces) & Antigravity/Codex/Claude Agent Bridge.
+description: Open-source MIT AI-agent video studio v3.0 (Node.js >= 20 ESM, zero deps, CLI + MCP stdio) with 25 plugins, 71 CLI commands, 47 MCP tools: 30/60fps Chromium motion-render, Tonal Auto-SFX (80% waveform + 20% visual, 24 keys), Zero-Token Editor, Multi-Format 5 ratios + Voice B-Roll + Safe-Cut, 132 FX & 50 Art styles, 18 templates, 8 pipelines (+ ai-host), AES-256-GCM Vault + BudgetGuard + Secret-Guard, Local Studio (17 workspaces) & Antigravity/Codex/Claude Agent Bridge.
 ---
 
 # Reels Studio v3.0 — Xưởng Dựng Video AI-Native (MIT)
 
-Studio dựng video MIT thuần Node.js >= 20 + FFmpeg (**25 plugin, 70 lệnh CLI, 46 tool MCP**, 0 dep ngoài, 0 watermark, 0 paywall) tích hợp native **Antigravity (`agy -p`), Codex (`codex exec`), Claude Code (`claude -p`), DSH**. Lệnh `reels` mặc định xuất JSON 1 dòng (`--pretty` để đọc).
+Studio dựng video MIT thuần Node.js >= 20 + FFmpeg (**25 plugin, 71 lệnh CLI, 47 tool MCP**, 0 dep ngoài, 0 watermark, 0 paywall) tích hợp native **Antigravity (`agy -p`), Codex (`codex exec`), Claude Code (`claude -p`), DSH**. Lệnh `reels` mặc định xuất JSON 1 dòng (`--pretty` để đọc).
 
 ## 0. Chế Độ Đạo Diễn Tự Động
 - Người dùng nói tự nhiên → **agent TỰ CHẠY CLI/MCP**, không bắt copy-paste lệnh.

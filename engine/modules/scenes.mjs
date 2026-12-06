@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ReelsStudioError, ERROR_CODES } from '../core/errors.mjs';
 import { runCmd, whichBin } from '../core/exec.mjs';
+import { REPO_ROOT, ZERO_PAYWALL, ZERO_WATERMARK } from '../core/kernel.mjs';
 import {
   atomicWriteFile,
   ensureContainedNonSymlink,
@@ -336,6 +337,139 @@ export default {
           template,
           files: [htmlPath, tsxPath, manifestPath],
         };
+      },
+    });
+
+    api.registerCommand({
+      name: 'motion-render',
+      summary: 'Render deterministic 30/60fps HTML/GSAP/Canvas/SVG motion video to MP4 via local Playwright Chromium + FFmpeg',
+      usage: 'reels-studio motion-render <film.html> --out <out.mp4> [--width 1080] [--height 1920] [--fps 30] [--duration 0] [--audio <track.wav>] [--contact-sheet <sheet.jpg>] [--dry-run]',
+      async run({ args, flags }) {
+        const htmlArg = args[0] || (flags.html ? String(flags.html) : '');
+        const outArg = flags.out ? String(flags.out) : '';
+        if (!htmlArg) throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'HTML film path is required');
+        if (!outArg) throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--out <out.mp4> is required');
+
+        const absHtml = path.resolve(htmlArg);
+        if (!fs.existsSync(absHtml) || !fs.statSync(absHtml).isFile()) {
+          throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `HTML film not found: ${htmlArg}`);
+        }
+        const absAudio = flags.audio ? path.resolve(String(flags.audio)) : '';
+        if (absAudio && (!fs.existsSync(absAudio) || !fs.statSync(absAudio).isFile())) {
+          throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Audio file not found: ${flags.audio}`);
+        }
+        const sources = [absHtml, absAudio].filter(Boolean);
+        const absOut = guardNotOverwriteSource(outArg, sources);
+        const absSheet = flags['contact-sheet']
+          ? guardNotOverwriteSource(String(flags['contact-sheet']), [...sources, absOut])
+          : '';
+
+        const width = Number.parseInt(String(flags.width ?? '1080'), 10);
+        const height = Number.parseInt(String(flags.height ?? '1920'), 10);
+        const fps = Number.parseInt(String(flags.fps ?? '30'), 10);
+        const duration = Number.parseFloat(String(flags.duration ?? '0'));
+        if (!Number.isFinite(width) || width < 64 || !Number.isFinite(height) || height < 64) {
+          throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--width and --height must be integers >= 64');
+        }
+        if (!Number.isFinite(fps) || fps < 1 || fps > 60) {
+          throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--fps must be between 1 and 60');
+        }
+        if (!Number.isFinite(duration) || duration < 0) {
+          throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--duration must be >= 0 (0 = auto-detect)');
+        }
+
+        const scriptPath = path.join(REPO_ROOT, 'scripts', 'render-html-motion.py');
+        if (!fs.existsSync(scriptPath)) {
+          throw new ReelsStudioError(ERROR_CODES.TOOL_MISSING, `Renderer script missing: ${scriptPath}`);
+        }
+
+        const pyArgs = [
+          scriptPath,
+          absHtml,
+          '--out', absOut,
+          '--width', String(width),
+          '--height', String(height),
+          '--fps', String(fps),
+          '--duration', String(duration),
+        ];
+        if (absAudio) pyArgs.push('--audio', absAudio);
+        if (absSheet) pyArgs.push('--contact-sheet', absSheet);
+        if (flags.selector) pyArgs.push('--selector', String(flags.selector));
+        if (flags.query) pyArgs.push('--query', String(flags.query));
+
+        if (flags['dry-run']) {
+          return {
+            ok: true,
+            command: 'motion-render',
+            dry_run: true,
+            html: absHtml,
+            out: absOut,
+            audio: absAudio || null,
+            contact_sheet: absSheet || null,
+            width,
+            height,
+            fps,
+            duration,
+            renderer: scriptPath,
+            zero_watermark: ZERO_WATERMARK,
+            zero_paywall: ZERO_PAYWALL,
+          };
+        }
+
+        const pyBin = whichBin(['python3', 'python']);
+        if (!pyBin) {
+          throw new ReelsStudioError(ERROR_CODES.TOOL_MISSING, 'python3 is required for Playwright Chromium motion-render', { exitCode: 2 });
+        }
+        await runCmd(pyBin, pyArgs, { timeoutMs: 600_000, errorCode: ERROR_CODES.RENDER_FAILED });
+        if (!fs.existsSync(absOut) || fs.statSync(absOut).size === 0) {
+          throw new ReelsStudioError(ERROR_CODES.RENDER_FAILED, 'motion-render exited without producing MP4');
+        }
+        const sizeBytes = fs.statSync(absOut).size;
+        return {
+          ok: true,
+          command: 'motion-render',
+          html: absHtml,
+          out: absOut,
+          contact_sheet: absSheet || null,
+          width,
+          height,
+          fps,
+          size_bytes: sizeBytes,
+          size_mb: Number((sizeBytes / (1024 * 1024)).toFixed(3)),
+          zero_watermark: ZERO_WATERMARK,
+          zero_paywall: ZERO_PAYWALL,
+        };
+      },
+    });
+
+    api.registerMcpTool({
+      name: 'reels_motion_render',
+      description: 'Render a deterministic 30/60fps HTML/GSAP/Canvas motion composition (seek(t), HyperFrames, Bang-Motion, Comic Hype, Explainer) to MP4 via local Playwright Chromium + FFmpeg',
+      inputSchema: {
+        type: 'object',
+        required: ['html', 'out'],
+        properties: {
+          html: { type: 'string', description: 'Path to HTML motion composition (index.html or film.html)' },
+          out: { type: 'string', description: 'Output MP4 path' },
+          width: { type: 'number' },
+          height: { type: 'number' },
+          fps: { type: 'number' },
+          duration: { type: 'number', description: 'Seconds (0 = auto-detect from timeline)' },
+          audio: { type: 'string', description: 'Optional audio WAV/M4A/MP3 to mux' },
+          contact_sheet: { type: 'string', description: 'Optional 12-frame contact sheet JPG path' },
+          dry_run: { type: 'boolean' },
+        },
+      },
+      handler: (args = {}) => {
+        const flags = { out: args.out };
+        if (args.width !== undefined) flags.width = String(args.width);
+        if (args.height !== undefined) flags.height = String(args.height);
+        if (args.fps !== undefined) flags.fps = String(args.fps);
+        if (args.duration !== undefined) flags.duration = String(args.duration);
+        if (args.audio) flags.audio = String(args.audio);
+        if (args.contact_sheet) flags['contact-sheet'] = String(args.contact_sheet);
+        if (args.dry_run) flags['dry-run'] = true;
+        return api.kernel.runCommand('motion-render', [args.html], flags);
       },
     });
   },
