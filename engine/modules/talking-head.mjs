@@ -13,6 +13,7 @@ import {
 } from '../core/paths.mjs';
 import { computeSpeechSegments, parseSilencesWithEof } from './postprod.mjs';
 import { parseSrtOrVtt } from './speech.mjs';
+import { appendSubtitleBurnFilter } from '../core/subtitle-burner.mjs';
 import {
   DEFAULT_TARGET_LUFS,
   buildAssContent,
@@ -561,7 +562,18 @@ export async function runTalkingHead({
     }
 
     if (assPath) {
-      vParts.push(`[${curV}]ass=${escapeFfmpegFilterPath(assPath)}[v_ass]`);
+      appendSubtitleBurnFilter({
+        assPath,
+        escapeFilterPath: escapeFfmpegFilterPath,
+        ffArgs,
+        vFilters: vParts,
+        curV,
+        outTag: 'v_ass',
+        width: 1080,
+        height: 1920,
+        duration: expectedDur,
+        tmpDir,
+      });
       curV = 'v_ass';
     }
 

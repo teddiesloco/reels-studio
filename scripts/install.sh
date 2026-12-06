@@ -22,6 +22,7 @@ ln -sf "$BIN_SRC" "$BIN_DIR/reels-studio"
 ln -sf "$BIN_SRC" "$BIN_DIR/reels"
 
 echo "Installed CLI symlinks: $BIN_DIR/reels-studio and $BIN_DIR/reels"
+"$BIN_DIR/reels" agent bind --target all
 "$BIN_DIR/reels" skills install --target all
 "$BIN_DIR/reels" doctor --json
 

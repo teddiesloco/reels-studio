@@ -1,10 +1,10 @@
-# Reels Studio v2.4 (MIT)
+# Reels Studio v3.0 (MIT)
 
-**Xưởng dựng video AI mã nguồn mở toàn diện cho AI Coding Agents — Claude Code, Codex, Antigravity (Orca AGY) và DeepSeek Harness.**
+**Xưởng dựng video AI mã nguồn mở toàn diện cho AI Coding Agents — Antigravity (`agy`), Codex (`codex`), Claude Code (`claude`) và DeepSeek Harness.**
 
-Chạy thuần **Node.js >= 20 ESM + FFmpeg** · **18 mô-đun Plugin** · **44 lệnh CLI** · **19 công cụ MCP `stdio`** · **12 xưởng Local Studio chạy thật** · **0 dependency npm ngoài** · **0 MB RAM nhàn rỗi** · **0 watermark** · **0 paywall**.
+Chạy thuần **Node.js >= 20 ESM + FFmpeg** · **25 mô-đun Plugin** · **70 lệnh CLI** · **46 công cụ MCP `stdio`** · **17 xưởng Local Studio chạy thật** · **0 dependency npm ngoài** · **0 MB RAM nhàn rỗi** · **0 watermark** · **0 paywall**.
 
-> **Tất cả trong một xưởng cục bộ:** Từ Talking-Head tự cắt lặng + phóng khung `1.12x` luân phiên + 4 bộ màu SDR, cắt Livestream/video dài bắt đỉnh âm thanh ghép màn hình chia đôi **GTA / Gameplay 9:16** (`atomize`), cắt Podcast 2 mặt, 8 Concept Viral + Auto-Edit 1 lệnh xuất **CapCut**, ngân hàng **10 Hook 3 giây A/B + 6 mẫu marketing theo ngành**, cho tới xuất thẳng mã nguồn **Remotion TSX / HyperFrames HTML+GSAP** và duyệt đa xưởng trên trình duyệt.
+> **Nâng cấp lớn v3.0.0 (Clean-Room):** **Tonal Auto-SFX Engine (`tonal-sfx`, 80% Waveform + 20% Visual)** tự dò 24 cung nhạc + BPM và tự ghép 10 dòng Tonal SFX khớp tone cho Đám cưới/Podcast/Vlog/Cinematic/Bán hàng, **18 mẫu ngành & định dạng** (phủ đủ BĐS, Spa/Salon, Nha khoa, F&B, Gym/Yoga, Thời trang, Nông sản, Du lịch, Bài giảng, Myth-vs-Fact, Side-by-Side, Đám cưới, Khoa học), **132 thẻ FX + 50 phong cách Art & Explainer + Zero-Token Live Param Studio** (`theme-swap`, tốn **0 token LLM**), phụ đề tiếng Việt **đủ dấu 100% qua `rsvg-convert`**, **Xuất Đa Tỷ Lệ 5 khung hình + ZIP/CapCut**, **Voice-Anchored B-Roll**, **Safe-Cut (`--cut-confidence 0.85`)**, **7 Pipeline chuyên biệt**, **Vault AES-256-GCM + BudgetGuard + Secret-Guard**, và **Agent Bridge** gắn native vào Antigravity, Codex, Claude Code.
 
 ---
 
@@ -14,7 +14,7 @@ Chạy thuần **Node.js >= 20 ESM + FFmpeg** · **18 mô-đun Plugin** · **44 
 - **Sổ Tay Đạo Diễn AI-Native (mẫu prompt copy ngay):** [docs/DIRECTING.md](docs/DIRECTING.md)
 - **Trang Showcase & Workstation Mô Phỏng 9:16:** [docs/showcase.html](docs/showcase.html)
 - **Design System chuẩn `VibeDesign-Harness`:** [DESIGN.md](DESIGN.md) & [docs/design-thesis.html](docs/design-thesis.html)
-- **Local Studio 12 Xưởng (`127.0.0.1:7717`, `⌘K`, 6 màu nhấn, Sáng/Tối):** [engine/web/studio.html](engine/web/studio.html)
+- **Local Studio 17 Xưởng (`127.0.0.1:7717`, Tonal Auto-SFX 80/20, Zero-Token Editor, Agent Dispatch 1-chạm, `⌘K`, 6 màu nhấn, Sáng/Tối):** [engine/web/studio.html](engine/web/studio.html)
 - **Gói Skill Siêu Nhẹ Cho 4 Agent (`< 4 KB`):** [skills/reels-studio/SKILL.md](skills/reels-studio/SKILL.md) & [skills/reels-studio/PLAYBOOK.md](skills/reels-studio/PLAYBOOK.md)
 
 ---
@@ -78,19 +78,26 @@ reels split-podcast podcast.mp4 --start 12 --end 48 --layout split-2face --style
 
 ---
 
-## 3. Kiến Trúc 18 Mô-Đun Plugin (0 Dependency Ngoài)
+## 3. Kiến Trúc 25 Mô-Đun Plugin (0 Dependency Ngoài)
 
 ```text
 engine/modules/
-  env, hosts, batch             Môi trường, khóa 0600, MCP 19 tool, VPS SSH, chạy lô 1..4 luồng
+  env, hosts, batch             Môi trường, khóa 0600, MCP 46 tool, VPS SSH, chạy lô 1..4 luồng
   media, speech, audio          Nạp liệu, B-roll CC0, redact, TTS/STT, viral-score, DSP nhạc & 7 SFX, mix
-  video, scenes, quality        Compose, split-podcast, phụ đề ASS, Chrome render, safe-zones, QC, deliver
+  video, scenes, quality        Compose, split-podcast, phụ đề ASS/rsvg-convert Việt có dấu, Chrome render, QC, deliver
   ai-gen, concepts, capcut      Storyboard, ảnh/video đa model, 8 concepts, auto-edit, xuất CapCut
   postprod, script-qa           cut-silence, audio-enhance, mobile-copy, kiểm kịch bản Việt vi-script
   talking-head                  talking-head (jump-cut + zoom 1.12x luân phiên + 55/45 + 4 bộ màu SDR)
   livestream                    highlight-peaks (bắt đỉnh âm thanh), split-gta (9:16), atomize (1->N shorts)
-  hybrid-kit                    hooks (10 Hook A/B + lịch 7 ngày), marketing-kit (6 mẫu), remotion-bridge
-  workbench                     Local Studio 12 xưởng chạy thật trên 127.0.0.1 có token & ⌘K
+  hybrid-kit                    hooks (10 Hook A/B + lịch 7 ngày), marketing-kit (18 mẫu ngành), remotion-bridge
+  vault                         Kho khóa AES-256-GCM + xoay slot, BudgetGuard, Cost Ledger, Secret-Guard Scanner
+  studio-ops                    Brand Kit, Character Consistency 4 góc, Blueprint tái dùng, batch-resume checkpoint
+  multiformat                   export-multi (5 tỷ lệ + ZIP/CapCut), insert-broll khớp câu thoại, safe-cut 0.85
+  fx-studio                     132 thẻ FX (7 nhóm), 50 phong cách Art/Explainer, theme-swap Zero-Token (0 LLM token)
+  pipelines                     product-video, doc-video (<source_data>), screen-edit (boxblur), podcast-viz, dub, channel, score, ai-host
+  tonal-sfx                     detect-key (24 cung nhạc + BPM), tonal-synth (10 Tonal DSP), tonal-auto (80% waveform + 20% visual)
+  agent-bridge                  agent status/bind/dispatch (shell: false) tích hợp native Antigravity, Codex, Claude Code
+  workbench                     Local Studio 17 xưởng trên 127.0.0.1 + /api/theme-swap (0 token) + /api/agent-dispatch
 ```
 
 ---
@@ -98,8 +105,9 @@ engine/modules/
 ## 4. Kiểm Thử & Giấy Phép
 
 ```bash
-npm test              # Kiểm thử thực tế toàn bộ 18 mô-đun với FFmpeg (0 dependency ngoài)
+npm test              # Kiểm thử thực tế toàn bộ 25 mô-đun với FFmpeg (0 dependency ngoài)
 npm run test:mutants  # Cổng kiểm định 4 đột biến độc lập
+reels secret-scan . --fail-on-hit
 ```
 
-Phát hành tự do theo giấy phép **MIT** — xem [LICENSE](LICENSE).
+Phát hành tự do theo giấy phép **MIT** — xem [LICENSE](LICENSE) và [NOTICE](NOTICE).

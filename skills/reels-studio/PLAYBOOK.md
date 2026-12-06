@@ -1,6 +1,47 @@
-# Reels Studio v2.4 Production Playbook (MIT)
+# Reels Studio v3.0 Production Playbook (MIT)
 
-Concise end-to-end recipes for AI coding agents (Claude Code, Codex, Antigravity, DSH) across all 18 active modules.
+Concise end-to-end recipes for AI coding agents (**Antigravity, Codex, Claude Code, DSH**) across all **24 active modules (66 CLI commands, 42 MCP tools)**.
+
+## Recipe V3: Multi-Format, Voice B-Roll, Zero-Token Editor, Vault/Secret-Guard & Agent Bridge
+```bash
+# 1. Bind Skill + MCP natively into Antigravity, Codex and Claude Code
+reels agent bind --target all
+reels agent status
+
+# 2. Export 5 aspect ratios + mp4/webm/srt/ass/capcut/zip in one pass
+reels export-multi ./master.mp4 --out-dir ./work/multi --ratios 9:16,16:9,1:1,4:5 --fit pad-blur --formats mp4,srt,capcut,zip
+
+# 3. Insert B-roll anchored to spoken Vietnamese phrase (accent-insensitive, no manual timestamps)
+reels insert-broll ./talk.mp4 --subs ./talk.srt --phrase "ba buoc tang don" --broll ./broll.mp4 --mode full --out ./work/with-broll.mp4
+
+# 4. Conservative stutter/silence trim preserving uncertain speech (--cut-confidence 0.85)
+reels safe-cut ./talk.mp4 --subs ./talk.srt --cut-confidence 0.85 --out ./work/safe.mp4
+
+# 5. Zero-Token Live Param Studio (0 LLM tokens, 0 prompts) + 132 FX + 35 Explainer Styles
+reels fx ls --category data_charts
+reels styles ls
+reels theme-swap --project ./work --theme coral-gradient --title "3 BƯỚC TĂNG ĐƠN" --text-x 50 --text-y 18 --apply-video ./work/safe.mp4 --out ./work/themed.mp4
+
+# 6. Specialized Pipelines: Product A/B/C, Prompt-Injection-Safe Doc Video, Privacy Screen-Edit, Podcast Viz, Dub, Channel, 6-Criteria Score
+reels product-video --name "Gói AI Agent" --price "990k" --framework pas --variants 3 --out ./work/product-plan.json
+reels doc-video --input ./article.md --out ./work/doc-sb.json
+reels screen-edit --screen ./demo.mp4 --webcam ./cam.mp4 --aspect 9:16 --auto-mask-corners --out ./work/screen-clean.mp4
+reels podcast-viz ./episode.wav --style waves --aspect 9:16 --out ./work/podcast-viz.mp4
+reels dub ./master.mp4 --dub-audio ./en-dub.wav --duck-orig 0.15 --out ./work/en-master.mp4
+reels channel --niche "AI tự động hóa" --days 7 --out ./work/channel
+reels score ./work/themed.mp4 --target-sec 30
+
+# 7. AES-256-GCM Key Vault (0600, rotating slots), BudgetGuard, Secret-Guard & Resumable Batch
+printf '%s' "$API_KEY" | reels vault set OPENAI_API_KEY
+reels vault rotate OPENAI_API_KEY
+reels budget set --monthly 50 --per-video 5
+reels budget check --estimated 1.5
+reels secret-scan . --fail-on-hit
+reels batch-resume --manifest ./work/batch.json --state ./work/state.json --resume
+
+# 8. Open Local Studio (16 Workspaces: Zero-Token Editor + 1-Click Agent Dispatch)
+reels studio --project ./work --port 7717
+```
 
 ## Recipe 0: Talking-Head Pro, Livestream GTA Split-Screen & Remotion/HyperFrames Hybrid (v2.4)
 ```bash

@@ -15,6 +15,7 @@ import {
   withSafeTempDir,
 } from '../core/paths.mjs';
 import { parseSrtOrVtt } from './speech.mjs';
+import { appendSubtitleBurnFilter } from '../core/subtitle-burner.mjs';
 import {
   DEFAULT_TARGET_LUFS,
   applyPass2Loudnorm,
@@ -558,7 +559,18 @@ export async function runSplitGta({
 
       let curV = 'v_stack';
       if (assPath) {
-        vFilters.push(`[${curV}]ass=${escapeFfmpegFilterPath(assPath)}[v_sub]`);
+        appendSubtitleBurnFilter({
+          assPath,
+          escapeFilterPath: escapeFfmpegFilterPath,
+          ffArgs,
+          vFilters,
+          curV,
+          outTag: 'v_sub',
+          width: 1080,
+          height: 1920,
+          duration: clipDur,
+          tmpDir,
+        });
         curV = 'v_sub';
       }
       vFilters.push(`[${curV}]format=yuv420p[v_final]`);

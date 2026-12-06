@@ -1,11 +1,11 @@
-// Reels Studio v2.0 — Dependency-Ordered Plugin Kernel (@zero-paywall = true)
+// Reels Studio v3.0 — Dependency-Ordered Plugin Kernel (@zero-paywall = true)
 
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfig } from './config.mjs';
 import { ReelsStudioError, ERROR_CODES } from './errors.mjs';
 
-export const VERSION = '2.4.0';
+export const VERSION = '3.0.0';
 export const ZERO_PAYWALL = true;
 export const ZERO_WATERMARK = true;
 
@@ -31,6 +31,13 @@ const BUILTIN_MODULE_FILES = [
   '../modules/talking-head.mjs',
   '../modules/livestream.mjs',
   '../modules/hybrid-kit.mjs',
+  '../modules/vault.mjs',
+  '../modules/studio-ops.mjs',
+  '../modules/multiformat.mjs',
+  '../modules/fx-studio.mjs',
+  '../modules/pipelines.mjs',
+  '../modules/agent-bridge.mjs',
+  '../modules/tonal-sfx.mjs',
 ];
 
 const BOOLEAN_FLAGS = new Set([
@@ -46,6 +53,10 @@ const BOOLEAN_FLAGS = new Set([
   'comments-ls',
   'skip-doctor',
   'capcut',
+  'fail-on-hit',
+  'resume',
+  'retry-failed',
+  'auto-mask-corners',
 ]);
 
 export function parseCliArgs(argv) {

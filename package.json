@@ -1,6 +1,6 @@
 {
   "name": "reels-studio",
-  "version": "2.4.0",
+  "version": "3.0.0",
   "description": "Open-source modular AI-agent video editing studio (MIT, Node.js ESM, zero runtime dependencies)",
   "type": "module",
   "license": "MIT",
@@ -12,7 +12,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node --test tests/reels-studio.test.mjs",
+    "test": "node --test tests/reels-studio.test.mjs tests/v3-upgrade.test.mjs",
     "test:mutants": "node tests/mutant-gate.mjs"
   },
   "files": [
@@ -20,6 +20,7 @@
     "engine/",
     "skills/",
     "LICENSE",
+    "NOTICE",
     "README.md"
   ],
   "keywords": [

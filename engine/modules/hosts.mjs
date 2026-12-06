@@ -59,6 +59,24 @@ const REMOTE_ALLOWED_SUBCOMMANDS = new Set([
   'hooks',
   'marketing-kit',
   'remotion-bridge',
+  'export-multi',
+  'insert-broll',
+  'safe-cut',
+  'fx',
+  'styles',
+  'theme-swap',
+  'product-video',
+  'doc-video',
+  'screen-edit',
+  'podcast-viz',
+  'dub',
+  'channel',
+  'score',
+  'batch-resume',
+  'secret-scan',
+  'detect-key',
+  'tonal-synth',
+  'tonal-auto',
 ]);
 export const ALLOWED_REMOTE_SUBCOMMANDS = REMOTE_ALLOWED_SUBCOMMANDS;
 
@@ -995,7 +1013,14 @@ export default {
         const action = args[0] || 'serve';
         if (action === 'serve') {
           const builtinTools = buildBuiltinMcpTools(kernel);
-          const mergedTools = [...builtinTools, ...kernel.mcpTools];
+          const seenNames = new Set(builtinTools.map((t) => t.name));
+          const mergedTools = [...builtinTools];
+          for (const t of kernel.mcpTools) {
+            if (!seenNames.has(t.name)) {
+              seenNames.add(t.name);
+              mergedTools.push(t);
+            }
+          }
           await startStdioMcpServer({
             serverName: 'reels-studio',
             serverVersion: VERSION,

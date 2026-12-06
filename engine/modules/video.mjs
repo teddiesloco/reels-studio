@@ -14,11 +14,14 @@ import {
   withSafeTempDir,
 } from '../core/paths.mjs';
 import { parseSrtOrVtt } from './speech.mjs';
+import { appendSubtitleBurnFilter } from '../core/subtitle-burner.mjs';
 
 const ASPECT_MAP = Object.freeze({
   '9:16': { width: 1080, height: 1920 },
   '16:9': { width: 1920, height: 1080 },
+  '16:9-4k': { width: 3840, height: 2160 },
   '1:1': { width: 1080, height: 1080 },
+  '4:5': { width: 1080, height: 1350 },
 });
 
 const SUB_STYLES = new Set(['karaoke', 'hormozi', 'editorial', 'clean']);
@@ -804,7 +807,18 @@ export default {
           }
 
           if (assPath) {
-            vFilters.push(`[${curV}]ass=${escapeFfmpegFilterPath(assPath)}[v_sub]`);
+            appendSubtitleBurnFilter({
+              assPath,
+              escapeFilterPath: escapeFfmpegFilterPath,
+              ffArgs,
+              vFilters,
+              curV,
+              outTag: 'v_sub',
+              width: cfg.width,
+              height: cfg.height,
+              duration: totalDur,
+              tmpDir,
+            });
             curV = 'v_sub';
           }
 
@@ -981,6 +995,11 @@ export default {
             vFilters.push('[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30,format=yuv420p[v_layout]');
           }
 
+          const podFfArgs = [
+            '-y', '-hide_banner', '-loglevel', 'error',
+            '-i', clipMp4,
+            '-i', audioWav,
+          ];
           if (subsPath || title) {
             let cues = subsPath ? parseSrtOrVtt(fs.readFileSync(subsPath, 'utf8')) : [];
             if (start > 0 && cues.length > 0) {
@@ -999,28 +1018,33 @@ export default {
             });
             const assPath = path.join(tmpDir, 'podcast.ass');
             fs.writeFileSync(assPath, assText, 'utf8');
-            vFilters.push(`[${outTag}]ass=${escapeFfmpegFilterPath(assPath)}[v_sub]`);
+            appendSubtitleBurnFilter({
+              assPath,
+              escapeFilterPath: escapeFfmpegFilterPath,
+              ffArgs: podFfArgs,
+              vFilters,
+              curV: outTag,
+              outTag: 'v_sub',
+              width: 1080,
+              height: 1920,
+              duration: finalDur,
+              tmpDir,
+            });
             outTag = 'v_sub';
           }
 
           const finalTmp = path.join(tmpDir, 'podcast-out.mp4');
-          await runCmd(
-            'ffmpeg',
-            [
-              '-y', '-hide_banner', '-loglevel', 'error',
-              '-i', clipMp4,
-              '-i', audioWav,
-              '-filter_complex', vFilters.join(';'),
-              '-map', `[${outTag}]`,
-              '-map', '1:a:0',
-              '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p',
-              '-c:a', 'aac', '-ar', '48000', '-ac', '2', '-b:a', '192k',
-              '-movflags', '+faststart',
-              '-t', finalDur.toFixed(3),
-              finalTmp,
-            ],
-            { timeoutMs: 180_000 },
+          podFfArgs.push(
+            '-filter_complex', vFilters.join(';'),
+            '-map', `[${outTag}]`,
+            '-map', '1:a:0',
+            '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p',
+            '-c:a', 'aac', '-ar', '48000', '-ac', '2', '-b:a', '192k',
+            '-movflags', '+faststart',
+            '-t', finalDur.toFixed(3),
+            finalTmp,
           );
+          await runCmd('ffmpeg', podFfArgs, { timeoutMs: 180_000 });
           publishStagedFile(finalTmp, absOut, { sources });
         });
 
@@ -1102,19 +1126,30 @@ export default {
             'utf8',
           );
           const tmpOut = path.join(tmpDir, 'subbed.mp4');
-          await runCmd(
-            'ffmpeg',
-            [
-              '-y', '-hide_banner', '-loglevel', 'error',
-              '-i', absVideo,
-              '-vf', `ass=${escapeFfmpegFilterPath(assPath)}`,
-              '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p',
-              '-c:a', 'copy',
-              '-movflags', '+faststart',
-              tmpOut,
-            ],
-            { timeoutMs: 180_000 },
+          const subFfArgs = ['-y', '-hide_banner', '-loglevel', 'error', '-i', absVideo];
+          const subFilters = [];
+          appendSubtitleBurnFilter({
+            assPath,
+            escapeFilterPath: escapeFfmpegFilterPath,
+            ffArgs: subFfArgs,
+            vFilters: subFilters,
+            curV: '0:v',
+            outTag: 'v_sub',
+            width: info.width || 1080,
+            height: info.height || 1920,
+            duration: info.videoDuration || info.duration || 10,
+            tmpDir,
+          });
+          subFfArgs.push(
+            '-filter_complex', subFilters.join(';'),
+            '-map', '[v_sub]',
+            '-map', '0:a?',
+            '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p',
+            '-c:a', 'copy',
+            '-movflags', '+faststart',
+            tmpOut,
           );
+          await runCmd('ffmpeg', subFfArgs, { timeoutMs: 180_000 });
           publishStagedFile(tmpOut, absOut, { sources });
         });
 

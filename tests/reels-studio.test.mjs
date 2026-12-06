@@ -128,16 +128,16 @@ describe('AC-01: Plugin Kernel, Doctor, Fault Isolation & MCP Stdio', () => {
     }
   });
 
-  test('plugins ls lists all 18 modules and supports disable/enable; kernel isolates broken plugin', async () => {
+  test('plugins ls lists all 25 modules and supports disable/enable; kernel isolates broken plugin', async () => {
     const ls = runCli(['plugins', 'ls', '--json']);
     assert.equal(ls.status, 0);
     assert.equal(ls.json.ok, true);
     assert.equal(ls.json.zero_paywall, true);
-    assert.equal(ls.json.plugins.length, 18);
+    assert.equal(ls.json.plugins.length, 25);
     assert.ok(ls.json.plugins.every((p) => p.status === 'active'));
     const pluginNames = ls.json.plugins.map((p) => p.name);
-    for (const modName of ['talking-head', 'livestream', 'hybrid-kit']) {
-      assert.ok(pluginNames.includes(modName), `Missing v2.4 module ${modName}`);
+    for (const modName of ['talking-head', 'livestream', 'hybrid-kit', 'vault', 'studio-ops', 'multiformat', 'fx-studio', 'pipelines', 'agent-bridge', 'tonal-sfx']) {
+      assert.ok(pluginNames.includes(modName), `Missing v3.0 module ${modName}`);
     }
 
     const dis = runCli(['plugins', 'disable', 'scenes', '--json']);
@@ -223,7 +223,7 @@ describe('AC-01: Plugin Kernel, Doctor, Fault Isolation & MCP Stdio', () => {
     assert.deepEqual(byId.get(2).result, {});
 
     const toolNames = byId.get(3).result.tools.map((t) => t.name);
-    assert.equal(toolNames.length, 19, `Expected 19 MCP tools, got ${toolNames.length}`);
+    assert.equal(toolNames.length, 46, `Expected 46 MCP tools, got ${toolNames.length}`);
     for (const expected of [
       'reels_studio_doctor',
       'reels_studio_inspect',
@@ -254,7 +254,7 @@ describe('AC-01: Plugin Kernel, Doctor, Fault Isolation & MCP Stdio', () => {
 
     assert.ok(byId.get(5).result.resources.some((r) => r.uri === 'reels-studio://skill/SKILL.md'));
     const skillText = byId.get(6).result.contents[0].text;
-    assert.ok(/Reels Studio v2\.\d+/.test(skillText));
+    assert.ok(/Reels Studio v3\.\d+/.test(skillText));
 
     const parseErr = lines.find((m) => m.error?.code === -32700);
     assert.ok(parseErr, 'Expected JSON-RPC -32700 parse error');
@@ -1499,10 +1499,10 @@ describe('v2.1 Modules: AI-Gen Hub, 8 Viral Concepts & Auto-Edit, CapCut Desktop
 });
 
 describe('v2.2 Modules: Post-Prod (cut-silence, audio-enhance, mobile-copy), Script QA (vi-script) & Bounded Batch Runner', () => {
-  test('version is 2.4.0 and cut-silence removes dead air cleanly, preserves continuous speech & blocks source overwrite', () => {
+  test('version is 3.0.0 and cut-silence removes dead air cleanly, preserves continuous speech & blocks source overwrite', () => {
     const ver = runCli(['--version']);
     assert.equal(ver.status, 0);
-    assert.equal(ver.json.version, '2.4.0');
+    assert.equal(ver.json.version, '3.0.0');
 
     // Synthetic 3.6s video: 1.0s tone + 1.6s silence + 1.0s tone (small 320x240 for fast encode)
     const deadAirVid = path.join(WORK_DIR, 'dead-air.mp4');
@@ -1847,10 +1847,10 @@ describe('v2.4 Modules: Talking-Head Studio, Livestream Clipper & Hybrid Marketi
     assert.ok(fgPx.g > 130 && fgPx.r < 80, `Expected GREEN PiP speaker at (850,1480), got ${JSON.stringify(fgPx)}`);
 
     // 5. Validation & source protection guards
-    assert.equal(runCli(['talking-head', contIn, '--out', contIn]).json.error.code, 'E-reels-studio-005');
-    assert.equal(runCli(['talking-head', contIn, '--out', path.join(WORK_DIR, 'wm-th.mp4'), '--watermark', 'true']).json.error.code, 'E-reels-studio-003');
-    assert.equal(runCli(['talking-head', contIn, '--out', path.join(WORK_DIR, 'bad-z.mp4'), '--punch-zoom', '1.8']).json.error.code, 'E-reels-studio-003');
-    assert.equal(runCli(['talking-head', contIn, '--out', path.join(WORK_DIR, 'bad-lut.mp4'), '--lut', 'neon']).json.error.code, 'E-reels-studio-003');
+    assert.equal(runCli(['talking-head', contIn, '--out', contIn]).json?.error?.code, 'E-reels-studio-005');
+    assert.equal(runCli(['talking-head', contIn, '--out', path.join(WORK_DIR, 'wm-th.mp4'), '--watermark', 'true']).json?.error?.code, 'E-reels-studio-003');
+    assert.equal(runCli(['talking-head', contIn, '--out', path.join(WORK_DIR, 'bad-z.mp4'), '--punch-zoom', '1.8']).json?.error?.code, 'E-reels-studio-003');
+    assert.equal(runCli(['talking-head', contIn, '--out', path.join(WORK_DIR, 'bad-lut.mp4'), '--lut', 'neon']).json?.error?.code, 'E-reels-studio-003');
   });
 
   test('livestream highlight-peaks, split-gta (facecam RGB proof + 0-asset procedural bottom) & atomize work E2E', () => {
@@ -1976,9 +1976,9 @@ describe('v2.4 Modules: Talking-Head Studio, Livestream Clipper & Hybrid Marketi
     assert.ok(fs.existsSync(rAtom.json.manifest));
 
     // Guards
-    assert.equal(runCli(['split-gta', streamIn, '--out', streamIn]).json.error.code, 'E-reels-studio-005');
-    assert.equal(runCli(['split-gta', streamIn, '--out', path.join(WORK_DIR, 'bad-r.mp4'), '--ratio', '70/30']).json.error.code, 'E-reels-studio-003');
-    assert.equal(runCli(['split-gta', streamIn, '--out', path.join(WORK_DIR, 'bad-c.mp4'), '--top-crop', 'unknown']).json.error.code, 'E-reels-studio-003');
+    assert.equal(runCli(['split-gta', streamIn, '--out', streamIn]).json?.error?.code, 'E-reels-studio-005');
+    assert.equal(runCli(['split-gta', streamIn, '--out', path.join(WORK_DIR, 'bad-r.mp4'), '--ratio', '70/30']).json?.error?.code, 'E-reels-studio-003');
+    assert.equal(runCli(['split-gta', streamIn, '--out', path.join(WORK_DIR, 'bad-c.mp4'), '--top-crop', 'unknown']).json?.error?.code, 'E-reels-studio-003');
   });
 
   test('hybrid-kit hooks (10 hooks + 3C + 5-beat + 7d calendar), marketing-kit (6 templates), remotion-bridge (remotion + hyperframes) & remote v2.4 allowlist', () => {
@@ -2004,12 +2004,16 @@ describe('v2.4 Modules: Talking-Head Studio, Livestream Clipper & Hybrid Marketi
     assert.equal(rHooksEn.json.hooks.length, 5);
     assert.equal(rHooksEn.json.lang, 'en');
 
-    // 2. marketing-kit ls (6 templates) & scaffold
+    // 2. marketing-kit ls (18 templates) & scaffold
     const mLs = runCli(['marketing-kit', 'ls']);
     assert.equal(mLs.status, 0, mLs.stdout);
-    assert.equal(mLs.json.count, 6);
+    assert.equal(mLs.json.count, 18);
     const tplIds = mLs.json.templates.map((t) => t.id);
-    for (const id of ['bds-review', 'fnb-menu', 'san-pham-ads', 'chuyen-gia-talk', 'livestream-gta', 'ai-hybrid-launch']) {
+    for (const id of [
+      'bds-review', 'fnb-menu', 'san-pham-ads', 'chuyen-gia-talk', 'livestream-gta', 'ai-hybrid-launch',
+      'spa-salon', 'nha-khoa-clinic', 'gym-yoga-pilates', 'thoi-trang-shop', 'nong-san-dac-san', 'du-lich-lich-trinh',
+      'ho-so-ca-nhan', 'giao-duc-bai-giang', 'myth-vs-fact', 'side-by-side-compare', 'dam-cuoi-highlight', 'scientific-explainer',
+    ]) {
       assert.ok(tplIds.includes(id), `Missing marketing template ${id}`);
     }
 
@@ -2053,14 +2057,14 @@ describe('v2.4 Modules: Talking-Head Studio, Livestream Clipper & Hybrid Marketi
     const trapCompPlan = path.join(owBridgeDir, 'composition.json');
     fs.writeFileSync(trapCompPlan, JSON.stringify({ watermark: false, clips: [{ src: 'a.png', duration: 2 }] }));
     assert.equal(
-      runCli(['remotion-bridge', '--plan', trapCompPlan, '--out', owBridgeDir, '--format', 'hyperframes']).json.error.code,
+      runCli(['remotion-bridge', '--plan', trapCompPlan, '--out', owBridgeDir, '--format', 'hyperframes']).json?.error?.code,
       'E-reels-studio-005',
     );
 
     const wmBridgePlan = path.join(WORK_DIR, 'bridge-wm.json');
     fs.writeFileSync(wmBridgePlan, JSON.stringify({ watermark: true, clips: [{ src: 'a.png', duration: 2 }] }));
     assert.equal(
-      runCli(['remotion-bridge', '--plan', wmBridgePlan, '--out', path.join(WORK_DIR, 'bridge-wm-out')]).json.error.code,
+      runCli(['remotion-bridge', '--plan', wmBridgePlan, '--out', path.join(WORK_DIR, 'bridge-wm-out')]).json?.error?.code,
       'E-reels-studio-003',
     );
 

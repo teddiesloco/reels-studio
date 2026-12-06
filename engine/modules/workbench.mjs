@@ -1,4 +1,4 @@
-// Reels Studio v2.0 — Workbench Module: Local Review Studio (strict 127.0.0.1 + timingSafeEqual + Host/Origin checks)
+// Reels Studio v3.0 — Workbench Module: Local Review Studio (strict 127.0.0.1 + timingSafeEqual + Host/Origin checks + Zero-Token Editor + Agent Dispatch)
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -253,6 +253,8 @@ export async function createStudioServer({ projectDir, port = STUDIO_DEFAULT_POR
           'Content-Type': 'text/html; charset=utf-8',
           'Cache-Control': 'no-store',
           'X-Content-Type-Options': 'nosniff',
+          'X-Frame-Options': 'DENY',
+          'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'",
         };
         if (urlObj.searchParams.get('token')) {
           hdrs['Set-Cookie'] = `reels_studio_token=${encodeURIComponent(sessionToken)}; HttpOnly; SameSite=Strict; Path=/`;
@@ -266,9 +268,16 @@ export async function createStudioServer({ projectDir, port = STUDIO_DEFAULT_POR
         const review = getReviewStatus(absProj);
         const media = listProjectMedia(absProj);
         const comments = loadProjectComments(absProj);
+        let liveParams = null;
+        try {
+          const lpPath = ensureContainedNonSymlink('live-params.json', absProj);
+          if (fs.existsSync(lpPath) && fs.statSync(lpPath).isFile()) {
+            liveParams = JSON.parse(fs.readFileSync(lpPath, 'utf8'));
+          }
+        } catch {}
         return sendJson(res, 200, {
           ok: true,
-          version: kernel?.version || '2.3.0',
+          version: kernel?.version || '3.0.0',
           project: absProj,
           project_name: path.basename(absProj),
           host: STUDIO_BIND_HOST,
@@ -277,6 +286,7 @@ export async function createStudioServer({ projectDir, port = STUDIO_DEFAULT_POR
           media,
           comments,
           jobs: recentJobs,
+          live_params: liveParams,
         });
       }
 
@@ -285,6 +295,15 @@ export async function createStudioServer({ projectDir, port = STUDIO_DEFAULT_POR
         let marketingKits = [];
         let imageProviders = [];
         let videoProviders = [];
+        let fxCatalog = [];
+        let fxCategories = {};
+        let explainerStyles = [];
+        let colorThemes = [];
+        let agentStatus = null;
+        let vaultStatus = null;
+        let budgetInfo = null;
+        let tonalPresets = [];
+        let tonalSfxTypes = [];
         if (kernel) {
           try {
             const cRes = await kernel.runCommand('concept', ['ls'], {});
@@ -302,6 +321,33 @@ export async function createStudioServer({ projectDir, port = STUDIO_DEFAULT_POR
             const vRes = await kernel.runCommand('video-ai', ['ls'], {});
             videoProviders = Array.isArray(vRes?.providers) ? vRes.providers : [];
           } catch {}
+          try {
+            const fxSvc = kernel.getService('fx-studio');
+            if (fxSvc) {
+              fxCatalog = Array.isArray(fxSvc.FX_CATALOG) ? fxSvc.FX_CATALOG : [];
+              fxCategories = fxSvc.FX_CATEGORIES || {};
+              explainerStyles = Array.isArray(fxSvc.EXPLAINER_STYLES) ? fxSvc.EXPLAINER_STYLES : [];
+              colorThemes = fxSvc.COLOR_THEMES
+                ? Object.entries(fxSvc.COLOR_THEMES).map(([id, cfg]) => ({ id, ...cfg }))
+                : [];
+            }
+          } catch {}
+          try {
+            agentStatus = await kernel.runCommand('agent', ['status'], {});
+          } catch {}
+          try {
+            vaultStatus = await kernel.runCommand('vault', ['status'], {});
+          } catch {}
+          try {
+            budgetInfo = await kernel.runCommand('budget', ['show'], {});
+          } catch {}
+          try {
+            const tonalSvc = kernel.getService('tonal-sfx');
+            if (tonalSvc) {
+              tonalPresets = Object.values(tonalSvc.TONAL_PRESETS || {});
+              tonalSfxTypes = Array.isArray(tonalSvc.TONAL_SFX_TYPES) ? tonalSvc.TONAL_SFX_TYPES : [];
+            }
+          } catch {}
           if (!cachedDoctor) {
             try {
               cachedDoctor = await kernel.runCommand('doctor', [], {});
@@ -310,14 +356,129 @@ export async function createStudioServer({ projectDir, port = STUDIO_DEFAULT_POR
         }
         return sendJson(res, 200, {
           ok: true,
-          version: kernel?.version || '2.4.0',
+          version: kernel?.version || '3.0.0',
+          workspaces_count: 17,
           plugins: kernel?.plugins || [],
           concepts,
           marketing_kits: marketingKits,
           image_providers: imageProviders,
           video_providers: videoProviders,
+          fx_catalog: fxCatalog,
+          fx_categories: fxCategories,
+          explainer_styles: explainerStyles,
+          color_themes: colorThemes,
+          tonal_presets: tonalPresets,
+          tonal_sfx_types: tonalSfxTypes,
+          agent_status: agentStatus,
+          vault_status: vaultStatus,
+          budget: budgetInfo,
           doctor: cachedDoctor,
         });
+      }
+
+      if (req.method === 'POST' && urlObj.pathname === '/api/theme-swap') {
+        if (!kernel) {
+          return sendJson(res, 503, {
+            ok: false,
+            error: { code: ERROR_CODES.RENDER_FAILED, message: 'Studio kernel bridge unavailable in standalone test mode' },
+          });
+        }
+        const body = await readJsonBody(req);
+        const stamp = crypto.randomBytes(2).toString('hex');
+        const flagsObj = { project: absProj };
+        if (typeof body.theme === 'string' && body.theme.trim()) flagsObj.theme = body.theme.trim();
+        if (typeof body.title === 'string') flagsObj.title = body.title.slice(0, 120);
+        if (typeof body.subtitle === 'string') flagsObj.subtitle = body.subtitle.slice(0, 180);
+        if (body.text_x !== undefined && body.text_x !== '') flagsObj['text-x'] = String(Number(body.text_x));
+        if (body.text_y !== undefined && body.text_y !== '') flagsObj['text-y'] = String(Number(body.text_y));
+        if (body.font_scale !== undefined && body.font_scale !== '') flagsObj['font-scale'] = String(Number(body.font_scale));
+        if (typeof body.accent === 'string' && body.accent.trim()) flagsObj.accent = body.accent.trim();
+        if (typeof body.apply_html === 'string' && body.apply_html.trim()) {
+          flagsObj['apply-html'] = ensureContainedNonSymlink(body.apply_html.trim(), absProj);
+        }
+        let videoOutName = null;
+        if (typeof body.apply_video === 'string' && body.apply_video.trim()) {
+          const src = resolveProjectFile(absProj, body.apply_video.trim());
+          const base = sanitizeSlug(path.parse(src.name).name, 'clip');
+          const themeSlug = sanitizeSlug(flagsObj.theme || 'themed', 'themed');
+          videoOutName = `theme-${themeSlug}-${base}-${stamp}.mp4`;
+          flagsObj['apply-video'] = src.full;
+          flagsObj.out = ensureContainedNonSymlink(videoOutName, absProj);
+        }
+        const job = {
+          id: `job-${Date.now().toString(36)}-${stamp}`,
+          action: 'theme-swap',
+          status: 'running',
+          started_at: new Date().toISOString(),
+          finished_at: null,
+          output_file: videoOutName,
+          summary: '',
+        };
+        pushJob(job);
+        try {
+          const result = await kernel.runCommand('theme-swap', [], flagsObj);
+          job.status = 'done';
+          job.finished_at = new Date().toISOString();
+          job.summary = `Zero-Token Theme ${result.theme || flagsObj.theme || 'custom'} (0 token)`;
+          return sendJson(res, 200, {
+            ok: true,
+            tokens_used: 0,
+            llm_calls: 0,
+            job,
+            result,
+          });
+        } catch (err) {
+          job.status = 'error';
+          job.finished_at = new Date().toISOString();
+          job.summary = err instanceof Error ? err.message : String(err);
+          throw err;
+        }
+      }
+
+      if (req.method === 'POST' && urlObj.pathname === '/api/agent-dispatch') {
+        if (!kernel) {
+          return sendJson(res, 503, {
+            ok: false,
+            error: { code: ERROR_CODES.RENDER_FAILED, message: 'Studio kernel bridge unavailable in standalone test mode' },
+          });
+        }
+        const body = await readJsonBody(req);
+        const agent = typeof body.agent === 'string' && body.agent.trim() ? body.agent.trim() : 'auto';
+        const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
+        if (!prompt) {
+          throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'Cần nhập lệnh prompt cho Agent');
+        }
+        const dryRun = Boolean(body.dry_run);
+        const timeoutSec = Math.max(5, Math.min(600, Number.parseInt(String(body.timeout_sec ?? 120), 10) || 120));
+        const stamp = crypto.randomBytes(2).toString('hex');
+        const job = {
+          id: `job-${Date.now().toString(36)}-${stamp}`,
+          action: 'agent-dispatch',
+          status: 'running',
+          started_at: new Date().toISOString(),
+          finished_at: null,
+          output_file: null,
+          summary: '',
+        };
+        pushJob(job);
+        try {
+          const result = await kernel.runCommand('agent', ['dispatch'], {
+            agent,
+            prompt,
+            cwd: absProj,
+            'timeout-sec': String(timeoutSec),
+            ...(dryRun ? { 'dry-run': true } : {}),
+          });
+          job.status = 'done';
+          job.finished_at = new Date().toISOString();
+          job.summary = `Agent ${result.agent || agent}${dryRun ? ' (dry-run)' : ''}`;
+          return sendJson(res, 200, { ok: true, job, result });
+        } catch (err) {
+          job.status = 'error';
+          job.finished_at = new Date().toISOString();
+          job.summary = err instanceof Error ? err.message : String(err);
+          throw err;
+        }
       }
 
       if (req.method === 'POST' && urlObj.pathname === '/api/action') {
@@ -564,6 +725,106 @@ export async function createStudioServer({ projectDir, port = STUDIO_DEFAULT_POR
               name: sanitizeSlug(topic, 'ReelsComp'),
             });
             job.summary = `Xuất mã nguồn ${fmt.toUpperCase()} (${(result.files || []).length} tệp)`;
+          } else if (action === 'export-multi') {
+            const src = resolveProjectFile(absProj, p.file);
+            const base = sanitizeSlug(path.parse(src.name).name, 'multi');
+            const outDir = ensureContainedNonSymlink(path.join('studio-out', `multi-${base}-${stamp}`), absProj);
+            const flagsObj = {
+              'out-dir': outDir,
+              ratios: typeof p.ratios === 'string' && p.ratios.trim() ? p.ratios.trim() : '9:16,16:9',
+              fit: p.fit === 'pad-blur' ? 'pad-blur' : 'crop',
+              formats: typeof p.formats === 'string' && p.formats.trim() ? p.formats.trim() : 'mp4,srt,capcut,zip',
+            };
+            if (p.dry_run) flagsObj['dry-run'] = true;
+            result = await kernel.runCommand('export-multi', [src.full], flagsObj);
+            job.summary = `Đa tỷ lệ ${flagsObj.ratios} (${flagsObj.fit})`;
+          } else if (action === 'insert-broll') {
+            const src = resolveProjectFile(absProj, p.file);
+            const broll = resolveProjectFile(absProj, p.broll);
+            const subs = resolveProjectFile(absProj, p.subs);
+            const phrase = typeof p.phrase === 'string' ? p.phrase.trim() : '';
+            if (!phrase) throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'Cần nhập cụm lời thoại --phrase');
+            const base = sanitizeSlug(path.parse(src.name).name, 'clip');
+            const outName = `broll-${base}-${stamp}.mp4`;
+            const outPath = ensureContainedNonSymlink(outName, absProj);
+            result = await kernel.runCommand('insert-broll', [src.full], {
+              subs: subs.full,
+              phrase,
+              broll: broll.full,
+              out: outPath,
+              mode: p.mode === 'pip' ? 'pip' : 'full',
+              ...(p.dry_run ? { 'dry-run': true } : {}),
+            });
+            if (!p.dry_run) job.output_file = outName;
+            job.summary = `Voice B-Roll khớp "${phrase.slice(0, 24)}"`;
+          } else if (action === 'safe-cut') {
+            const src = resolveProjectFile(absProj, p.file);
+            const base = sanitizeSlug(path.parse(src.name).name, 'clip');
+            const outName = `safecut-${base}-${stamp}.mp4`;
+            const outPath = ensureContainedNonSymlink(outName, absProj);
+            const conf = Number(p.cut_confidence ?? 0.85);
+            result = await kernel.runCommand('safe-cut', [src.full], {
+              out: outPath,
+              'cut-confidence': String(Number.isFinite(conf) ? conf : 0.85),
+              ...(p.dry_run ? { 'dry-run': true } : {}),
+            });
+            if (!p.dry_run) job.output_file = outName;
+            job.summary = `Cắt an toàn (ngưỡng ${conf})`;
+          } else if (action === 'fx-preview') {
+            const fxId = sanitizeSlug(p.fx_id, 'fx-kinetic-pop');
+            const theme = typeof p.theme === 'string' && p.theme.trim() ? p.theme.trim() : 'coral-gradient';
+            const outPath = ensureContainedNonSymlink(path.join('studio-out', `fx-${fxId}-${stamp}.html`), absProj);
+            result = await kernel.runCommand('fx', ['preview', fxId], {
+              out: outPath,
+              theme,
+              title: typeof p.title === 'string' && p.title.trim() ? p.title.trim().slice(0, 80) : fxId,
+            });
+            job.summary = `Xuất preview FX ${fxId}`;
+          } else if (action === 'secret-scan') {
+            result = await kernel.runCommand('secret-scan', [absProj], {});
+            job.summary = result.clean ? `Sạch (${result.scanned_files} tệp)` : `Phát hiện ${result.hits_count} cảnh báo`;
+          } else if (action === 'budget-check') {
+            const est = Number(p.estimated ?? 1);
+            result = await kernel.runCommand('budget', ['check'], { estimated: String(Number.isFinite(est) ? est : 1) });
+            job.summary = result.allowed ? `Đạt hạn mức ($${est})` : `Vượt hạn mức ($${est})`;
+          } else if (action === 'score-video') {
+            const src = p.file ? resolveProjectFile(absProj, p.file) : null;
+            const targetArg = src ? [src.full] : [typeof p.script === 'string' ? p.script : 'Video ngắn'];
+            const flagsObj = { 'target-sec': String(Number(p.target_sec ?? 30) || 30) };
+            if (typeof p.script === 'string' && p.script.trim()) flagsObj.script = p.script.trim();
+            result = await kernel.runCommand('score', targetArg, flagsObj);
+            job.summary = `Điểm ${result.overall_score}/100 (Hạng ${result.grade})`;
+          } else if (action === 'detect-key') {
+            const src = resolveProjectFile(absProj, p.file);
+            result = await kernel.runCommand('detect-key', [src.full], {});
+            job.summary = `Tone ${result.key} (${result.camelot}) · ${result.bpm} BPM`;
+          } else if (action === 'tonal-synth') {
+            const sfxType = sanitizeSlug(p.type, 'tonal-riser');
+            const key = typeof p.key === 'string' && p.key.trim() ? p.key.trim() : 'Am';
+            const dur = Math.max(0.3, Math.min(6, Number(p.duration ?? 1.6) || 1.6));
+            const outName = `${sfxType}-${sanitizeSlug(key, 'am')}-${stamp}.wav`;
+            const outPath = ensureContainedNonSymlink(outName, absProj);
+            result = await kernel.runCommand('tonal-synth', [], { type: sfxType, key, duration: String(dur), out: outPath });
+            job.output_file = outName;
+            job.summary = `${sfxType} tone ${key} (${dur}s)`;
+          } else if (action === 'tonal-auto') {
+            const src = resolveProjectFile(absProj, p.file);
+            const preset = ['wedding', 'podcast', 'vlog', 'cinematic', 'sales'].includes(p.preset) ? p.preset : 'vlog';
+            const base = sanitizeSlug(path.parse(src.name).name, 'clip');
+            const inExt = path.extname(src.name).toLowerCase();
+            const ext = ['.wav', '.mp3', '.m4a', '.ogg', '.flac'].includes(inExt) ? '.wav' : '.mp4';
+            const outName = `tonal-${preset}-${base}-${stamp}${ext}`;
+            const outPath = ensureContainedNonSymlink(outName, absProj);
+            result = await kernel.runCommand('tonal-auto', [src.full], {
+              out: outPath,
+              preset,
+              key: typeof p.key === 'string' && p.key.trim() ? p.key.trim() : 'auto',
+              'waveform-weight': String(Number(p.waveform_weight ?? 0.8)),
+              'visual-weight': String(Number(p.visual_weight ?? 0.2)),
+              ...(p.dry_run ? { 'dry-run': true } : {}),
+            });
+            if (!p.dry_run) job.output_file = outName;
+            job.summary = `Tonal ${preset} (${result.detected_key}) · ${(result.cues || []).length} SFX`;
           } else {
             throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Unsupported studio action: "${action}"`);
           }
@@ -712,7 +973,7 @@ export async function createStudioServer({ projectDir, port = STUDIO_DEFAULT_POR
 
 export default {
   name: 'workbench',
-  version: '2.0.0',
+  version: '3.0.0',
   provides: ['workbench'],
   needs: ['quality'],
 
