@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Reels Studio v4.2 — Agentic Edit-Flow &amp; Delivery Suite Prototype</title>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --border: #dfe3ea;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #0f766e;
+      --accent-hover: #115e59;
+      --danger: #b91c1c;
+      --danger-bg: #fef2f2;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 16px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    h1 { margin: 0; font-size: 20px; font-weight: 700; }
+    nav { display: flex; flex-wrap: wrap; gap: 8px; }
+    button {
+      min-height: 44px;
+      padding: 10px 16px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    button.primary:hover { background: var(--accent-hover); }
+    button.active-state { border-color: var(--accent); color: var(--accent); }
+    main { max-width: 1200px; margin: 24px auto; padding: 0 24px 48px; }
+    .grid { display: grid; grid-template-columns: 360px 1fr; gap: 20px; }
+    @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+    }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+    .panel { display: none; }
+    .panel.visible { display: block; }
+    .error-box {
+      background: var(--danger-bg);
+      border: 1px solid #fecaca;
+      color: var(--danger);
+      padding: 16px;
+      border-radius: 10px;
+    }
+    .meta { color: var(--muted); font-size: 14px; margin: 6px 0 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Reels Studio v4.2 — Agentic Edit-Flow &amp; Delivery Suite</h1>
+    <nav aria-label="Chuyển trạng thái giao diện">
+      <button type="button" data-state="loading">Loading</button>
+      <button type="button" data-state="empty">Empty</button>
+      <button type="button" data-state="error">Error</button>
+      <button type="button" data-state="populated" class="active-state">Populated</button>
+    </nav>
+  </header>
+
+  <main>
+    <section id="state-loading" class="panel card" aria-live="polite">
+      <h2>Đang tải trạng thái dự án...</h2>
+      <p class="meta">Đang đọc tiến độ Edit-Flow, Style Profile và danh mục 18 nền tảng từ reels.db.</p>
+    </section>
+
+    <section id="state-empty" class="panel card">
+      <h2>Chưa có dự án Edit-Flow nào</h2>
+      <p class="meta">Khởi tạo Brief đầu tiên hoặc chọn 1 trong 6 bộ Builder Kit để bắt đầu quy trình dựng khóa cổng.</p>
+    </section>
+
+    <section id="state-error" class="panel error-box" role="alert">
+      <h2>Cổng Edit-Flow phát hiện lỗi (E-reels-studio-v42-001)</h2>
+      <p>Chưa hoàn tất brief hoặc kế hoạch beat còn câu cụt. Hãy nộp lại brief và sửa danh sách beat trước khi lắp ghép.</p>
+    </section>
+
+    <section id="state-populated" class="panel visible">
+      <div class="grid">
+        <article class="card">
+          <h2>1. Edit-Flow Khóa Cổng &amp; Style Profile</h2>
+          <p class="meta">Giai đoạn hiện tại: brief -&gt; plan -&gt; rough -&gt; export · 19 Craft Guides · 6 Builder Kits.</p>
+          <div class="actions">
+            <button type="button" class="primary" data-testid="reels-v42-brief-btn">Khởi tạo Brief</button>
+            <button type="button" data-testid="reels-v42-plan-btn">Nộp Kế Hoạch Beat</button>
+            <button type="button" data-testid="reels-v42-assemble-btn">Lắp Ghép FFmpeg</button>
+          </div>
+        </article>
+
+        <article class="card">
+          <h2>2. Cảm Nhận Media &amp; Xuất Bản Đa Nền Tảng</h2>
+          <p class="meta">100% FFmpeg cục bộ · 0 watermark · 0 paywall · Chuẩn -14 LUFS / TP &lt;= -1.5 dBTP.</p>
+          <div class="actions">
+            <button type="button" data-testid="reels-v42-filmstrip-btn">Dựng Filmstrip &amp; Audio-Levels</button>
+            <button type="button" class="primary" data-testid="reels-v42-compress-btn">Nén Đúng Trần MB (18 Nền Tảng)</button>
+            <button type="button" data-testid="reels-v42-variants-btn">Sinh 5 Biến Thể Quảng Cáo</button>
+          </div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const buttons = document.querySelectorAll('nav button[data-state]');
+    const panels = document.querySelectorAll('main .panel');
+    function setState(state) {
+      buttons.forEach((b) => b.classList.toggle('active-state', b.dataset.state === state));
+      panels.forEach((p) => p.classList.toggle('visible', p.id === 'state-' + state));
+    }
+    buttons.forEach((b) => b.addEventListener('click', () => setState(b.dataset.state)));
+  </script>
+</body>
+</html>

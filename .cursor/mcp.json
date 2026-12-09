@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "reels-studio": {
+      "command": "node",
+      "args": [
+        "./bin/reels-studio.mjs",
+        "mcp",
+        "serve"
+      ]
+    }
+  }
+}

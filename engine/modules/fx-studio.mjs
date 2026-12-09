@@ -32,7 +32,7 @@ function makeFx(id, category, name_vi, name_en, duration_sec, params, descriptio
   });
 }
 
-// 132 Clean-Room Talking-Head & Motion FX Cards across 7 categories:
+// 132 Built-in Talking-Head & Motion FX Cards across 7 categories:
 // typography (24) + data_charts (22) + compare_debate (18) + tech_ui (20)
 // + map_spatial (14) + transitions_rhythm (18) + cta_social (16) = 132
 export const FX_CATALOG = Object.freeze([
@@ -195,7 +195,7 @@ export const FX_CATEGORIES = Object.freeze([
 
 const FX_MAP = new Map(FX_CATALOG.map((item) => [item.id, item]));
 
-// 35 Clean-Room Explainer Styles with Vietnamese typography, color palettes, BPM & pacing
+// 35 Built-in Explainer Styles with Vietnamese typography, color palettes, BPM & pacing
 function makeStyle(id, name_vi, palette, bpm, font_vi, transition, pacing, best_for) {
   return Object.freeze({
     id,
@@ -936,7 +936,7 @@ export default {
 
     api.registerCommand({
       name: 'styles',
-      summary: 'Browse and inspect 35 clean-room Explainer visual styles with palettes, BPM and pacing',
+      summary: 'Browse and inspect 35 built-in Explainer visual styles with palettes, BPM and pacing',
       usage: 'reels-studio styles <ls [--search <q>] | show <style-id>>',
       async run({ args, flags }) {
         const action = String(args[0] || 'ls').toLowerCase();
@@ -1029,7 +1029,7 @@ export default {
 
     api.registerMcpTool({
       name: 'reels_styles_list',
-      description: 'List or inspect the 35 built-in clean-room Explainer visual styles with palettes, BPM and pacing',
+      description: 'List or inspect the 35 built-in Explainer visual styles with palettes, BPM and pacing',
       inputSchema: {
         type: 'object',
         properties: {

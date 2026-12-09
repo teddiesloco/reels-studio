@@ -1,0 +1,49 @@
+name: reels-studio
+version: "4.2.0"
+license: MIT
+author: AgentSea / teddiesloco
+repository: https://github.com/teddiesloco/reels-studio
+
+interface:
+  display_name: "Reels Studio v4.2 (Local-First MIT Video Studio)"
+  short_description: "Zero-dependency Node.js ESM + FFmpeg AI video studio with edit-flow, 19 Craft Guides, Style Profile, 6 Builder Kits, 18-Platform Compressor, Ad Variants & 105 MCP tools."
+  default_prompt: "Run reels doctor first to verify local tools and ask permission in Vietnamese before installing missing dependencies; guide the user step by step in Vietnamese before editing or rendering video with reels-studio."
+
+runtime:
+  entrypoint: bin/reels-studio.mjs
+  mcp_server: "bin/reels-studio.mjs mcp serve"
+  skill_manifest: skills/reels-studio/SKILL.md
+
+capabilities:
+  - environment_doctor_multi_os
+  - autoclip_vn_capcut_draft
+  - persistent_reels_db_sqlite
+  - processor_contract_v1
+  - clean_48khz_tts_mastering
+  - director_3d_previs_continuity
+  - openfreemap_3d_routes
+  - footage_pro_and_papercraft
+  - workbench_local_studio_optional
+
+tools:
+  cli:
+    - doctor
+    - install-hosts
+    - autoclip-vn
+    - talking-head
+    - split-podcast
+    - cut-silence
+    - audio-enhance
+    - tts
+    - transcribe
+    - director3d
+    - map-route
+    - template
+    - secret-scan
+  mcp:
+    - reels_studio_doctor
+    - reels_autoclip_vn
+    - reels_studio_compose
+    - reels_studio_mix
+    - reels_studio_sub
+    - reels_studio_check

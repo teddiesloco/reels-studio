@@ -1,0 +1,40 @@
+{
+  "name": "reels-studio",
+  "version": "4.2.0",
+  "description": "Reels Studio v4.2.0 (MIT) — Local-First AI-Agent Video Studio (Node.js ESM, zero runtime deps): 40 plugins, 115 CLI, 105 MCP tools, hard-gated edit-flow, 19 Craft Guides, Style Profile, 6 Builder Kits, Filmstrip/Audio-Levels/Keep-Windows/Speed-Ramp, 18-Platform Target-MB Compressor & 5-Structure Ad Variants.",
+  "author": {
+    "name": "AgentSea / teddiesloco",
+    "url": "https://github.com/teddiesloco"
+  },
+  "homepage": "https://github.com/teddiesloco/reels-studio",
+  "repository": "https://github.com/teddiesloco/reels-studio",
+  "license": "MIT",
+  "keywords": [
+    "reels-studio",
+    "video-editing",
+    "autoclip-vn",
+    "capcut",
+    "ffmpeg",
+    "vietnamese-tts",
+    "director3d",
+    "mcp-server"
+  ],
+  "skills": "./skills/reels-studio/SKILL.md",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Reels Studio v4.2 (MIT)",
+    "shortDescription": "Local-first AI video production studio with edit-flow, 19 Craft Guides, Style Profile, 6 Builder Kits, 18-Platform Compressor & 105 MCP tools.",
+    "longDescription": "Zero-dependency Node.js ESM + FFmpeg video studio for AI coding agents: hard-gated edit-flow, 19 on-demand Craft Guides, unlimited free Style Profile, 6 Software Builder Kits, Filmstrip/Audio-Levels/Keep-Windows/Speed-Ramp, 18-Platform Target-MB Compressor, 5-Structure Ad Variants, 25 MIT templates, and 105 stdio MCP tools.",
+    "developerName": "AgentSea / teddiesloco",
+    "category": "Media",
+    "capabilities": [
+      "Read",
+      "Write"
+    ],
+    "websiteURL": "https://github.com/teddiesloco/reels-studio",
+    "defaultPrompt": [
+      "Chạy reels doctor kiểm tra môi trường máy, giải thích công cụ còn thiếu bằng tiếng Việt rồi dựng video Reels 9:16 sạch âm thanh cho dự án này.",
+      "Chạy autoclip-vn cắt video dài thành 3 clip ngắn 9:16 có phụ đề karaoke tiếng Việt và xuất CapCut Draft."
+    ]
+  }
+}

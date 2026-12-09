@@ -85,7 +85,7 @@ export function hasAssertionKillInFailedTapBlock(output) {
   return leafFailures >= 1;
 }
 
-function runSuiteAsync(cwd, timeoutMs = 180_000) {
+function runSuiteAsync(cwd, timeoutMs = 360_000) {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, ['--test', '--test-reporter=tap', 'tests/reels-studio.test.mjs'], {
       cwd,

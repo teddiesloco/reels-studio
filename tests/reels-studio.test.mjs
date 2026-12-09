@@ -133,11 +133,11 @@ describe('AC-01: Plugin Kernel, Doctor, Fault Isolation & MCP Stdio', () => {
     assert.equal(ls.status, 0);
     assert.equal(ls.json.ok, true);
     assert.equal(ls.json.zero_paywall, true);
-    assert.equal(ls.json.plugins.length, 25);
+    assert.equal(ls.json.plugins.length, 40);
     assert.ok(ls.json.plugins.every((p) => p.status === 'active'));
     const pluginNames = ls.json.plugins.map((p) => p.name);
-    for (const modName of ['talking-head', 'livestream', 'hybrid-kit', 'vault', 'studio-ops', 'multiformat', 'fx-studio', 'pipelines', 'agent-bridge', 'tonal-sfx']) {
-      assert.ok(pluginNames.includes(modName), `Missing v3.0 module ${modName}`);
+    for (const modName of ['talking-head', 'livestream', 'hybrid-kit', 'vault', 'studio-ops', 'multiformat', 'fx-studio', 'pipelines', 'agent-bridge', 'tonal-sfx', 'director', 'footage-pro', 'mascot-host', 'ui-stage-kit', 'jetlag-repurpose', 'map-route', 'templates', 'tools-hub', 'director3d', 'papercraft', 'autoclip-vn']) {
+      assert.ok(pluginNames.includes(modName), `Missing v3.1+ module ${modName}`);
     }
 
     const dis = runCli(['plugins', 'disable', 'scenes', '--json']);
@@ -223,9 +223,20 @@ describe('AC-01: Plugin Kernel, Doctor, Fault Isolation & MCP Stdio', () => {
     assert.deepEqual(byId.get(2).result, {});
 
     const toolNames = byId.get(3).result.tools.map((t) => t.name);
-    assert.equal(toolNames.length, 47, `Expected 47 MCP tools, got ${toolNames.length}`);
+    assert.equal(toolNames.length, 105, `Expected 105 MCP tools, got ${toolNames.length}`);
     for (const expected of [
       'reels_studio_doctor',
+      'reels_autoclip_vn',
+      'reels_papercraft_init',
+      'reels_papercraft_render',
+      'reels_papercraft_measure',
+      'reels_papercraft_guides',
+      'reels_map_route',
+      'reels_template_ls',
+      'reels_template_render',
+      'reels_tools_status',
+      'reels_tools_launch',
+      'reels_manim_render',
       'reels_motion_render',
       'reels_studio_inspect',
       'reels_studio_viral_score',
@@ -236,6 +247,8 @@ describe('AC-01: Plugin Kernel, Doctor, Fault Isolation & MCP Stdio', () => {
       'reels_studio_studio_comments',
       'reels_studio_concept_ls',
       'reels_studio_auto_edit',
+      'reels_popout_split',
+      'reels_vocal_split',
       'reels_studio_storyboard',
       'reels_studio_capcut_export',
       'reels_studio_cut_silence',
@@ -956,28 +969,28 @@ describe('AC-05: Local Studio Security, Multi-Agent Skills, Keys Guard, Remote C
     assert.equal(h2.status, 1);
     assert.equal(h2.json.error.code, 'E-reels-studio-006');
 
-    const p1 = runCli(['remote', '--host', 'vps-cloud', '--remote-workdir', '../../etc', '--cmd', 'doctor']);
+    const p1 = runCli(['remote', '--host', 'render-box', '--remote-workdir', '../../etc', '--cmd', 'doctor']);
     assert.equal(p1.status, 2);
     assert.equal(p1.json.error.code, 'E-reels-studio-005');
 
-    const p2 = runCli(['remote', '--host', 'vps-cloud', '--pull', '-rf', '--cmd', 'doctor']);
+    const p2 = runCli(['remote', '--host', 'render-box', '--pull', '-rf', '--cmd', 'doctor']);
     assert.equal(p2.status, 2);
     assert.equal(p2.json.error.code, 'E-reels-studio-005');
 
-    const c1 = runCli(['remote', '--host', 'vps-cloud', '--cmd', 'doctor; rm -rf /']);
+    const c1 = runCli(['remote', '--host', 'render-box', '--cmd', 'doctor; rm -rf /']);
     assert.equal(c1.status, 2);
     assert.equal(c1.json.error.code, 'E-reels-studio-005');
 
-    const c2 = runCli(['remote', '--host', 'vps-cloud', '--cmd', 'keys ls']);
+    const c2 = runCli(['remote', '--host', 'render-box', '--cmd', 'keys ls']);
     assert.equal(c2.status, 2);
     assert.equal(c2.json.error.code, 'E-reels-studio-003');
 
     // Regression: absolute path /etc/passwd and ~/secret in --cmd -> E-reels-studio-005
-    const absCmd = runCli(['remote', '--host', 'vps-cloud', '--cmd', 'inspect /etc/passwd']);
+    const absCmd = runCli(['remote', '--host', 'render-box', '--cmd', 'inspect /etc/passwd']);
     assert.equal(absCmd.status, 2);
     assert.equal(absCmd.json.error.code, 'E-reels-studio-005');
 
-    const homeCmd = runCli(['remote', '--host', 'vps-cloud', '--cmd', 'inspect ~/.ssh/id_rsa']);
+    const homeCmd = runCli(['remote', '--host', 'render-box', '--cmd', 'inspect ~/.ssh/id_rsa']);
     assert.equal(homeCmd.status, 2);
     assert.equal(homeCmd.json.error.code, 'E-reels-studio-005');
 
@@ -985,7 +998,7 @@ describe('AC-05: Local Studio Security, Multi-Agent Skills, Keys Guard, Remote C
     const badPlanAbs = path.join(WORK_DIR, 'remote-bad-abs.json');
     fs.writeFileSync(badPlanAbs, JSON.stringify({ clips: [{ src: '/etc/passwd' }] }));
     const upAbs = runCli([
-      'remote', '--host', 'vps-cloud', '--upload', badPlanAbs, '--cmd', 'compose --plan remote-bad-abs.json --out out.mp4', '--dry-run',
+      'remote', '--host', 'render-box', '--upload', badPlanAbs, '--cmd', 'compose --plan remote-bad-abs.json --out out.mp4', '--dry-run',
     ]);
     assert.equal(upAbs.status, 2);
     assert.equal(upAbs.json.error.code, 'E-reels-studio-005');
@@ -993,7 +1006,7 @@ describe('AC-05: Local Studio Security, Multi-Agent Skills, Keys Guard, Remote C
     const badPlanTrav = path.join(WORK_DIR, 'remote-bad-trav.json');
     fs.writeFileSync(badPlanTrav, JSON.stringify({ voiceover: '../secret.wav', clips: [{ src: 'clip.mp4' }] }));
     const upTrav = runCli([
-      'remote', '--host', 'vps-cloud', '--upload', badPlanTrav, '--cmd', 'compose --plan remote-bad-trav.json --out out.mp4', '--dry-run',
+      'remote', '--host', 'render-box', '--upload', badPlanTrav, '--cmd', 'compose --plan remote-bad-trav.json --out out.mp4', '--dry-run',
     ]);
     assert.equal(upTrav.status, 2);
     assert.equal(upTrav.json.error.code, 'E-reels-studio-005');
@@ -1002,11 +1015,11 @@ describe('AC-05: Local Studio Security, Multi-Agent Skills, Keys Guard, Remote C
     const okPlan = path.join(WORK_DIR, 'remote-ok.json');
     fs.writeFileSync(okPlan, JSON.stringify({ clips: [{ src: 'clip.mp4' }], music: { src: 'bed.wav' } }));
     const ok = runCli([
-      'remote', '--host', 'vps-cloud', '--upload', okPlan, '--cmd', 'compose --plan remote-ok.json --out out.mp4', '--dry-run',
+      'remote', '--host', 'render-box', '--upload', okPlan, '--cmd', 'compose --plan remote-ok.json --out out.mp4', '--dry-run',
     ]);
     assert.equal(ok.status, 0, ok.stdout);
     const ddIdx = ok.json.ssh_args.indexOf('--');
-    assert.ok(ddIdx !== -1 && ok.json.ssh_args[ddIdx + 1] === 'vps-cloud');
+    assert.ok(ddIdx !== -1 && ok.json.ssh_args[ddIdx + 1] === 'render-box');
   });
 
   test('redactUrl strips #access_token fragments; redactText, exec redaction, fetchJson & downloadToFile error codes hold', async () => {
@@ -1195,7 +1208,7 @@ describe('AC-05: Local Studio Security, Multi-Agent Skills, Keys Guard, Remote C
     const txtPlan = path.join(WORK_DIR, 'plan.txt');
     fs.writeFileSync(txtPlan, JSON.stringify({ clips: [{ src: '/etc/passwd' }] }));
     const rTxt = runCli([
-      'remote', '--host', 'vps-cloud', '--upload', txtPlan, '--cmd', 'compose --plan plan.txt --out out.mp4', '--dry-run',
+      'remote', '--host', 'render-box', '--upload', txtPlan, '--cmd', 'compose --plan plan.txt --out out.mp4', '--dry-run',
     ]);
     assert.equal(rTxt.status, 2);
     assert.equal(rTxt.json.error.code, 'E-reels-studio-005');
@@ -1203,12 +1216,12 @@ describe('AC-05: Local Studio Security, Multi-Agent Skills, Keys Guard, Remote C
     const symUpload = path.join(WORK_DIR, 'upload-link.mp4');
     fs.symlinkSync(srcVideo, symUpload);
     const rSym = runCli([
-      'remote', '--host', 'vps-cloud', '--upload', symUpload, '--cmd', 'inspect upload-link.mp4', '--dry-run',
+      'remote', '--host', 'render-box', '--upload', symUpload, '--cmd', 'inspect upload-link.mp4', '--dry-run',
     ]);
     assert.equal(rSym.status, 2);
     assert.equal(rSym.json.error.code, 'E-reels-studio-005');
 
-    const rOk = runCli(['remote', '--host', 'vps-cloud', '--cmd', 'doctor --json', '--dry-run']);
+    const rOk = runCli(['remote', '--host', 'render-box', '--cmd', 'doctor --json', '--dry-run']);
     assert.equal(rOk.status, 0);
     assert.ok(
       rOk.json.preflight_shell.includes('set -e; mkdir -p --') &&
@@ -1221,14 +1234,14 @@ describe('AC-05: Local Studio Security, Multi-Agent Skills, Keys Guard, Remote C
     const upDir = path.join(WORK_DIR, 'remote-upload-dir');
     fs.mkdirSync(path.join(upDir, 'nested'), { recursive: true });
     fs.symlinkSync(srcVideo, path.join(upDir, 'nested', 'sneaky-link.mp4'));
-    const rDirSym = runCli(['remote', '--host', 'vps-cloud', '--upload', upDir, '--cmd', 'doctor', '--dry-run']);
+    const rDirSym = runCli(['remote', '--host', 'render-box', '--upload', upDir, '--cmd', 'doctor', '--dry-run']);
     assert.equal(rDirSym.status, 2);
     assert.equal(rDirSym.json.error.code, 'E-reels-studio-005');
 
     const badPlanTxt = path.join(WORK_DIR, 'broken-plan.txt');
     fs.writeFileSync(badPlanTxt, 'not valid json {{{');
     const rBadPlan = runCli([
-      'remote', '--host', 'vps-cloud', '--upload', badPlanTxt, '--cmd', 'compose --plan broken-plan.txt --out out.mp4', '--dry-run',
+      'remote', '--host', 'render-box', '--upload', badPlanTxt, '--cmd', 'compose --plan broken-plan.txt --out out.mp4', '--dry-run',
     ]);
     assert.equal(rBadPlan.status, 2);
     assert.equal(rBadPlan.json.error.code, 'E-reels-studio-003');
@@ -1500,10 +1513,10 @@ describe('v2.1 Modules: AI-Gen Hub, 8 Viral Concepts & Auto-Edit, CapCut Desktop
 });
 
 describe('v2.2 Modules: Post-Prod (cut-silence, audio-enhance, mobile-copy), Script QA (vi-script) & Bounded Batch Runner', () => {
-  test('version is 3.0.0 and cut-silence removes dead air cleanly, preserves continuous speech & blocks source overwrite', () => {
+  test('version is 4.1.0 and cut-silence removes dead air cleanly, preserves continuous speech & blocks source overwrite', () => {
     const ver = runCli(['--version']);
     assert.equal(ver.status, 0);
-    assert.equal(ver.json.version, '3.0.0');
+    assert.equal(ver.json.version, '4.2.0');
 
     // Synthetic 3.6s video: 1.0s tone + 1.6s silence + 1.0s tone (small 320x240 for fast encode)
     const deadAirVid = path.join(WORK_DIR, 'dead-air.mp4');
@@ -1717,7 +1730,7 @@ describe('v2.2 Modules: Post-Prod (cut-silence, audio-enhance, mobile-copy), Scr
       'vi-script --text "Hook ngắn gọn."',
       'batch --manifest batch.json --concurrency 2 --dry-run',
     ]) {
-      const rem = runCli(['remote', '--host', 'vps-cloud', '--cmd', remoteCmd, '--dry-run']);
+      const rem = runCli(['remote', '--host', 'render-box', '--cmd', remoteCmd, '--dry-run']);
       assert.equal(rem.status, 0, `Expected remote allowlist to accept "${remoteCmd}", got: ${rem.stdout}`);
     }
   });
@@ -2079,7 +2092,7 @@ describe('v2.4 Modules: Talking-Head Studio, Livestream Clipper & Hybrid Marketi
       'marketing-kit ls',
       'remotion-bridge --plan timeline.json --out bridge --format remotion',
     ]) {
-      const rem = runCli(['remote', '--host', 'vps-cloud', '--cmd', remoteCmd, '--dry-run']);
+      const rem = runCli(['remote', '--host', 'render-box', '--cmd', remoteCmd, '--dry-run']);
       assert.equal(rem.status, 0, `Expected remote allowlist to accept "${remoteCmd}", got: ${rem.stdout}`);
     }
   });

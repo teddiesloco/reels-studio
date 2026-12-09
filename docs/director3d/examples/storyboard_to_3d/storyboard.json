@@ -1,0 +1,49 @@
+{
+  "ratio": "9:16",
+  "segments": [
+    {
+      "id": "cafe_confrontation",
+      "duration": 15,
+      "setting": "diner_booth",
+      "cast": ["alex", "maya"],
+      "shots": [
+        {
+          "id": "S01",
+          "t": [0, 4],
+          "size": "OTS Medium",
+          "angle": "Eye-Level",
+          "move": "Static",
+          "action": "Maya looks down scrolling her phone while Alex watches across the table",
+          "dialogue": [{"who": "maya", "line": "Just one more minute, I'm almost done."}]
+        },
+        {
+          "id": "S02",
+          "t": [4, 8],
+          "size": "OTS Medium",
+          "angle": "Reverse Eye-Level",
+          "move": "Static",
+          "action": "Alex glances calmly at the wall clock and smirks",
+          "dialogue": [{"who": "alex", "line": "You said that forty minutes ago."}]
+        },
+        {
+          "id": "S03",
+          "t": [8, 11],
+          "size": "Wide Two-Shot",
+          "angle": "Eye-Level",
+          "move": "Slow Push In",
+          "action": "Alex slides the red case folder across the wooden table between them",
+          "dialogue": []
+        },
+        {
+          "id": "S04",
+          "t": [11, 15],
+          "size": "Close-Up",
+          "angle": "Front",
+          "move": "Slow Push In to Close-Up, Subtle Handheld",
+          "action": "Alex looks directly toward the lens with quiet intensity",
+          "dialogue": [{"who": "alex", "line": "Look at the clock."}]
+        }
+      ]
+    }
+  ]
+}

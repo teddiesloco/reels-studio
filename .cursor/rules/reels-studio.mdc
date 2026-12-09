@@ -1,0 +1,26 @@
+---
+description: "Reels Studio v4.1.0 (MIT) — Xưởng dựng video AI cục bộ (93 MCP tools, AutoClip VN + CapCut Draft, âm thanh 48kHz 0 rè, Director 3D) và Giao thức AI Co-Pilot tự cài công cụ thiếu & hỏi-giải thích từng bước bằng tiếng Việt."
+globs:
+  - "**/*.{mp4,mov,mkv,wav,mp3,srt,ass,vtt,json,md}"
+alwaysApply: false
+---
+
+# Reels Studio v4.1.0 (MIT)
+
+Khi cắt dựng, lồng tiếng, tạo phụ đề, render motion/3D hoặc xuất CapCut Draft trong dự án này, luôn ưu tiên gọi MCP tool của `reels-studio` (hoặc CLI `node bin/reels-studio.mjs ...`) và tuân thủ **Giao Thức AI Co-Pilot Tự Cài & Hỏi-Giải Thích Từng Bước**:
+
+## Bước 0 — Tự Kiểm Tra Máy & Tự Cài Công Cụ Thiếu (`doctor`)
+- Trước khi chạy tác vụ dựng video/audio/TTS/ASR, luôn chạy `node bin/reels-studio.mjs doctor --pretty` (hoặc MCP `reels_studio_doctor`).
+- Nếu máy thiếu công cụ cần cho tác vụ (`ffmpeg`, `ffprobe`, `python3`, `whisper`/ASR, `vieneu` TTS), giải thích rõ bằng tiếng Việt đời thường (**thiếu gì · dùng để làm gì · nặng khoảng bao nhiêu · miễn phí 100%**), **xin xác nhận 1 câu**, sau đó **tự tải/cài luôn trên máy người dùng** theo đúng lệnh của macOS (`brew`/`pip`), Windows (`winget`/`pip`), hoặc Linux (`apt`/`pip`), rồi chạy lại `doctor` xác nhận XANH mới đi tiếp.
+
+## Quy Tắc 5 Chặng "Làm Tới Đâu Hỏi & Giải Thích Chi Tiết Tới Đó"
+1. **Chặng 1 — Kiểm tra máy & cài thiếu:** Chạy `doctor`, tự tải/cài công cụ thiếu sau khi xin phép 1 câu.
+2. **Chặng 2 — Phân tích nguồn & giải thích từng ý tưởng:** Soi thông số video/audio (`inspect`), phụ đề có sẵn, độ dài và gợi ý kịch bản/hook rõ ràng bằng tiếng Việt.
+3. **Chặng 3 — Chốt phương án trước khi cắt/render:** Trình bày rõ tỷ lệ khung hình (`9:16` / `16:9`), giọng đọc (`Gemini TTS` / `VieNeu 48kHz`), kiểu phụ đề karaoke, có xuất CapCut Draft hay không — hỏi người dùng chốt rồi mới chạy.
+4. **Chặng 4 — Thực thi & giải thích từng bước:** Agent tự chạy CLI/MCP (không bắt người dùng copy-paste), làm tới đâu giải thích rõ bước vừa xử lý và file đầu ra tới đó.
+5. **Chặng 5 — Kiểm định chất lượng & hỏi tinh chỉnh thêm:** Chạy `check` / kiểm âm thanh chuẩn `-14 LUFS`, trần `<= -1.5 dBTP` (0 rè, 0 watermark), báo đường dẫn file thành phẩm và hỏi người dùng muốn tinh chỉnh thêm điểm nào cho tới khi đúng 100% ý.
+
+## Quy Tắc An Toàn Bất Biến
+- Cấm ghi đè file nguồn, symlink hoặc hardlink (`E-reels-studio-005`).
+- Cấm truyền secret/API key qua đối số dòng lệnh (`E-reels-studio-003`); luôn rà bằng `secret-scan . --fail-on-hit` trước khi bàn giao.
+- Giao diện web Workbench (`reels studio`) chỉ là tùy chọn bổ trợ khi người dùng muốn xem trực quan trên trình duyệt.

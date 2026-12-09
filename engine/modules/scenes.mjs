@@ -396,6 +396,8 @@ export default {
         if (absSheet) pyArgs.push('--contact-sheet', absSheet);
         if (flags.selector) pyArgs.push('--selector', String(flags.selector));
         if (flags.query) pyArgs.push('--query', String(flags.query));
+        if (flags.webgl) pyArgs.push('--webgl');
+        if (flags['gl-backend']) pyArgs.push('--gl-backend', String(flags['gl-backend']));
 
         if (flags['dry-run']) {
           return {
@@ -457,6 +459,7 @@ export default {
           duration: { type: 'number', description: 'Seconds (0 = auto-detect from timeline)' },
           audio: { type: 'string', description: 'Optional audio WAV/M4A/MP3 to mux' },
           contact_sheet: { type: 'string', description: 'Optional 12-frame contact sheet JPG path' },
+          webgl: { type: 'boolean', description: 'Enable WebGL / Three.js rendering (SwiftShader ANGLE)' },
           dry_run: { type: 'boolean' },
         },
       },
@@ -468,6 +471,7 @@ export default {
         if (args.duration !== undefined) flags.duration = String(args.duration);
         if (args.audio) flags.audio = String(args.audio);
         if (args.contact_sheet) flags['contact-sheet'] = String(args.contact_sheet);
+        if (args.webgl) flags.webgl = true;
         if (args.dry_run) flags['dry-run'] = true;
         return api.kernel.runCommand('motion-render', [args.html], flags);
       },

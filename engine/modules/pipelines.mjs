@@ -1,8 +1,13 @@
 // Reels Studio v3.0 — Pipelines Module: product-video, doc-video, screen-edit, podcast-viz, dub, channel, score
-// Pure Node.js >= 20 ESM, zero external deps, MIT Clean-Room (@zero-paywall = true, @zero-watermark = true)
+// Pure Node.js >= 20 ESM, zero external deps, MIT License (@zero-paywall = true, @zero-watermark = true)
 
 import fs from 'node:fs';
 import path from 'node:path';
+import {
+  SUPPORTED_DOC_EXTENSIONS,
+  extractDocumentFromFileSync,
+  fetchUrlMetadataAndText,
+} from '../core/doc-extractor.mjs';
 import { ERROR_CODES, ReelsStudioError } from '../core/errors.mjs';
 import { runCmd } from '../core/exec.mjs';
 import { VERSION, ZERO_PAYWALL, ZERO_WATERMARK } from '../core/kernel.mjs';
@@ -675,7 +680,7 @@ function extractSectionsFromDocument(sanitizedText, ext = '.md', rawJson = null)
   flush();
 
   if (sections.length === 1 && sections[0].body.length > 180) {
-    const sentences = sections[0].body.split(/(?<=[.!?。])\s+/).filter(Boolean);
+    const sentences = sections[0].body.split(/(?<=[.!?\u3002])\s+/).filter(Boolean);
     if (sentences.length >= 2) {
       const baseTitle = sections[0].chapter;
       const chunked = [];
@@ -697,6 +702,9 @@ export function buildDocVideoStoryboard({
   rawText = null,
   maxScenes = 8,
   lang = 'vi',
+  sourceLabelOverride = null,
+  sourceFormatOverride = null,
+  pdfBackend = 'auto',
 } = {}) {
   const maxSc = Number.parseInt(String(maxScenes ?? 8), 10);
   if (!Number.isInteger(maxSc) || maxSc < 1 || maxSc > 30) {
@@ -707,35 +715,28 @@ export function buildDocVideoStoryboard({
     throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `--lang must be "vi" or "en" (got "${cleanLang}")`);
   }
 
-  let sourceLabel = 'inline_text';
-  let ext = '.txt';
+  let sourceLabel = sourceLabelOverride || 'inline_text';
+  let sourceFormat = sourceFormatOverride || 'inline_text';
+  let ext = sourceFormatOverride === 'url' ? '.md' : '.txt';
   let content = '';
   let parsedJson = null;
   const sources = [];
 
   if (inputPath) {
-    const absIn = assertExistingFile(inputPath, 'Document file');
-    sources.push(absIn);
-    sourceLabel = absIn;
-    ext = path.extname(absIn).toLowerCase() || '.txt';
-    if (!['.txt', '.md', '.json'].includes(ext)) {
-      throw new ReelsStudioError(
-        ERROR_CODES.INPUT_INVALID,
-        `Unsupported document extension "${ext}" (supported: .txt, .md, .json)`,
-      );
-    }
-    content = fs.readFileSync(absIn, 'utf8');
-    if (ext === '.json') {
-      try {
-        parsedJson = JSON.parse(content.replace(/^\uFEFF/, ''));
-      } catch {
-        throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Invalid JSON document: ${inputPath}`);
-      }
-    }
-  } else if (rawText && String(rawText).trim()) {
+    const extracted = extractDocumentFromFileSync(inputPath, { pdfBackend });
+    sources.push(extracted.source);
+    sourceLabel = extracted.source;
+    sourceFormat = extracted.format;
+    ext = extracted.ext;
+    content = extracted.text;
+    parsedJson = extracted.rawJson;
+  } else if (rawText !== null && rawText !== undefined && String(rawText).trim()) {
     content = String(rawText);
   } else {
-    throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--input <file.txt|md|json> or --text "<content>" is required');
+    throw new ReelsStudioError(
+      ERROR_CODES.INPUT_INVALID,
+      `--input <file(${SUPPORTED_DOC_EXTENSIONS.join('|')})>, --url <https://...>, or --text "<content>" is required`,
+    );
   }
 
   const sanitized = sanitizeDocText(content);
@@ -792,6 +793,7 @@ export function buildDocVideoStoryboard({
     version: VERSION,
     lang: cleanLang,
     source: sourceLabel,
+    source_format: sourceFormat,
     sanitization_report: sanitized.sanitization_report,
     safe_source_envelope: sanitized.safe_source_envelope,
     scene_count: scenes.length,
@@ -800,6 +802,677 @@ export function buildDocVideoStoryboard({
     sources,
     zero_watermark: ZERO_WATERMARK,
     zero_paywall: ZERO_PAYWALL,
+  };
+}
+
+// ============================================================================
+// 2B. END-TO-END SLIDE VIDEO RENDERER FOR DOC-VIDEO & PRODUCT-VIDEO
+// ============================================================================
+
+const SLIDE_PALETTES = Object.freeze([
+  { bg: '0x0b1020', card: '0x131c31', accent: '0x38bdf8' },
+  { bg: '0x111827', card: '0x1e293b', accent: '0xf59e0b' },
+  { bg: '0x0f172a', card: '0x172554', accent: '0x22d3ee' },
+  { bg: '0x18181b', card: '0x27272a', accent: '0xf97316' },
+]);
+
+function formatAssTimecode(sec) {
+  const s = Math.max(0, Number(sec) || 0);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const whole = Math.floor(s % 60);
+  const cs = Math.min(99, Math.round((s - Math.floor(s)) * 100));
+  return `${h}:${String(m).padStart(2, '0')}:${String(whole).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
+}
+
+function escapeAssDialogueText(text) {
+  return String(text || '')
+    .replace(/\\/g, '\\\\')
+    .replace(/\{/g, '\\{')
+    .replace(/\}/g, '\\}')
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function splitNarrationIntoTimedCues(narrationText, startSec, endSec, maxWordsPerCue = 13) {
+  const clean = String(narrationText || '').replace(/\s+/g, ' ').trim();
+  if (!clean || endSec <= startSec) return [];
+  const words = clean.split(' ').filter(Boolean);
+  if (words.length <= maxWordsPerCue) {
+    return [{ start: Number(startSec.toFixed(3)), end: Number(endSec.toFixed(3)), text: clean }];
+  }
+
+  const chunks = [];
+  for (let i = 0; i < words.length; i += maxWordsPerCue) {
+    chunks.push(words.slice(i, i + maxWordsPerCue));
+  }
+
+  const totalDur = endSec - startSec;
+  const totalWords = words.length;
+  const cues = [];
+  let cursor = startSec;
+  for (let i = 0; i < chunks.length; i++) {
+    const frac = chunks[i].length / totalWords;
+    const cStart = Number(cursor.toFixed(3));
+    const cEnd = i === chunks.length - 1
+      ? Number(endSec.toFixed(3))
+      : Number(Math.min(endSec, cursor + totalDur * frac).toFixed(3));
+    cursor = cEnd;
+    if (cEnd > cStart + 0.04) {
+      cues.push({
+        start: cStart,
+        end: cEnd,
+        text: chunks[i].join(' '),
+      });
+    }
+  }
+  return cues;
+}
+
+function scaleSlideDurations(rawSlides, targetTotalSec = null) {
+  const baseSlides = rawSlides.map((s, idx) => ({
+    index: idx + 1,
+    title: String(s.title || `Phần ${idx + 1}`).trim(),
+    body: String(s.body || '').trim(),
+    duration_sec: Math.max(0.5, Number(s.duration_sec) || 3),
+  }));
+
+  if (targetTotalSec === null || targetTotalSec === undefined) {
+    return baseSlides;
+  }
+
+  const target = Number(targetTotalSec);
+  if (!Number.isFinite(target) || target < 0.5 || target > 600) {
+    throw new ReelsStudioError(
+      ERROR_CODES.INPUT_INVALID,
+      '--duration must be a number between 0.5 and 600 seconds',
+    );
+  }
+
+  const rawSum = baseSlides.reduce((acc, s) => acc + s.duration_sec, 0) || 1;
+  const minPerSlide = Math.min(0.4, Number((target / baseSlides.length).toFixed(3)));
+  let allocated = 0;
+  return baseSlides.map((s, idx) => {
+    if (idx === baseSlides.length - 1) {
+      const rem = Math.max(minPerSlide, Number((target - allocated).toFixed(3)));
+      return { ...s, duration_sec: rem };
+    }
+    const scaled = Math.max(minPerSlide, Number(((s.duration_sec / rawSum) * target).toFixed(3)));
+    allocated += scaled;
+    return { ...s, duration_sec: scaled };
+  });
+}
+
+export function buildProductVariantSlides(plan, { maxScenes = null } = {}) {
+  const variant = plan?.variants?.[0];
+  if (!variant) {
+    throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'Product plan has no variants to render');
+  }
+  const prod = plan.product;
+  const bList = Array.isArray(prod.benefits) ? prod.benefits : [];
+
+  let limit = null;
+  if (maxScenes !== null && maxScenes !== undefined && String(maxScenes).trim() !== '') {
+    limit = Number.parseInt(String(maxScenes), 10);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 12) {
+      throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--max-scenes for product-video must be an integer between 1 and 12');
+    }
+  }
+
+  if (limit === 1) {
+    return [
+      {
+        index: 1,
+        title: `${prod.name} • GIÁ ${prod.price}`,
+        body: `${variant.hook.text} ${bList[0] || ''}. ${variant.cta.text}`.replace(/\s+/g, ' ').trim(),
+        duration_sec: 2.5,
+      },
+    ];
+  }
+
+  if (limit === 2) {
+    return [
+      {
+        index: 1,
+        title: `${prod.name} • ${prod.price}`,
+        body: `${variant.hook.text} ${bList[0] || ''}`.replace(/\s+/g, ' ').trim(),
+        duration_sec: 1.8,
+      },
+      {
+        index: 2,
+        title: `ƯU ĐÃI ${prod.price} • ĐẶT NGAY`,
+        body: `${bList.slice(1, 3).join('. ')} ${variant.cta.text}`.replace(/\s+/g, ' ').trim(),
+        duration_sec: 1.8,
+      },
+    ];
+  }
+
+  if (limit === 3) {
+    return [
+      {
+        index: 1,
+        title: `${prod.name} • HOOK`,
+        body: variant.hook.text,
+        duration_sec: 2.0,
+      },
+      {
+        index: 2,
+        title: `LỢI ÍCH & GIÁ: ${prod.price}`,
+        body: `${bList.slice(0, 3).join(' • ')}. Giá ưu đãi: ${prod.price}.`,
+        duration_sec: 2.5,
+      },
+      {
+        index: 3,
+        title: `CHỐT ĐƠN • ${prod.price}`,
+        body: variant.cta.text,
+        duration_sec: 2.0,
+      },
+    ];
+  }
+
+  const defaultSlides = [
+    {
+      index: 1,
+      title: `${prod.name} • MỞ ĐẦU`,
+      body: variant.hook.text,
+      duration_sec: Math.min(3.5, Math.max(2.0, Number(variant.hook.duration_sec) || 3)),
+    },
+    {
+      index: 2,
+      title: `LỢI ÍCH • ${prod.name}`,
+      body: bList.slice(0, 3).join(' • '),
+      duration_sec: 3.5,
+    },
+    {
+      index: 3,
+      title: `GIÁ ƯU ĐÃI: ${prod.price}`,
+      body: `Trọn gói ${prod.name} chính hãng với mức giá ${prod.price}.`,
+      duration_sec: 2.5,
+    },
+    {
+      index: 4,
+      title: ` HÀNH ĐỘNG NGAY • ${prod.price}`.trim(),
+      body: variant.cta.text,
+      duration_sec: Math.min(3.5, Math.max(2.0, Number(variant.cta.duration_sec) || 3)),
+    },
+  ];
+
+  return limit ? defaultSlides.slice(0, limit) : defaultSlides;
+}
+
+export async function renderStoryboardSlidesMp4({
+  slides = [],
+  outVideoPath,
+  sources = [],
+  aspect = '9:16',
+  fps = 30,
+  targetDurationSec = null,
+  voiceoverPath = null,
+  useTts = false,
+  ttsVoice = null,
+  kernel = null,
+  dryRun = false,
+} = {}) {
+  if (!outVideoPath || typeof outVideoPath !== 'string') {
+    throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--out-video <out.mp4> path is required');
+  }
+  if (!Array.isArray(slides) || slides.length === 0) {
+    throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'At least one slide is required to render video');
+  }
+
+  const aspectKey = String(aspect || '9:16').trim();
+  const dims = ASPECT_DIMS[aspectKey];
+  if (!dims) {
+    throw new ReelsStudioError(
+      ERROR_CODES.INPUT_INVALID,
+      `Unsupported --aspect "${aspectKey}" (valid: 9:16, 16:9)`,
+    );
+  }
+
+  const fpsVal = Number.parseInt(String(fps ?? 30), 10);
+  if (!Number.isInteger(fpsVal) || fpsVal < 12 || fpsVal > 60) {
+    throw new ReelsStudioError(
+      ERROR_CODES.INPUT_INVALID,
+      `Unsupported --fps "${fps}" (expected integer in [12, 60], e.g. 24 or 30)`,
+    );
+  }
+
+  const allSources = [...sources].filter(Boolean);
+  let absVoiceover = null;
+  if (voiceoverPath) {
+    absVoiceover = assertExistingFile(voiceoverPath, 'Voiceover audio');
+    allSources.push(absVoiceover);
+  }
+
+  const absOutVideo = guardNotOverwriteSource(outVideoPath, allSources);
+  const { width, height } = dims;
+
+  const hasExplicitDuration =
+    targetDurationSec !== null && targetDurationSec !== undefined && String(targetDurationSec).trim() !== '';
+  const explicitDurNum = hasExplicitDuration ? Number(targetDurationSec) : null;
+  if (hasExplicitDuration && (!Number.isFinite(explicitDurNum) || explicitDurNum < 0.5 || explicitDurNum > 600)) {
+    throw new ReelsStudioError(
+      ERROR_CODES.INPUT_INVALID,
+      '--duration must be a number between 0.5 and 600 seconds',
+    );
+  }
+
+  let audioMode = absVoiceover ? 'voiceover_file' : (useTts ? 'tts' : 'silent_stereo_48khz');
+
+  if (dryRun) {
+    let previewDur = explicitDurNum;
+    if (previewDur === null && absVoiceover) {
+      const voInfo = await probeMedia(absVoiceover);
+      if (!voInfo.audioStream) {
+        throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Voiceover file has no audio stream: ${voiceoverPath}`);
+      }
+      previewDur = Math.max(0.5, Number((voInfo.audioDuration || voInfo.duration || 1).toFixed(3)));
+    }
+    const plannedSlides = scaleSlideDurations(slides, previewDur);
+    const totalPlannedSec = Number(plannedSlides.reduce((acc, s) => acc + s.duration_sec, 0).toFixed(3));
+    return {
+      rendered: false,
+      dry_run: true,
+      out_video: absOutVideo,
+      aspect: aspectKey,
+      width,
+      height,
+      fps: fpsVal,
+      slide_count: plannedSlides.length,
+      duration_sec: totalPlannedSec,
+      audio_mode: audioMode,
+      slides: plannedSlides,
+      zero_watermark: ZERO_WATERMARK,
+    };
+  }
+
+  let outProbe = null;
+  let subBurnMode = null;
+  let finalSlides = [];
+  let totalDur = 0;
+
+  await withSafeTempDir('reels-studio-slide-e2e', async (tmpDir) => {
+    let resolvedVoPath = absVoiceover;
+    if (!resolvedVoPath && useTts) {
+      if (!kernel || typeof kernel.runCommand !== 'function') {
+        throw new ReelsStudioError(
+          ERROR_CODES.TOOL_MISSING,
+          'TTS kernel service is required when --tts is enabled',
+        );
+      }
+      const fullNarration = slides
+        .map((s) => String(s.body || '').trim())
+        .filter(Boolean)
+        .join('. ');
+      const ttsWav = path.join(tmpDir, 'slide-tts.wav');
+      const ttsFlags = { text: fullNarration || 'Nội dung video', out: ttsWav };
+      if (ttsVoice && typeof ttsVoice === 'string' && ttsVoice !== 'true') {
+        ttsFlags.voice = ttsVoice;
+      }
+      await kernel.runCommand('tts', [], ttsFlags);
+      resolvedVoPath = ttsWav;
+      audioMode = 'tts';
+    }
+
+    let targetDur = explicitDurNum;
+    if (resolvedVoPath) {
+      const voInfo = await probeMedia(resolvedVoPath);
+      if (!voInfo.audioStream) {
+        throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Voiceover file has no audio stream: ${resolvedVoPath}`);
+      }
+      if (targetDur === null) {
+        targetDur = Math.max(0.5, Number((voInfo.audioDuration || voInfo.duration || 1).toFixed(3)));
+      }
+    }
+
+    finalSlides = scaleSlideDurations(slides, targetDur);
+    totalDur = Math.max(0.5, Number(finalSlides.reduce((acc, s) => acc + s.duration_sec, 0).toFixed(3)));
+
+    // Input 0 is always the audio source so appendSubtitleBurnFilter counts input indices deterministically
+    const ffArgs = ['-y', '-hide_banner', '-loglevel', 'error'];
+    if (resolvedVoPath) {
+      ffArgs.push('-i', resolvedVoPath);
+    } else {
+      ffArgs.push(
+        '-f', 'lavfi',
+        '-t', totalDur.toFixed(3),
+        '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000',
+      );
+    }
+
+    const vFilters = [];
+    const cardX = makeEven(width * 0.06, 8);
+    const cardY = makeEven(height * 0.06, 8);
+    const cardW = makeEven(width - cardX * 2, 16);
+    const cardH = makeEven(height - cardY * 2, 16);
+    const barH = Math.max(8, makeEven(height * 0.008, 4));
+
+    for (let i = 0; i < finalSlides.length; i++) {
+      const pal = SLIDE_PALETTES[i % SLIDE_PALETTES.length];
+      const dStr = Math.max(0.2, finalSlides[i].duration_sec).toFixed(3);
+      vFilters.push(
+        `color=c=${pal.bg}:s=${width}x${height}:r=${fpsVal}:d=${dStr}` +
+          `,drawbox=x=${cardX}:y=${cardY}:w=${cardW}:h=${cardH}:color=${pal.card}@0.94:t=fill` +
+          `,drawbox=x=${cardX}:y=${cardY}:w=${cardW}:h=${barH}:color=${pal.accent}:t=fill` +
+          `,format=yuv420p[sl_${i}]`,
+      );
+    }
+
+    let curV = 'sl_0';
+    if (finalSlides.length > 1) {
+      const concatInputs = finalSlides.map((_, i) => `[sl_${i}]`).join('');
+      vFilters.push(`${concatInputs}concat=n=${finalSlides.length}:v=1:a=0,format=yuv420p[v_slides]`);
+      curV = 'v_slides';
+    }
+
+    // Build timed Vietnamese chapter title banners + subtitle cues via buildAssContent
+    const bodyCues = [];
+    const titleEvents = [];
+    let tCursor = 0;
+    for (let i = 0; i < finalSlides.length; i++) {
+      const sl = finalSlides[i];
+      const tStart = Number(tCursor.toFixed(3));
+      const tEnd = i === finalSlides.length - 1
+        ? Number(totalDur.toFixed(3))
+        : Number(Math.min(totalDur, tCursor + sl.duration_sec).toFixed(3));
+      tCursor = tEnd;
+      if (tEnd <= tStart) continue;
+
+      const headerLabel = `[${i + 1}/${finalSlides.length}] ${sl.title}`.trim();
+      titleEvents.push(
+        `Dialogue: 1,${formatAssTimecode(tStart)},${formatAssTimecode(tEnd)},HookBanner,,0,0,0,,${escapeAssDialogueText(headerLabel)}`,
+      );
+      bodyCues.push(...splitNarrationIntoTimedCues(sl.body, tStart, tEnd, aspectKey === '9:16' ? 16 : 20));
+    }
+
+    const baseAss = buildAssContent(bodyCues, {
+      width,
+      height,
+      style: 'clean',
+      position: 'bottom_safe',
+    });
+    const fullAss = `${baseAss}${titleEvents.join('\n')}\n`;
+    const assPath = path.join(tmpDir, 'slides.ass');
+    fs.writeFileSync(assPath, fullAss, 'utf8');
+
+    const burnRes = appendSubtitleBurnFilter({
+      assPath,
+      escapeFilterPath: escapeFfmpegFilterPath,
+      ffArgs,
+      vFilters,
+      curV,
+      outTag: 'v_out',
+      width,
+      height,
+      duration: totalDur,
+      tmpDir,
+    });
+    subBurnMode = burnRes.mode;
+
+    vFilters.push(
+      `[0:a]aformat=sample_rates=48000:channel_layouts=stereo,apad=whole_dur=${totalDur.toFixed(3)},atrim=0:${totalDur.toFixed(3)},asetpts=PTS-STARTPTS[a_out]`,
+    );
+
+    const tmpOut = path.join(tmpDir, 'slides-out.mp4');
+    ffArgs.push(
+      '-filter_complex', vFilters.join(';'),
+      '-map', `[${burnRes.outTag}]`,
+      '-map', '[a_out]',
+      '-c:v', 'libx264',
+      '-preset', 'ultrafast',
+      '-crf', '22',
+      '-pix_fmt', 'yuv420p',
+      '-r', String(fpsVal),
+      '-c:a', 'aac',
+      '-ar', '48000',
+      '-ac', '2',
+      '-b:a', '160k',
+      '-movflags', '+faststart',
+      '-t', totalDur.toFixed(3),
+      tmpOut,
+    );
+
+    await runCmd('ffmpeg', ffArgs, { timeoutMs: 240_000 });
+    publishStagedFile(tmpOut, absOutVideo, { sources: allSources });
+    outProbe = await probeMedia(absOutVideo);
+  });
+
+  return {
+    rendered: true,
+    dry_run: false,
+    out_video: absOutVideo,
+    aspect: aspectKey,
+    width: outProbe?.width || width,
+    height: outProbe?.height || height,
+    fps: fpsVal,
+    slide_count: finalSlides.length,
+    duration_sec: Number((outProbe?.duration || totalDur).toFixed(3)),
+    has_video: Boolean(outProbe?.videoStream),
+    has_audio: Boolean(outProbe?.audioStream),
+    audio_mode: audioMode,
+    subtitle_burn_mode: subBurnMode,
+    zero_watermark: ZERO_WATERMARK,
+  };
+}
+
+export async function runDocVideoPipeline({
+  inputPath = null,
+  url = null,
+  rawText = null,
+  outJsonPath = null,
+  outVideoPath = null,
+  maxScenes = 8,
+  lang = 'vi',
+  aspect = '9:16',
+  fps = 30,
+  durationSec = null,
+  voiceoverPath = null,
+  useTts = false,
+  ttsVoice = null,
+  dryRun = false,
+  pdfBackend = 'auto',
+  urlOptions = {},
+  kernel = null,
+} = {}) {
+  let effectiveRawText = rawText;
+  let sourceLabelOverride = null;
+  let sourceFormatOverride = null;
+  let urlMetadata = null;
+
+  if (!inputPath && url && String(url).trim()) {
+    const fetched = await fetchUrlMetadataAndText(String(url).trim(), urlOptions);
+    effectiveRawText = fetched.text || fetched.og_description || fetched.meta_description || fetched.title;
+    sourceLabelOverride = fetched.url || String(url).trim();
+    sourceFormatOverride = 'url';
+    urlMetadata = {
+      url: fetched.url,
+      title: sanitizeDocText(fetched.title || '').sanitized_text,
+      og_title: sanitizeDocText(fetched.og_title || '').sanitized_text,
+      og_description: sanitizeDocText(fetched.og_description || '').sanitized_text,
+      meta_description: sanitizeDocText(fetched.meta_description || '').sanitized_text,
+      price: fetched.price ? sanitizeDocText(String(fetched.price)).sanitized_text : null,
+    };
+  }
+
+  const result = buildDocVideoStoryboard({
+    inputPath,
+    rawText: effectiveRawText,
+    maxScenes,
+    lang,
+    sourceLabelOverride,
+    sourceFormatOverride,
+    pdfBackend,
+  });
+
+  const { sources, ...publicPayload } = result;
+  if (urlMetadata) {
+    publicPayload.url_metadata = urlMetadata;
+  }
+
+  let outPath = null;
+  if (outJsonPath) {
+    outPath = guardNotOverwriteSource(String(outJsonPath), sources);
+    if (!dryRun) {
+      safeWriteText(outPath, `${JSON.stringify(publicPayload, null, 2)}\n`, { sources });
+    }
+  }
+
+  let videoRender = null;
+  if (outVideoPath) {
+    const slides = publicPayload.scenes.map((sc) => ({
+      index: sc.index,
+      title: sc.chapter,
+      body: sc.narration,
+      duration_sec: sc.duration_sec,
+    }));
+    videoRender = await renderStoryboardSlidesMp4({
+      slides,
+      outVideoPath: String(outVideoPath),
+      sources: outPath ? [...sources, outPath] : sources,
+      aspect,
+      fps,
+      targetDurationSec: durationSec,
+      voiceoverPath,
+      useTts,
+      ttsVoice,
+      kernel,
+      dryRun,
+    });
+  }
+
+  return {
+    ...publicPayload,
+    ...(dryRun ? { dry_run: true } : {}),
+    out: outPath,
+    ...(videoRender
+      ? {
+          out_video: videoRender.out_video,
+          video_render: videoRender,
+        }
+      : {}),
+  };
+}
+
+export async function runProductVideoPipeline({
+  name = '',
+  url = null,
+  price = undefined,
+  benefits = '',
+  cta = undefined,
+  framework = 'pas',
+  variants = 3,
+  scoreCsv = null,
+  outJsonPath = null,
+  outVideoPath = null,
+  aspect = '9:16',
+  fps = 30,
+  maxScenes = null,
+  durationSec = null,
+  voiceoverPath = null,
+  useTts = false,
+  ttsVoice = null,
+  dryRun = false,
+  urlOptions = {},
+  kernel = null,
+} = {}) {
+  let resolvedName = String(name || '').trim();
+  let resolvedPrice = price !== undefined && String(price).trim() !== '' ? String(price).trim() : undefined;
+  let resolvedBenefits = benefits;
+  let urlMetadata = null;
+
+  const hasUserBenefits = Array.isArray(benefits)
+    ? benefits.some((b) => String(b).trim() !== '')
+    : Boolean(typeof benefits === 'string' && benefits.trim());
+
+  if (url && String(url).trim()) {
+    const fetched = await fetchUrlMetadataAndText(String(url).trim(), urlOptions);
+    const cleanFetchedName = sanitizeDocText(
+      fetched.product_name || fetched.og_title || fetched.title || '',
+    ).sanitized_text.trim();
+    const cleanFetchedPrice = fetched.price
+      ? sanitizeDocText(String(fetched.price)).sanitized_text.trim()
+      : '';
+    const cleanFetchedBenefits = (fetched.benefits || [])
+      .map((b) => sanitizeDocText(String(b)).sanitized_text.trim())
+      .filter(Boolean);
+
+    if (!resolvedName && cleanFetchedName) {
+      resolvedName = cleanFetchedName;
+    }
+    if (resolvedPrice === undefined && cleanFetchedPrice) {
+      resolvedPrice = cleanFetchedPrice;
+    }
+    if (!hasUserBenefits && cleanFetchedBenefits.length > 0) {
+      resolvedBenefits = cleanFetchedBenefits;
+    } else if (!hasUserBenefits) {
+      const desc = sanitizeDocText(
+        fetched.og_description || fetched.meta_description || '',
+      ).sanitized_text.trim();
+      if (desc) resolvedBenefits = [desc];
+    }
+
+    urlMetadata = {
+      url: fetched.url,
+      title: sanitizeDocText(fetched.title || '').sanitized_text,
+      og_title: sanitizeDocText(fetched.og_title || '').sanitized_text,
+      og_description: sanitizeDocText(fetched.og_description || '').sanitized_text,
+      price: cleanFetchedPrice || null,
+      extracted_benefits: cleanFetchedBenefits,
+    };
+  }
+
+  const plan = generateProductVideoPlan({
+    name: resolvedName,
+    price: resolvedPrice,
+    benefits: resolvedBenefits,
+    cta,
+    framework,
+    variants,
+    scoreCsv,
+  });
+
+  if (urlMetadata) {
+    plan.url_metadata = urlMetadata;
+  }
+
+  const sources = plan.csv_analysis?.file ? [plan.csv_analysis.file] : [];
+  let outPath = null;
+  if (outJsonPath) {
+    outPath = guardNotOverwriteSource(String(outJsonPath), sources);
+    if (!dryRun) {
+      safeWriteText(outPath, `${JSON.stringify(plan, null, 2)}\n`, { sources });
+    }
+  }
+
+  let videoRender = null;
+  if (outVideoPath) {
+    const slides = buildProductVariantSlides(plan, { maxScenes });
+    videoRender = await renderStoryboardSlidesMp4({
+      slides,
+      outVideoPath: String(outVideoPath),
+      sources: outPath ? [...sources, outPath] : sources,
+      aspect,
+      fps,
+      targetDurationSec: durationSec,
+      voiceoverPath,
+      useTts,
+      ttsVoice,
+      kernel,
+      dryRun,
+    });
+  }
+
+  return {
+    ...plan,
+    ...(dryRun ? { dry_run: true } : {}),
+    out: outPath,
+    ...(videoRender
+      ? {
+          out_video: videoRender.out_video,
+          video_render: videoRender,
+        }
+      : {}),
   };
 }
 
@@ -1000,7 +1673,7 @@ export async function runScreenEdit({
     vFilters.push(
       `[1:a]aformat=sample_rates=48000:channel_layouts=stereo,volume=1.0,apad=whole_dur=${duration.toFixed(3)},atrim=0:${duration.toFixed(3)},asetpts=PTS-STARTPTS[a_cam]`,
     );
-    vFilters.push(`[a_scr][a_cam]amix=inputs=2:duration=first:normalize=0[a_out]`);
+    vFilters.push(`[a_scr][a_cam]amix=inputs=2:duration=first:normalize=0,highpass=f=45,alimiter=limit=0.84:attack=7:release=80:level=disabled[a_out]`);
     audioMap = '[a_out]';
   } else if (hasWebcamAudio) {
     vFilters.push(
@@ -1095,8 +1768,9 @@ export async function runPodcastViz({
   }
 
   const vizStyle = String(style || 'waves').toLowerCase().trim();
-  if (vizStyle !== 'waves' && vizStyle !== 'bars') {
-    throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Unsupported --style "${vizStyle}" (valid: waves, bars)`);
+  const VALID_VIZ_STYLES = new Set(['waves', 'bars', 'radial', 'particles']);
+  if (!VALID_VIZ_STYLES.has(vizStyle)) {
+    throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Unsupported --style "${vizStyle}" (valid: waves, bars, radial, particles)`);
   }
 
   const cleanColor = String(color || '#22d3ee').trim();
@@ -1126,10 +1800,21 @@ export async function runPodcastViz({
   const ffColor = `0x${cleanColor.slice(1)}`;
   const ffBg = `0x${cleanBg.slice(1)}`;
 
-  const vizFilter =
-    vizStyle === 'waves'
-      ? `[0:a]showwaves=s=${vizW}x${vizH}:mode=cline:rate=${fpsVal}:colors=${ffColor}:scale=sqrt,format=rgba[viz]`
-      : `[0:a]showfreqs=s=${vizW}x${vizH}:mode=bar:ascale=log:fscale=log:rate=${fpsVal}:colors=${ffColor},format=rgba,colorkey=0x000000:0.06:0.08[viz]`;
+  const hexR = Number.parseInt(cleanColor.slice(1, 3), 16);
+  const hexG = Number.parseInt(cleanColor.slice(3, 5), 16);
+  const hexB = Number.parseInt(cleanColor.slice(5, 7), 16);
+  let vizFilter;
+  if (vizStyle === 'waves') {
+    vizFilter = `[0:a]showwaves=s=${vizW}x${vizH}:mode=cline:rate=${fpsVal}:colors=${ffColor}:scale=sqrt,format=rgba[viz]`;
+  } else if (vizStyle === 'bars') {
+    vizFilter = `[0:a]showfreqs=s=${vizW}x${vizH}:mode=bar:ascale=log:fscale=log:rate=${fpsVal}:colors=${ffColor},format=rgba,colorkey=0x000000:0.06:0.08[viz]`;
+  } else if (vizStyle === 'radial') {
+    const sq = Math.min(vizW, vizH);
+    vizFilter = `[0:a]avectorscope=s=${sq}x${sq}:mode=polar:draw=line:scale=sqrt:r=${fpsVal}:rc=${hexR}:gc=${hexG}:bc=${hexB}:rf=20:gf=20:bf=20,format=rgba,colorkey=0x000000:0.06:0.10[viz]`;
+  } else {
+    const sq = Math.min(vizW, vizH);
+    vizFilter = `[0:a]avectorscope=s=${sq}x${sq}:mode=lissajous_xy:draw=dot:zoom=1.45:scale=sqrt:r=${fpsVal}:rc=${hexR}:gc=${hexG}:bc=${hexB}:rf=14:gf=14:bf=14,format=rgba,colorkey=0x000000:0.06:0.10[viz]`;
+  }
 
   const filterGraph = [
     `color=c=${ffBg}:s=${width}x${height}:r=${fpsVal}:d=${duration.toFixed(3)}[bg]`,
@@ -1322,9 +2007,9 @@ export async function runDubVideo({
       filters.push(
         `[0:a]aformat=sample_rates=48000:channel_layouts=stereo,volume=${duckVal.toFixed(3)},apad=whole_dur=${videoDur.toFixed(3)},atrim=0:${videoDur.toFixed(3)},asetpts=PTS-STARTPTS[orig_a]`,
       );
-      filters.push(`[orig_a][dub_a]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[a_out]`);
+      filters.push(`[orig_a][dub_a]amix=inputs=2:duration=first:normalize=0,highpass=f=45,alimiter=limit=0.84:attack=7:release=80:level=disabled[a_out]`);
     } else {
-      filters.push(`[dub_a]alimiter=limit=0.95[a_out]`);
+      filters.push(`[dub_a]highpass=f=45,alimiter=limit=0.84:attack=7:release=80:level=disabled[a_out]`);
     }
 
     let videoMap = '0:v:0';
@@ -1572,7 +2257,7 @@ function buildAbTitles(topicSeed) {
     .replace(/[#*_`]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
-  const shortCore = clean.split(/[.!?。\n]/)[0].trim().slice(0, 48) || 'Quy trình thực chiến';
+  const shortCore = clean.split(/[.!?\u3002\n]/)[0].trim().slice(0, 48) || 'Quy trình thực chiến';
   return [
     {
       variant: 'A',
@@ -1687,7 +2372,7 @@ export async function scoreVideoOrScript({
   const totalWords = countWords(combinedText);
   const openingText = cues.length > 0
     ? cues.filter((c) => c.start <= 3.5).map((c) => c.text).join(' ').trim() || cues[0].text
-    : combinedText.split(/(?<=[.!?。\n])\s+/)[0] || '';
+    : combinedText.split(/(?<=[.!?\u3002\n])\s+/)[0] || '';
 
   // Criterion 1: hook_strength (weight 0.22)
   let hookScore = 55;
@@ -1809,7 +2494,7 @@ export async function scoreVideoOrScript({
     captionScore = clamp(Math.round(cPts), 0, 100);
     captionEvidence = `${cues.length} dòng phụ đề, TB ${avgChars.toFixed(1)} ký tự/dòng, ${avgCps.toFixed(1)} ký tự/giây.`;
   } else if (combinedText) {
-    const sentences = combinedText.split(/(?<=[.!?。\n])\s+/).filter(Boolean);
+    const sentences = combinedText.split(/(?<=[.!?\u3002\n])\s+/).filter(Boolean);
     const avgLen = sentences.reduce((a, s) => a + s.length, 0) / Math.max(1, sentences.length);
     captionScore = avgLen <= 75 ? 82 : avgLen <= 110 ? 68 : 52;
     captionEvidence = `${sentences.length} câu, độ dài trung bình ${avgLen.toFixed(0)} ký tự/câu (chưa tách file SRT).`;
@@ -1913,8 +2598,12 @@ export default {
     api.registerService('pipelines', {
       generateProductVideoPlan,
       analyzeProductMetricsCsv,
+      buildProductVariantSlides,
+      runProductVideoPipeline,
       sanitizeDocText,
       buildDocVideoStoryboard,
+      runDocVideoPipeline,
+      renderStoryboardSlidesMp4,
       parseMaskBoxes,
       buildAutoMaskBoxes,
       runScreenEdit,
@@ -1928,53 +2617,74 @@ export default {
     // CLI 1: product-video
     api.registerCommand({
       name: 'product-video',
-      summary: 'Build 1..3 A/B/C sales video variants (PAS/AIDA/BAB/UGC/Comparison) + optional CSV CTR/CVR/ROAS ranking',
-      usage: 'reels-studio product-video --name "<tên SP>" [--price "<giá>"] [--benefits "<a;b;c>"] [--cta "<cta>"] [--framework pas|aida|bab|ugc|comparison] [--variants 1..3] [--score-csv <metrics.csv>] [--out <plan.json>]',
-      async run({ flags }) {
-        const plan = generateProductVideoPlan({
+      summary: 'Build 1..3 A/B/C sales video variants (from manual fields or --url) + optional CSV ranking & --out-video MP4 render',
+      usage: 'reels-studio product-video [--name "<tên SP>"] [--url <https://...>] [--price "<giá>"] [--benefits "<a;b;c>"] [--cta "<cta>"] [--framework pas|aida|bab|ugc|comparison] [--variants 1..3] [--score-csv <metrics.csv>] [--out <plan.json>] [--out-video <out.mp4>] [--aspect 9:16|16:9] [--fps 24|30] [--max-scenes 2..4] [--duration <sec>] [--voiceover <audio.wav|mp3>] [--tts] [--dry-run]',
+      async run({ kernel, flags }) {
+        const ttsFlag = flags.tts;
+        const useTts = parseBoolFlag(ttsFlag, false);
+        const ttsVoice = flags.voice
+          ? String(flags.voice)
+          : (typeof ttsFlag === 'string' && !/^(true|false|1|0|yes|no)$/i.test(ttsFlag.trim()) ? ttsFlag.trim() : null);
+
+        return runProductVideoPipeline({
           name: flags.name ? String(flags.name) : '',
+          url: flags.url ? String(flags.url) : null,
           price: flags.price ? String(flags.price) : undefined,
           benefits: flags.benefits ? String(flags.benefits) : '',
           cta: flags.cta ? String(flags.cta) : undefined,
           framework: flags.framework ? String(flags.framework) : 'pas',
           variants: flags.variants ?? 3,
           scoreCsv: flags['score-csv'] ? String(flags['score-csv']) : null,
+          outJsonPath: flags.out ? String(flags.out) : null,
+          outVideoPath: flags['out-video'] ? String(flags['out-video']) : null,
+          aspect: flags.aspect ? String(flags.aspect) : '9:16',
+          fps: flags.fps ?? 30,
+          maxScenes: flags['max-scenes'] ?? null,
+          durationSec: flags.duration ?? null,
+          voiceoverPath: flags.voiceover ? String(flags.voiceover) : null,
+          useTts,
+          ttsVoice,
+          dryRun: parseBoolFlag(flags['dry-run'], false),
+          kernel,
         });
-
-        let outPath = null;
-        if (flags.out) {
-          const sources = plan.csv_analysis?.file ? [plan.csv_analysis.file] : [];
-          outPath = guardNotOverwriteSource(String(flags.out), sources);
-          safeWriteText(outPath, `${JSON.stringify(plan, null, 2)}\n`, { sources });
-        }
-
-        return { ...plan, out: outPath };
       },
     });
 
     // CLI 2: doc-video
     api.registerCommand({
       name: 'doc-video',
-      summary: 'Convert .txt/.md/.json document into a prompt-injection-sanitized <source_data> video storyboard',
-      usage: 'reels-studio doc-video --input <file.txt|md|json> [--text "<content>"] [--out <storyboard.json>] [--max-scenes 8] [--lang vi|en]',
-      async run({ args, flags }) {
-        const inputPath = flags.input ? String(flags.input) : (args[0] || null);
+      summary: 'Convert .txt/.md/.json/.docx/.epub/.pdf or --url into a prompt-injection-sanitized <source_data> storyboard & optional MP4 video',
+      usage: 'reels-studio doc-video [--input <file.txt|md|json|docx|epub|pdf>] [--url <https://...>] [--text "<content>"] [--out <storyboard.json>] [--out-video <out.mp4>] [--max-scenes 8] [--lang vi|en] [--aspect 9:16|16:9] [--fps 24|30] [--duration <sec>] [--voiceover <audio.wav|mp3>] [--tts] [--dry-run]',
+      async run({ kernel, args, flags }) {
+        const rawPos = args[0] ? String(args[0]) : null;
+        const posIsUrl = rawPos && /^https?:\/\//i.test(rawPos);
+        const inputPath = flags.input ? String(flags.input) : (!posIsUrl ? rawPos : null);
+        const url = flags.url ? String(flags.url) : (posIsUrl ? rawPos : null);
         const rawText = flags.text ? String(flags.text) : null;
-        const result = buildDocVideoStoryboard({
+
+        const ttsFlag = flags.tts;
+        const useTts = parseBoolFlag(ttsFlag, false);
+        const ttsVoice = flags.voice
+          ? String(flags.voice)
+          : (typeof ttsFlag === 'string' && !/^(true|false|1|0|yes|no)$/i.test(ttsFlag.trim()) ? ttsFlag.trim() : null);
+
+        return runDocVideoPipeline({
           inputPath,
+          url,
           rawText,
+          outJsonPath: flags.out ? String(flags.out) : null,
+          outVideoPath: flags['out-video'] ? String(flags['out-video']) : null,
           maxScenes: flags['max-scenes'] ?? 8,
           lang: flags.lang ? String(flags.lang) : 'vi',
+          aspect: flags.aspect ? String(flags.aspect) : '9:16',
+          fps: flags.fps ?? 30,
+          durationSec: flags.duration ?? null,
+          voiceoverPath: flags.voiceover ? String(flags.voiceover) : null,
+          useTts,
+          ttsVoice,
+          dryRun: parseBoolFlag(flags['dry-run'], false),
+          kernel,
         });
-
-        let outPath = null;
-        const { sources, ...publicPayload } = result;
-        if (flags.out) {
-          outPath = guardNotOverwriteSource(String(flags.out), sources);
-          safeWriteText(outPath, `${JSON.stringify(publicPayload, null, 2)}\n`, { sources });
-        }
-
-        return { ...publicPayload, out: outPath };
       },
     });
 
@@ -2000,8 +2710,8 @@ export default {
     // CLI 4: podcast-viz
     api.registerCommand({
       name: 'podcast-viz',
-      summary: 'Render real FFmpeg showwaves/showfreqs audio visualizer MP4 (9:16 or 16:9)',
-      usage: 'reels-studio podcast-viz <audio.wav|mp3> --out <out.mp4> [--aspect 9:16|16:9] [--style waves|bars] [--color "#22d3ee"] [--bg "#0b1020"] [--fps 30] [--dry-run]',
+      summary: 'Render real FFmpeg audio visualizer MP4 in 4 styles (waves|bars|radial|particles, 9:16 or 16:9)',
+      usage: 'reels-studio podcast-viz <audio.wav|mp3> --out <out.mp4> [--aspect 9:16|16:9] [--style waves|bars|radial|particles] [--color "#22d3ee"] [--bg "#0b1020"] [--fps 30] [--dry-run]',
       async run({ args, flags }) {
         const audioPath = args[0] || (flags.audio ? String(flags.audio) : (flags.input ? String(flags.input) : ''));
         return runPodcastViz({
@@ -2119,12 +2829,12 @@ export default {
 
     api.registerMcpTool({
       name: 'reels_product_video',
-      description: 'Generate 1..3 A/B/C product sales video variants (PAS/AIDA/BAB/UGC/Comparison) with optional CSV CTR/CVR/ROAS ranking',
+      description: 'Generate 1..3 A/B/C product sales video variants (from manual fields or SSRF-safe product URL) with optional CSV CTR/CVR/ROAS ranking and end-to-end MP4 video export',
       inputSchema: {
         type: 'object',
-        required: ['name'],
         properties: {
-          name: { type: 'string' },
+          name: { type: 'string', description: 'Product name (optional when url is provided)' },
+          url: { type: 'string', description: 'Optional public http/https product URL to auto-extract name, price, and benefits' },
           price: { type: 'string' },
           benefits: { type: 'string', description: 'Semicolon-separated product benefits' },
           cta: { type: 'string' },
@@ -2132,10 +2842,21 @@ export default {
           variants: { type: 'number', description: '1..3' },
           score_csv: { type: 'string', description: 'Optional path to metrics CSV' },
           out: { type: 'string', description: 'Optional output plan.json path' },
+          out_video: { type: 'string', description: 'Optional output MP4 video path for variants[0]' },
+          aspect: { type: 'string', description: '9:16 | 16:9' },
+          fps: { type: 'number', description: '24 | 30' },
+          max_scenes: { type: 'number', description: 'Optional slide count limit when rendering out_video' },
+          duration: { type: 'number', description: 'Optional target video duration in seconds' },
+          voiceover: { type: 'string', description: 'Optional voiceover audio path (.wav/.mp3)' },
+          tts: { type: 'boolean', description: 'Synthesize voiceover via TTS service when rendering out_video' },
+          voice: { type: 'string', description: 'Optional TTS voice name' },
+          dry_run: { type: 'boolean' },
         },
       },
       handler: (args = {}) => {
-        const flags = { name: args.name };
+        const flags = {};
+        if (args.name !== undefined) flags.name = String(args.name);
+        if (args.url) flags.url = String(args.url);
         if (args.price !== undefined) flags.price = String(args.price);
         if (args.benefits !== undefined) flags.benefits = String(args.benefits);
         if (args.cta !== undefined) flags.cta = String(args.cta);
@@ -2143,30 +2864,57 @@ export default {
         if (args.variants !== undefined) flags.variants = String(args.variants);
         if (args.score_csv) flags['score-csv'] = String(args.score_csv);
         if (args.out) flags.out = String(args.out);
+        if (args.out_video) flags['out-video'] = String(args.out_video);
+        if (args.aspect) flags.aspect = String(args.aspect);
+        if (args.fps !== undefined) flags.fps = String(args.fps);
+        if (args.max_scenes !== undefined) flags['max-scenes'] = String(args.max_scenes);
+        if (args.duration !== undefined) flags.duration = String(args.duration);
+        if (args.voiceover) flags.voiceover = String(args.voiceover);
+        if (args.tts) flags.tts = true;
+        if (args.voice) flags.voice = String(args.voice);
+        if (args.dry_run) flags['dry-run'] = true;
         return api.kernel.runCommand('product-video', [], flags);
       },
     });
 
     api.registerMcpTool({
       name: 'reels_doc_video',
-      description: 'Convert .txt/.md/.json or inline text into a prompt-injection-sanitized <source_data> video storyboard',
+      description: 'Convert .txt/.md/.json/.docx/.epub/.pdf, public URL, or inline text into a prompt-injection-sanitized <source_data> video storyboard and optional MP4 video',
       inputSchema: {
         type: 'object',
         properties: {
-          input: { type: 'string', description: 'Path to .txt, .md, or .json document' },
-          text: { type: 'string', description: 'Direct text content if input file is omitted' },
-          out: { type: 'string' },
+          input: { type: 'string', description: 'Path to .txt, .md, .json, .docx, .epub, or .pdf document' },
+          url: { type: 'string', description: 'Public http/https URL to extract article content (SSRF-guarded)' },
+          text: { type: 'string', description: 'Direct text content if input/url is omitted' },
+          out: { type: 'string', description: 'Optional output storyboard.json path' },
+          out_video: { type: 'string', description: 'Optional output MP4 video path' },
           max_scenes: { type: 'number' },
           lang: { type: 'string', description: 'vi | en' },
+          aspect: { type: 'string', description: '9:16 | 16:9' },
+          fps: { type: 'number', description: '24 | 30' },
+          duration: { type: 'number', description: 'Optional target video duration in seconds' },
+          voiceover: { type: 'string', description: 'Optional voiceover audio path (.wav/.mp3)' },
+          tts: { type: 'boolean', description: 'Synthesize voiceover via TTS service when rendering out_video' },
+          voice: { type: 'string', description: 'Optional TTS voice name' },
+          dry_run: { type: 'boolean' },
         },
       },
       handler: (args = {}) => {
         const flags = {};
         if (args.input) flags.input = String(args.input);
+        if (args.url) flags.url = String(args.url);
         if (args.text) flags.text = String(args.text);
         if (args.out) flags.out = String(args.out);
+        if (args.out_video) flags['out-video'] = String(args.out_video);
         if (args.max_scenes !== undefined) flags['max-scenes'] = String(args.max_scenes);
         if (args.lang) flags.lang = String(args.lang);
+        if (args.aspect) flags.aspect = String(args.aspect);
+        if (args.fps !== undefined) flags.fps = String(args.fps);
+        if (args.duration !== undefined) flags.duration = String(args.duration);
+        if (args.voiceover) flags.voiceover = String(args.voiceover);
+        if (args.tts) flags.tts = true;
+        if (args.voice) flags.voice = String(args.voice);
+        if (args.dry_run) flags['dry-run'] = true;
         return api.kernel.runCommand('doc-video', [], flags);
       },
     });
@@ -2202,7 +2950,7 @@ export default {
 
     api.registerMcpTool({
       name: 'reels_podcast_viz',
-      description: 'Render an FFmpeg showwaves or showfreqs audio visualizer MP4 video',
+      description: 'Render an FFmpeg audio visualizer MP4 video in 4 modes (waves, bars, radial, particles)',
       inputSchema: {
         type: 'object',
         required: ['audio', 'out'],
@@ -2210,7 +2958,7 @@ export default {
           audio: { type: 'string' },
           out: { type: 'string' },
           aspect: { type: 'string', description: '9:16 | 16:9' },
-          style: { type: 'string', description: 'waves | bars' },
+          style: { type: 'string', description: 'waves | bars | radial | particles' },
           color: { type: 'string', description: 'Hex color #RRGGBB' },
           bg: { type: 'string', description: 'Background hex color #RRGGBB' },
           fps: { type: 'number' },
@@ -2471,7 +3219,7 @@ export default {
                 '[0:a]aformat=sample_rates=48000:channel_layouts=stereo,asplit=2[vo_mix][vo_sc];' +
                   '[1:a]aformat=sample_rates=48000:channel_layouts=stereo,volume=-15dB[bed_low];' +
                   '[bed_low][vo_sc]sidechaincompress=threshold=0.04:ratio=5:attack=15:release=180[bed_duck];' +
-                  '[vo_mix][bed_duck]amix=inputs=2:duration=first:normalize=0,loudnorm=I=-14:TP=-1.5:LRA=11[aout]',
+                  '[vo_mix][bed_duck]amix=inputs=2:duration=first:normalize=0,highpass=f=45,alimiter=limit=0.84:attack=7:release=80:level=disabled,loudnorm=I=-14:TP=-1.5:LRA=11[aout]',
                 '-map', '[aout]',
                 '-c:a', 'pcm_s16le', '-ar', '48000', '-ac', '2',
                 mixedWav,

@@ -14,10 +14,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Portable GitHub-hosted runner (ubuntu-latest) keeps the MIT repository
-  # fork-safe and free of private/self-hosted infrastructure coupling.
   verify:
-    name: Node 22 + FFmpeg + Security Verification
+    name: Node 22 + FFmpeg + Python + Security Gate
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -29,21 +27,46 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Install FFmpeg and base fonts
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install system media tools (FFmpeg + librsvg)
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            ffmpeg \
-            fonts-dejavu-core
+          sudo apt-get install -y --no-install-recommends ffmpeg librsvg2-bin
           ffmpeg -version | head -n 1
+          rsvg-convert --version
+
+      - name: Install Python test tools
+        run: python3 -m pip install --quiet pytest pillow numpy
 
       - name: Doctor & Secret Scan
         run: |
           node bin/reels-studio.mjs doctor --json
           node bin/reels-studio.mjs secret-scan . --fail-on-hit --json
 
-      - name: Run Node.js Test Suite
-        run: npm test
+      - name: Run Node.js Test Suites & Ship-Readiness Hygiene Gate
+        run: |
+          node --test --test-concurrency=1 \
+            tests/reels-studio.test.mjs \
+            tests/v3-upgrade.test.mjs \
+            tests/v31-pro-features.test.mjs \
+            tests/v4-db-contract-ux.test.mjs \
+            tests/v41-templates-restyle.test.mjs \
+            tests/v41-aigen-lipsync-upscale.test.mjs \
+            tests/v41-quickstart-ux.test.mjs \
+            tests/v41-code-cinema-fframes.test.mjs \
+            tests/v41-security-p1-fixes.test.mjs \
+            tests/v42-agent-workflow-delivery.test.mjs
+
+      - name: Run Python Unit & BDD Acceptance Tests
+        run: |
+          PYTHONPATH=scripts python3 -m pytest \
+            tests/test_director3d_py.py \
+            docs/reels-studio-v42/tests/test_acceptance_reels_studio_v42.py \
+            -v
 
       - name: Verify npm pack manifest
         run: npm pack --dry-run

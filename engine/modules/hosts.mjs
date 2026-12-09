@@ -9,6 +9,7 @@ import { ReelsStudioError, ERROR_CODES } from '../core/errors.mjs';
 import { runCmd } from '../core/exec.mjs';
 import { REPO_ROOT, VERSION } from '../core/kernel.mjs';
 import { startStdioMcpServer } from '../core/mcp-server.mjs';
+import { installHosts as installUniversalHosts } from '../../scripts/install-hosts.mjs';
 import {
   atomicWriteFile,
   ensureContainedNonSymlink,
@@ -1002,6 +1003,27 @@ export default {
           `Unknown skills subcommand: "${action}"`,
           { hint: 'Use one of: ls, install, uninstall, show, save.' },
         );
+      },
+    });
+
+    api.registerCommand({
+      name: 'install-hosts',
+      summary: 'Install SKILL.md/Rule + safe MCP config across all 6 AI hosts (Claude, Codex, Antigravity, Cursor, OpenCode, VS Code)',
+      usage: 'reels-studio install-hosts [--host all|claude|codex|antigravity|cursor|opencode|vscode] [--dry-run] [--base-home <dir>]',
+      async run({ flags }) {
+        try {
+          return installUniversalHosts({
+            host: String(flags.host || 'all'),
+            dryRun: Boolean(flags['dry-run']),
+            baseHome: flags['base-home'] ? String(flags['base-home']) : undefined,
+          });
+        } catch (err) {
+          throw new ReelsStudioError(
+            ERROR_CODES.INPUT_INVALID,
+            err instanceof Error ? err.message : String(err),
+            { hint: 'Hỗ trợ: all, claude, codex, antigravity, cursor, opencode, vscode.' },
+          );
+        }
       },
     });
 

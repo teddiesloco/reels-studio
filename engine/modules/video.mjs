@@ -129,23 +129,45 @@ export async function measureLoudness(filePath, opts = {}) {
     );
   }
 
-  const rawI = String(raw.input_i).trim().toLowerCase();
+  const rawI = raw.input_i === undefined || raw.input_i === null ? '' : String(raw.input_i).trim().toLowerCase();
+  const rawTp = raw.input_tp === undefined || raw.input_tp === null ? '' : String(raw.input_tp).trim().toLowerCase();
   const parsedI = Number(raw.input_i);
-  const parsedTp = Number(raw.input_tp);
+  const parsedTp = rawTp !== '' ? Number(rawTp) : Number.NaN;
   const parsedLra = Number(raw.input_lra);
   const parsedThresh = Number(raw.input_thresh);
   const parsedOffset = Number(raw.target_offset);
 
-  // Only valid parsed JSON with "-inf" / non-finite input_i is treated as digital silence
-  if (rawI === '-inf' || !Number.isFinite(parsedI)) {
+  // Only valid "-inf" / "-infinity" input_i is treated as gated/silent; "NaN", "+inf", or invalid tokens MUST fail closed.
+  if (rawI === '-inf' || rawI === '-infinity') {
+    const tpInf = rawTp === '-inf' || rawTp === '-infinity';
+    const hasFiniteTp = !tpInf && rawTp !== '' && Number.isFinite(parsedTp);
+    if (!tpInf && rawTp !== '' && !hasFiniteTp) {
+      throw new ReelsStudioError(
+        ERROR_CODES.RENDER_FAILED,
+        `FFmpeg loudnorm emitted invalid non-finite input_tp: "${raw.input_tp}"`,
+        { exitCode: 1 },
+      );
+    }
     return {
       silent: true,
+      invalid: false,
+      i_inf: true,
       input_i: null,
-      input_tp: null,
-      input_lra: null,
-      input_thresh: null,
-      target_offset: null,
+      input_tp: hasFiniteTp ? parsedTp : null,
+      tp_inf: tpInf,
+      tp_missing: !tpInf && !hasFiniteTp,
+      input_lra: Number.isFinite(parsedLra) ? parsedLra : null,
+      input_thresh: Number.isFinite(parsedThresh) ? parsedThresh : null,
+      target_offset: Number.isFinite(parsedOffset) ? parsedOffset : null,
     };
+  }
+
+  if (!Number.isFinite(parsedI)) {
+    throw new ReelsStudioError(
+      ERROR_CODES.RENDER_FAILED,
+      `FFmpeg loudnorm emitted invalid non-finite input_i: "${raw.input_i}"`,
+      { exitCode: 1 },
+    );
   }
 
   if (!Number.isFinite(parsedTp) || !Number.isFinite(parsedThresh)) {
@@ -158,8 +180,12 @@ export async function measureLoudness(filePath, opts = {}) {
 
   return {
     silent: false,
+    invalid: false,
+    i_inf: false,
     input_i: parsedI,
     input_tp: parsedTp,
+    tp_inf: false,
+    tp_missing: false,
     input_lra: Number.isFinite(parsedLra) ? parsedLra : 0,
     input_thresh: parsedThresh,
     target_offset: Number.isFinite(parsedOffset) ? parsedOffset : 0,
@@ -745,9 +771,9 @@ export default {
             const fadeDur = Math.min(0.4, totalDur * 0.15);
             const fadeExpr = fadeDur > 0.05 ? `,afade=t=out:st=${Math.max(0, totalDur - fadeDur).toFixed(3)}:d=${fadeDur.toFixed(3)}` : '';
             if (mixInputs.length === 1) {
-              aFilters.push(`${mixInputs[0]}alimiter=limit=0.95${fadeExpr}[amix_out]`);
+              aFilters.push(`${mixInputs[0]}highpass=f=45,alimiter=limit=0.84:attack=7:release=80:level=disabled${fadeExpr}[amix_out]`);
             } else {
-              aFilters.push(`${mixInputs.join('')}amix=inputs=${mixInputs.length}:duration=first:normalize=0,alimiter=limit=0.95${fadeExpr}[amix_out]`);
+              aFilters.push(`${mixInputs.join('')}amix=inputs=${mixInputs.length}:duration=first:normalize=0,highpass=f=45,alimiter=limit=0.84:attack=7:release=80:level=disabled${fadeExpr}[amix_out]`);
             }
 
             await runCmd(

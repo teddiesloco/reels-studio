@@ -1,11 +1,11 @@
-// Reels Studio v3.0 — Dependency-Ordered Plugin Kernel (@zero-paywall = true)
+// Reels Studio v4.0 — Dependency-Ordered Plugin Kernel (@zero-paywall = true)
 
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfig } from './config.mjs';
 import { ReelsStudioError, ERROR_CODES } from './errors.mjs';
 
-export const VERSION = '3.0.0';
+export const VERSION = '4.2.0';
 export const ZERO_PAYWALL = true;
 export const ZERO_WATERMARK = true;
 
@@ -38,6 +38,21 @@ const BUILTIN_MODULE_FILES = [
   '../modules/pipelines.mjs',
   '../modules/agent-bridge.mjs',
   '../modules/tonal-sfx.mjs',
+  '../modules/director.mjs',
+  '../modules/footage-pro.mjs',
+  '../modules/mascot-host.mjs',
+  '../modules/ui-stage-kit.mjs',
+  '../modules/jetlag-repurpose.mjs',
+  '../modules/map-route.mjs',
+  '../modules/templates.mjs',
+  '../modules/tools-hub.mjs',
+  '../modules/director3d.mjs',
+  '../modules/papercraft.mjs',
+  '../modules/autoclip-vn.mjs',
+  '../modules/quickstart.mjs',
+  '../modules/code-cinema.mjs',
+  '../modules/edit-flow.mjs',
+  '../modules/delivery-tools.mjs',
 ];
 
 const BOOLEAN_FLAGS = new Set([
@@ -57,6 +72,34 @@ const BOOLEAN_FLAGS = new Set([
   'resume',
   'retry-failed',
   'auto-mask-corners',
+  'list-voices',
+  'allow-download',
+  'synth',
+  'face-track',
+  'caption-guard',
+  'no-cut-silence',
+  'webgl',
+  'no-bgm',
+  'no-blink',
+  'render',
+  'offline-only',
+  'force',
+  'report',
+  'empty-plates',
+  'depth-stills',
+  'clean',
+  'no-audio',
+  'loop',
+  'png-frames',
+  'no-brand-badge',
+  'include-deleted',
+  'tts',
+  'keep-svg',
+  'dedup',
+  'keep-pitch',
+  'save-default',
+  'ad-guides-read',
+  'snap-words',
 ]);
 
 export function parseCliArgs(argv) {

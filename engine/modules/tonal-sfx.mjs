@@ -1,5 +1,5 @@
 // Reels Studio v3.0 — Tonal Auto-SFX Engine (80% Waveform + 20% Visual · 24 Musical Keys · 10 Tonal DSP SFX)
-// Pure Node.js >= 20 ESM, zero external runtime dependencies, MIT Clean-Room (@zero-paywall = true, @zero-watermark = true)
+// Pure Node.js >= 20 ESM, zero external runtime dependencies, MIT License (@zero-paywall = true, @zero-watermark = true)
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -16,6 +16,11 @@ import {
   withSafeTempDir,
 } from '../core/paths.mjs';
 import { probeMedia } from './video.mjs';
+import {
+  assertDurationValue,
+  assertFpsRange,
+  assertRegularFileNoSymlink,
+} from './mascot-host.mjs';
 
 const SAMPLE_RATE = 48_000;
 const CHANNELS = 2;
@@ -79,11 +84,36 @@ export const TONAL_SFX_TYPES = Object.freeze([
 
 const TONAL_SFX_MAP = new Map(TONAL_SFX_TYPES.map((s) => [s.id, s]));
 
+export const UI_MICRO_SFX_TYPES = Object.freeze([
+  { id: 'ui-click', name_vi: 'Click chuột gọn sạch', category: 'interaction', default_dur: 0.08, lead_frames_default: 2 },
+  { id: 'ui-pop', name_vi: 'Pop hiện thẻ nổi', category: 'card', default_dur: 0.14, lead_frames_default: 2 },
+  { id: 'ui-reticle-lock', name_vi: 'Khóa khung ngắm dữ liệu', category: 'focus', default_dur: 0.16, lead_frames_default: 2 },
+  { id: 'ui-chapter-tick', name_vi: 'Gõ chuyển chương Header', category: 'chapter', default_dur: 0.11, lead_frames_default: 2 },
+  { id: 'ui-bookmark-snap', name_vi: 'Bấm nút Lưu lại', category: 'cta', default_dur: 0.18, lead_frames_default: 2 },
+  { id: 'ui-follow-chime', name_vi: 'Chuông Theo dõi kênh', category: 'cta', default_dur: 0.28, lead_frames_default: 2 },
+  { id: 'ui-keystroke', name_vi: 'Phím cơ Terminal', category: 'typing', default_dur: 0.06, lead_frames_default: 1 },
+  { id: 'ui-notify-ping', name_vi: 'Ping thông báo mới', category: 'alert', default_dur: 0.22, lead_frames_default: 2 },
+  { id: 'ui-whoosh-soft', name_vi: 'Lướt chuyển cảnh nhẹ', category: 'transition', default_dur: 0.24, lead_frames_default: 3 },
+  { id: 'ui-success-bell', name_vi: 'Chuông hoàn tất tác vụ', category: 'status', default_dur: 0.30, lead_frames_default: 2 },
+  { id: 'ui-toggle-on', name_vi: 'Gạt bật công tắc', category: 'control', default_dur: 0.12, lead_frames_default: 2 },
+  { id: 'ui-toggle-off', name_vi: 'Gạt tắt công tắc', category: 'control', default_dur: 0.12, lead_frames_default: 2 },
+  { id: 'ui-hover-tap', name_vi: 'Chạm nhẹ qua nút', category: 'interaction', default_dur: 0.07, lead_frames_default: 2 },
+  { id: 'ui-card-flip', name_vi: 'Lật thẻ giao diện', category: 'card', default_dur: 0.20, lead_frames_default: 2 },
+  { id: 'ui-scan-sweep', name_vi: 'Tia quét dòng bảng', category: 'focus', default_dur: 0.26, lead_frames_default: 2 },
+  { id: 'ui-badge-unlock', name_vi: 'Bật nhãn trạng thái', category: 'status', default_dur: 0.19, lead_frames_default: 2 },
+  { id: 'ui-error-thud', name_vi: 'Gạt bỏ tin nhắn nhiễu', category: 'alert', default_dur: 0.15, lead_frames_default: 2 },
+  { id: 'ui-countdown-beep', name_vi: 'Nhịp đếm quỹ đạo', category: 'rhythm', default_dur: 0.10, lead_frames_default: 2 },
+  { id: 'ui-slide-in', name_vi: 'Trượt bảng điều khiển', category: 'transition', default_dur: 0.22, lead_frames_default: 3 },
+  { id: 'ui-ripple-drop', name_vi: 'Sóng lan sau cú bấm', category: 'interaction', default_dur: 0.24, lead_frames_default: 2 },
+]);
+
+const UI_MICRO_SFX_MAP = new Map(UI_MICRO_SFX_TYPES.map((s) => [s.id, s]));
+
 export const TONAL_PRESETS = Object.freeze({
   wedding: Object.freeze({
     id: 'wedding',
     name_vi: 'Đám cưới & Phóng sự cảm xúc',
-    sfx_gain_db: -11,
+    sfx_gain_db: -15,
     min_gap_sec: 2.2,
     max_cues_per_min: 14,
     valley_sfx: 'tonal-swell',
@@ -94,7 +124,7 @@ export const TONAL_PRESETS = Object.freeze({
   podcast: Object.freeze({
     id: 'podcast',
     name_vi: 'Podcast & Chia sẻ chuyên gia',
-    sfx_gain_db: -14,
+    sfx_gain_db: -18,
     min_gap_sec: 2.8,
     max_cues_per_min: 10,
     valley_sfx: 'tonal-drone',
@@ -105,7 +135,7 @@ export const TONAL_PRESETS = Object.freeze({
   vlog: Object.freeze({
     id: 'vlog',
     name_vi: 'Vlog, Reels & TikTok nhịp nhanh',
-    sfx_gain_db: -9.5,
+    sfx_gain_db: -14,
     min_gap_sec: 1.5,
     max_cues_per_min: 22,
     valley_sfx: 'tonal-reverse',
@@ -116,7 +146,7 @@ export const TONAL_PRESETS = Object.freeze({
   cinematic: Object.freeze({
     id: 'cinematic',
     name_vi: 'Điện ảnh, Trailer & Bất động sản',
-    sfx_gain_db: -8.5,
+    sfx_gain_db: -13,
     min_gap_sec: 2.0,
     max_cues_per_min: 16,
     valley_sfx: 'tonal-riser',
@@ -127,7 +157,7 @@ export const TONAL_PRESETS = Object.freeze({
   sales: Object.freeze({
     id: 'sales',
     name_vi: 'Video bán hàng & Quảng cáo chuyển đổi',
-    sfx_gain_db: -9,
+    sfx_gain_db: -14,
     min_gap_sec: 1.6,
     max_cues_per_min: 20,
     valley_sfx: 'tonal-riser',
@@ -198,9 +228,16 @@ function encodeStereoWav(left, right, sampleRate = SAMPLE_RATE) {
   buf.writeUInt32LE(dataBytes, 40);
 
   let offset = 44;
+  // Soft saturation with -2.2 dBFS headroom + 8ms edge fade prevents digital clipping & click pops
+  const fadeSamples = Math.min(Math.floor(sampleRate * 0.008), Math.floor(numSamples / 4));
   for (let i = 0; i < numSamples; i++) {
-    const l = Math.tanh(left[i]);
-    const r = Math.tanh(right[i]);
+    let env = 1.0;
+    if (fadeSamples > 0) {
+      if (i < fadeSamples) env = i / fadeSamples;
+      else if (i >= numSamples - fadeSamples) env = (numSamples - 1 - i) / fadeSamples;
+    }
+    const l = Math.tanh(left[i] * 0.78) * 0.85 * env;
+    const r = Math.tanh(right[i] * 0.78) * 0.85 * env;
     buf.writeInt16LE(Math.max(-32767, Math.min(32767, Math.round(l * 32767))), offset);
     buf.writeInt16LE(Math.max(-32767, Math.min(32767, Math.round(r * 32767))), offset + 2);
     offset += 4;
@@ -894,13 +931,13 @@ export async function runTonalAuto({
       const inputIdx = i + 1;
       const delayMs = Math.max(0, Math.round(cue.start_sec * 1000));
       filterParts.push(
-        `[${inputIdx}:a]aformat=sample_rates=48000:channel_layouts=stereo,volume=${cue.gain_db}dB,adelay=${delayMs}|${delayMs}[sfx${inputIdx}]`,
+        `[${inputIdx}:a]aformat=sample_rates=48000:channel_layouts=stereo,highpass=f=130,lowpass=f=11000,volume=${cue.gain_db}dB,adelay=${delayMs}|${delayMs}[sfx${inputIdx}]`,
       );
       mixInputs.push(`[sfx${inputIdx}]`);
     }
 
     filterParts.push(
-      `${mixInputs.join('')}amix=inputs=${mixInputs.length}:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95[aout]`,
+      `${mixInputs.join('')}amix=inputs=${mixInputs.length}:duration=first:dropout_transition=0:normalize=0,highpass=f=45,lowpass=f=18500,alimiter=limit=0.84:attack=7:release=80:level=disabled[aout]`,
     );
 
     const stagedOut = path.join(tmpDir, path.basename(absOut));
@@ -958,6 +995,430 @@ export async function runTonalAuto({
   };
 }
 
+export function synthesizeUiSfxBuffers({ type = 'ui-click', duration, seed = 'uisfx-1' } = {}) {
+  const sfxDef = UI_MICRO_SFX_MAP.get(String(type || '').trim().toLowerCase());
+  if (!sfxDef) {
+    throw new ReelsStudioError(
+      ERROR_CODES.INPUT_INVALID,
+      `Unknown UI Micro-SFX type "${type}" (valid: ${UI_MICRO_SFX_TYPES.map((s) => s.id).join(', ')})`,
+    );
+  }
+  const dur = duration !== undefined && duration !== null
+    ? Math.max(0.04, Math.min(1.5, assertDurationValue(duration, { allowZero: false, max: 5, label: 'duration' })))
+    : sfxDef.default_dur;
+  const totalSamples = Math.round(dur * SAMPLE_RATE);
+  const left = new Float32Array(totalSamples);
+  const right = new Float32Array(totalSamples);
+  const rand = createPrng(`ui-sfx:${sfxDef.id}:${seed}`);
+
+  let lpState = 0;
+  let phaseA = 0;
+  let phaseB = 0;
+
+  for (let i = 0; i < totalSamples; i++) {
+    const t = i / SAMPLE_RATE;
+    const p = i / Math.max(1, totalSamples - 1);
+    const white = rand() * 2 - 1;
+    lpState = lpState * 0.82 + white * 0.18;
+
+    let sampleL = 0;
+    let sampleR = 0;
+
+    switch (sfxDef.id) {
+      case 'ui-click': {
+        const env = Math.exp(-t * 92) * Math.min(1, t / 0.002);
+        const f = 1480 - 920 * Math.pow(p, 0.45);
+        phaseA += (2 * Math.PI * f) / SAMPLE_RATE;
+        sampleL = (Math.sin(phaseA) * 0.65 + lpState * 0.35) * env;
+        sampleR = sampleL * 0.94;
+        break;
+      }
+      case 'ui-pop': {
+        const env = Math.exp(-t * 28) * Math.min(1, t / 0.004);
+        const f = 260 + 520 * (1 - Math.exp(-t * 55));
+        phaseA += (2 * Math.PI * f) / SAMPLE_RATE;
+        sampleL = Math.sin(phaseA) * 0.85 * env;
+        sampleR = Math.sin(phaseA * 1.004) * 0.85 * env;
+        break;
+      }
+      case 'ui-reticle-lock': {
+        const env = Math.exp(-t * 24) * Math.min(1, t / 0.003);
+        const f1 = t < dur * 0.45 ? 880 : 1320;
+        phaseA += (2 * Math.PI * f1) / SAMPLE_RATE;
+        sampleL = (Math.sin(phaseA) * 0.62 + Math.sin(phaseA * 2) * 0.16) * env;
+        sampleR = sampleL * 0.98;
+        break;
+      }
+      case 'ui-chapter-tick': {
+        const env = Math.exp(-t * 52) * Math.min(1, t / 0.002);
+        phaseA += (2 * Math.PI * 1050) / SAMPLE_RATE;
+        phaseB += (2 * Math.PI * 1580) / SAMPLE_RATE;
+        sampleL = (Math.sin(phaseA) * 0.55 + Math.sin(phaseB) * 0.22 + lpState * 0.20) * env;
+        sampleR = sampleL;
+        break;
+      }
+      case 'ui-bookmark-snap': {
+        const env = Math.exp(-t * 22) * Math.min(1, t / 0.003);
+        const f = 540 + 480 * Math.pow(p, 0.35);
+        phaseA += (2 * Math.PI * f) / SAMPLE_RATE;
+        phaseB += (2 * Math.PI * f * 1.5) / SAMPLE_RATE;
+        sampleL = (Math.sin(phaseA) * 0.65 + Math.sin(phaseB) * 0.25) * env;
+        sampleR = (Math.sin(phaseA + 0.18) * 0.65 + Math.sin(phaseB) * 0.25) * env;
+        break;
+      }
+      case 'ui-follow-chime': {
+        const env1 = Math.exp(-t * 14) * Math.min(1, t / 0.005);
+        const env2 = t > 0.08 ? Math.exp(-(t - 0.08) * 14) * Math.min(1, (t - 0.08) / 0.005) : 0;
+        phaseA += (2 * Math.PI * 659.25) / SAMPLE_RATE; // E5
+        phaseB += (2 * Math.PI * 987.77) / SAMPLE_RATE; // B5
+        sampleL = Math.sin(phaseA) * 0.45 * env1 + Math.sin(phaseB) * 0.45 * env2;
+        sampleR = Math.sin(phaseA + 0.12) * 0.45 * env1 + Math.sin(phaseB - 0.12) * 0.45 * env2;
+        break;
+      }
+      case 'ui-keystroke': {
+        const env = Math.exp(-t * 115) * Math.min(1, t / 0.0015);
+        const f = 1950 - 1100 * p;
+        phaseA += (2 * Math.PI * f) / SAMPLE_RATE;
+        sampleL = (Math.sin(phaseA) * 0.42 + lpState * 0.52) * env;
+        sampleR = sampleL * 0.92;
+        break;
+      }
+      case 'ui-notify-ping': {
+        const env = Math.exp(-t * 16) * Math.min(1, t / 0.004);
+        phaseA += (2 * Math.PI * 1046.5) / SAMPLE_RATE; // C6
+        phaseB += (2 * Math.PI * 1567.98) / SAMPLE_RATE; // G6
+        sampleL = (Math.sin(phaseA) * 0.6 + Math.sin(phaseB) * 0.25) * env;
+        sampleR = (Math.sin(phaseA + 0.2) * 0.6 + Math.sin(phaseB) * 0.25) * env;
+        break;
+      }
+      case 'ui-whoosh-soft': {
+        const bell = Math.sin(Math.PI * p);
+        const env = bell * bell;
+        const mod = 0.55 + 0.45 * Math.sin(Math.PI * p);
+        sampleL = lpState * env * mod * 0.95;
+        sampleR = (lpState * 0.82 + white * 0.05) * env * mod * 0.95;
+        break;
+      }
+      case 'ui-success-bell': {
+        const env = Math.exp(-t * 11) * Math.min(1, t / 0.004);
+        phaseA += (2 * Math.PI * 587.33) / SAMPLE_RATE; // D5
+        phaseB += (2 * Math.PI * 880.0) / SAMPLE_RATE;  // A5
+        const third = Math.sin(2 * Math.PI * 1174.66 * t);
+        sampleL = (Math.sin(phaseA) * 0.42 + Math.sin(phaseB) * 0.34 + third * 0.18) * env;
+        sampleR = (Math.sin(phaseA + 0.1) * 0.42 + Math.sin(phaseB - 0.1) * 0.34 + third * 0.18) * env;
+        break;
+      }
+      case 'ui-toggle-on': {
+        const env = Math.exp(-t * 36) * Math.min(1, t / 0.002);
+        const f = 520 + 420 * p;
+        phaseA += (2 * Math.PI * f) / SAMPLE_RATE;
+        sampleL = Math.sin(phaseA) * 0.72 * env;
+        sampleR = sampleL;
+        break;
+      }
+      case 'ui-toggle-off': {
+        const env = Math.exp(-t * 38) * Math.min(1, t / 0.002);
+        const f = 840 - 380 * p;
+        phaseA += (2 * Math.PI * f) / SAMPLE_RATE;
+        sampleL = Math.sin(phaseA) * 0.72 * env;
+        sampleR = sampleL;
+        break;
+      }
+      case 'ui-hover-tap': {
+        const env = Math.exp(-t * 95) * Math.min(1, t / 0.002);
+        phaseA += (2 * Math.PI * 1240) / SAMPLE_RATE;
+        sampleL = Math.sin(phaseA) * 0.55 * env;
+        sampleR = sampleL;
+        break;
+      }
+      case 'ui-card-flip': {
+        const env = Math.sin(Math.PI * p) * Math.exp(-t * 8);
+        const f = 340 + 280 * Math.sin(Math.PI * p);
+        phaseA += (2 * Math.PI * f) / SAMPLE_RATE;
+        sampleL = (Math.sin(phaseA) * 0.45 + lpState * 0.45) * env;
+        sampleR = (Math.sin(phaseA + 0.25) * 0.45 + lpState * 0.42) * env;
+        break;
+      }
+      case 'ui-scan-sweep': {
+        const env = Math.sin(Math.PI * p);
+        const f = 420 + 780 * p;
+        phaseA += (2 * Math.PI * f) / SAMPLE_RATE;
+        sampleL = (Math.sin(phaseA) * 0.52 + lpState * 0.18) * env;
+        sampleR = Math.sin(phaseA + 0.3 * p) * 0.52 * env;
+        break;
+      }
+      case 'ui-badge-unlock': {
+        const env = Math.exp(-t * 18) * Math.min(1, t / 0.003);
+        const f = t < dur * 0.4 ? 784 : 1174.66;
+        phaseA += (2 * Math.PI * f) / SAMPLE_RATE;
+        sampleL = (Math.sin(phaseA) * 0.62 + Math.sin(phaseA * 1.5) * 0.20) * env;
+        sampleR = sampleL;
+        break;
+      }
+      case 'ui-error-thud': {
+        const env = Math.exp(-t * 30) * Math.min(1, t / 0.002);
+        const f = 220 - 110 * p;
+        phaseA += (2 * Math.PI * f) / SAMPLE_RATE;
+        sampleL = (Math.sin(phaseA) * 0.72 + lpState * 0.20) * env;
+        sampleR = sampleL;
+        break;
+      }
+      case 'ui-countdown-beep': {
+        const env = Math.exp(-t * 42) * Math.min(1, t / 0.002);
+        phaseA += (2 * Math.PI * 987.77) / SAMPLE_RATE;
+        sampleL = Math.sin(phaseA) * 0.64 * env;
+        sampleR = sampleL;
+        break;
+      }
+      case 'ui-slide-in': {
+        const env = Math.sin(Math.PI * p) * Math.exp(-t * 6);
+        const f = 240 + 360 * p;
+        phaseA += (2 * Math.PI * f) / SAMPLE_RATE;
+        sampleL = (Math.sin(phaseA) * 0.35 + lpState * 0.55) * env;
+        sampleR = (Math.sin(phaseA + 0.15) * 0.35 + lpState * 0.55) * env;
+        break;
+      }
+      case 'ui-ripple-drop':
+      default: {
+        const env = Math.exp(-t * 16) * Math.min(1, t / 0.004);
+        const f = 440 + 460 * (1 - Math.exp(-t * 28));
+        phaseA += (2 * Math.PI * f) / SAMPLE_RATE;
+        sampleL = Math.sin(phaseA) * 0.72 * env;
+        sampleR = Math.sin(phaseA + 0.22) * 0.72 * env;
+        break;
+      }
+    }
+
+    left[i] = sampleL;
+    right[i] = sampleR;
+  }
+
+  return {
+    type: sfxDef.id,
+    name_vi: sfxDef.name_vi,
+    category: sfxDef.category,
+    duration_sec: Number(dur.toFixed(3)),
+    lead_frames_default: sfxDef.lead_frames_default,
+    wavBuffer: encodeStereoWav(left, right, SAMPLE_RATE),
+  };
+}
+
+export function synthesizeUiSfx({ type = 'ui-click', duration, seed = 'uisfx-1', outPath } = {}) {
+  if (!outPath) {
+    throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--out <sfx.wav> is required');
+  }
+  const absOut = guardNotOverwriteSource(outPath, []);
+  const built = synthesizeUiSfxBuffers({ type, duration, seed });
+  atomicWriteFile(absOut, built.wavBuffer);
+  return {
+    ok: true,
+    type: built.type,
+    name_vi: built.name_vi,
+    category: built.category,
+    duration_sec: built.duration_sec,
+    sample_rate: SAMPLE_RATE,
+    channels: CHANNELS,
+    out: absOut,
+    sha256: sha256File(absOut),
+    zero_watermark: ZERO_WATERMARK,
+    zero_paywall: ZERO_PAYWALL,
+  };
+}
+
+export function scheduleUiSfxEvents(events = [], { leadFrames = 2, fps = 30, defaultGainDb = -14 } = {}) {
+  if (!Array.isArray(events)) {
+    throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'UI SFX events must be an array');
+  }
+  const safeFps = assertFpsRange(fps);
+  if (typeof leadFrames === 'boolean' || leadFrames === null || leadFrames === undefined || String(leadFrames).trim() === '') {
+    throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Invalid leadFrames "${leadFrames}": expected integer 0..10`);
+  }
+  const safeLead = Number(leadFrames);
+  if (!Number.isInteger(safeLead) || safeLead < 0 || safeLead > 10) {
+    throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Invalid leadFrames "${leadFrames}": expected integer 0..10`);
+  }
+  const safeGainDb = Number(defaultGainDb);
+  if (typeof defaultGainDb === 'boolean' || !Number.isFinite(safeGainDb)) {
+    throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Invalid defaultGainDb "${defaultGainDb}"`);
+  }
+  const leadSec = safeLead / safeFps;
+
+  const scheduled = [];
+  for (let i = 0; i < events.length; i++) {
+    const ev = events[i];
+    if (!ev || typeof ev !== 'object' || Array.isArray(ev)) {
+      throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `UI SFX event at index ${i} must be an object`);
+    }
+    const type = String(ev.type || ev.kind || 'ui-click').trim().toLowerCase();
+    const def = UI_MICRO_SFX_MAP.get(type);
+    if (!def) {
+      throw new ReelsStudioError(
+        ERROR_CODES.INPUT_INVALID,
+        `Unknown UI SFX event type "${type}" at index ${i}`,
+      );
+    }
+    const eventSec = Number(ev.t ?? ev.time ?? ev.event_sec ?? 0);
+    if (!Number.isFinite(eventSec) || eventSec < 0) {
+      throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Invalid timestamp "${ev.t}" at event index ${i}`);
+    }
+    const evLead = ev.lead_frames !== undefined
+      ? (Number.isInteger(Number(ev.lead_frames)) && Number(ev.lead_frames) >= 0 && Number(ev.lead_frames) <= 10
+        ? Number(ev.lead_frames)
+        : (() => { throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Invalid event lead_frames at index ${i}`); })())
+      : safeLead;
+    const evLeadSec = evLead / safeFps;
+    const scheduledSec = Math.max(0, Number((eventSec - evLeadSec).toFixed(4)));
+    const gainDb = ev.gain_db !== undefined ? Number(ev.gain_db) : safeGainDb;
+    if (!Number.isFinite(gainDb)) {
+      throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Invalid event gain_db at index ${i}`);
+    }
+    const evDur = ev.duration !== undefined
+      ? Math.max(0.04, Math.min(1.5, assertDurationValue(ev.duration, { allowZero: false, max: 5, label: `events[${i}].duration` })))
+      : def.default_dur;
+    scheduled.push({
+      index: i + 1,
+      type: def.id,
+      event_sec: Number(eventSec.toFixed(4)),
+      scheduled_sec: scheduledSec,
+      lead_frames: evLead,
+      lead_ms: Number(((evLead / safeFps) * 1000).toFixed(1)),
+      duration_sec: evDur,
+      gain_db: gainDb,
+    });
+  }
+  scheduled.sort((a, b) => a.scheduled_sec - b.scheduled_sec);
+  return {
+    lead_frames: safeLead,
+    lead_ms: Number((leadSec * 1000).toFixed(1)),
+    fps: safeFps,
+    count: scheduled.length,
+    events: scheduled,
+  };
+}
+
+export async function applyUiSfx({
+  input,
+  events = [],
+  outPath,
+  leadFrames = 2,
+  fps = 30,
+  defaultGainDb = -14,
+  dryRun = false,
+  extraSources = [],
+} = {}) {
+  if (!input) {
+    throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '<input> media path is required');
+  }
+  const { abs: absInput } = assertRegularFileNoSymlink(input, 'Input media');
+
+  const plan = scheduleUiSfxEvents(events, { leadFrames, fps, defaultGainDb });
+  const media = await probeMedia(absInput);
+  const hasVideo = Boolean(media.videoStream);
+  const hasAudio = Boolean(media.audioStream);
+
+  if (dryRun) {
+    return {
+      ok: true,
+      dry_run: true,
+      input: absInput,
+      has_video: hasVideo,
+      has_audio: hasAudio,
+      duration_sec: media.duration,
+      ...plan,
+      zero_watermark: ZERO_WATERMARK,
+      zero_paywall: ZERO_PAYWALL,
+    };
+  }
+
+  if (!outPath) {
+    throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--out <out.mp4|wav> is required when not using --dry-run');
+  }
+  const allSources = [absInput, ...(extraSources || []).filter(Boolean).map((p) => path.resolve(p))];
+  const absOut = guardNotOverwriteSource(outPath, allSources);
+  const cueSheetPath = guardNotOverwriteSource(`${absOut}.ui-sfx.json`, [...allSources, absOut]);
+  const outExt = path.extname(absOut).toLowerCase();
+  const isAudioOnlyOut = outExt === '.wav' || outExt === '.mp3' || outExt === '.m4a' || !hasVideo;
+
+  await withSafeTempDir('reels-ui-sfx', async (tmpDir) => {
+    const ffArgs = ['-y', '-hide_banner', '-loglevel', 'error', '-i', absInput];
+    const filterParts = [];
+    const mixInputs = [];
+    let nextInputIdx = 1;
+
+    if (hasAudio) {
+      filterParts.push('[0:a]aformat=sample_rates=48000:channel_layouts=stereo[a0]');
+      mixInputs.push('[a0]');
+    } else {
+      const silWav = path.join(tmpDir, 'silence_base.wav');
+      const totalSamples = Math.max(1, Math.round(Math.max(0.5, media.duration || 2) * SAMPLE_RATE));
+      fs.writeFileSync(silWav, encodeStereoWav(new Float32Array(totalSamples), new Float32Array(totalSamples), SAMPLE_RATE));
+      ffArgs.push('-i', silWav);
+      filterParts.push(`[${nextInputIdx}:a]aformat=sample_rates=48000:channel_layouts=stereo[a0]`);
+      mixInputs.push('[a0]');
+      nextInputIdx++;
+    }
+
+    const typeCache = new Map();
+    for (let i = 0; i < plan.events.length; i++) {
+      const ev = plan.events[i];
+      let wavPath = typeCache.get(ev.type);
+      if (!wavPath) {
+        wavPath = path.join(tmpDir, `sfx_${ev.type}.wav`);
+        const built = synthesizeUiSfxBuffers({ type: ev.type, duration: ev.duration_sec, seed: `apply-${ev.type}` });
+        fs.writeFileSync(wavPath, built.wavBuffer);
+        typeCache.set(ev.type, wavPath);
+      }
+      ffArgs.push('-i', wavPath);
+      const inputIdx = nextInputIdx++;
+      const delayMs = Math.max(0, Math.round(ev.scheduled_sec * 1000));
+      filterParts.push(
+        `[${inputIdx}:a]aformat=sample_rates=48000:channel_layouts=stereo,volume=${ev.gain_db}dB,adelay=${delayMs}|${delayMs}[sfx${inputIdx}]`,
+      );
+      mixInputs.push(`[sfx${inputIdx}]`);
+    }
+
+    filterParts.push(
+      `${mixInputs.join('')}amix=inputs=${mixInputs.length}:duration=first:dropout_transition=0:normalize=0,highpass=f=45,lowpass=f=18500,alimiter=limit=0.84:attack=7:release=80:level=disabled[aout]`,
+    );
+
+    const stagedOut = path.join(tmpDir, path.basename(absOut));
+    ffArgs.push('-filter_complex', filterParts.join(';'));
+    if (isAudioOnlyOut) {
+      ffArgs.push('-map', '[aout]');
+      if (outExt === '.mp3') {
+        ffArgs.push('-c:a', 'libmp3lame', '-b:a', '192k');
+      } else if (outExt === '.m4a' || outExt === '.mp4') {
+        ffArgs.push('-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-movflags', '+faststart');
+      } else {
+        ffArgs.push('-c:a', 'pcm_s16le', '-ar', '48000', '-ac', '2');
+      }
+    } else {
+      ffArgs.push('-map', '0:v:0', '-map', '[aout]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-movflags', '+faststart');
+    }
+    ffArgs.push(stagedOut);
+
+    await runCmd('ffmpeg', ffArgs, { timeoutMs: 120_000, errorCode: ERROR_CODES.RENDER_FAILED });
+    publishStagedFile(stagedOut, absOut, { sources: allSources });
+  });
+
+  safeWriteText(cueSheetPath, `${JSON.stringify({ schema: 'reels-studio.ui-sfx.v1', input: absInput, output: absOut, ...plan }, null, 2)}\n`, {
+    sources: [...allSources, absOut],
+  });
+
+  return {
+    ok: true,
+    input: absInput,
+    out: absOut,
+    out_sha256: sha256File(absOut),
+    cue_sheet: cueSheetPath,
+    has_video: hasVideo,
+    duration_sec: media.duration,
+    ...plan,
+    zero_watermark: ZERO_WATERMARK,
+    zero_paywall: ZERO_PAYWALL,
+  };
+}
+
 export default {
   name: 'tonal-sfx',
   version: '3.0.0',
@@ -969,11 +1430,16 @@ export default {
       TONAL_KEYS,
       TONAL_SFX_TYPES,
       TONAL_PRESETS,
+      UI_MICRO_SFX_TYPES,
       normalizeMusicalKey,
       analyzePcmKeyAndWaveform,
       detectKeyAndWaveform,
       synthesizeTonalSfxBuffers,
       synthesizeTonalSfx,
+      synthesizeUiSfxBuffers,
+      synthesizeUiSfx,
+      scheduleUiSfxEvents,
+      applyUiSfx,
       planTonalAutoCues,
       runTonalAuto,
     });
@@ -1113,6 +1579,114 @@ export default {
         if (args.visual_weight !== undefined) flags['visual-weight'] = String(args.visual_weight);
         if (args.dry_run) flags['dry-run'] = true;
         return api.kernel.runCommand('tonal-auto', [String(args.input || '')], flags);
+      },
+    });
+
+    api.registerCommand({
+      name: 'ui-sfx',
+      summary: 'List, synthesize, or apply 20 copyright-free UI Micro-SFX (0-dep DSP, lead 2-3 frames before UI action)',
+      usage: 'reels-studio ui-sfx <ls | synth --type ui-click --out sfx.wav | apply <media> --events <events.json> --out <out.mp4|wav> [--lead-frames 2] [--fps 30] [--dry-run]>',
+      async run({ args, flags }) {
+        const sub = String(args[0] || (flags.type ? 'synth' : 'ls')).toLowerCase();
+        if (sub === 'ls' || sub === 'list') {
+          return {
+            action: 'ls',
+            count: UI_MICRO_SFX_TYPES.length,
+            sfx_types: UI_MICRO_SFX_TYPES,
+          };
+        }
+        if (sub === 'synth') {
+          return synthesizeUiSfx({
+            type: String(flags.type || args[1] || 'ui-click'),
+            duration: flags.duration !== undefined ? flags.duration : undefined,
+            seed: flags.seed ? String(flags.seed) : 'uisfx-1',
+            outPath: flags.out ? String(flags.out) : '',
+          });
+        }
+        if (sub === 'apply') {
+          const input = args[1] || (flags.input ? String(flags.input) : '');
+          let events = [];
+          let eventsSourcePath = '';
+          if (flags.events !== undefined) {
+            if (typeof flags.events === 'boolean' || !String(flags.events).trim()) {
+              throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--events requires a JSON string or file path');
+            }
+            const evArg = String(flags.events).trim();
+            let rawJson;
+            if (evArg.startsWith('[') || evArg.startsWith('{')) {
+              rawJson = evArg;
+            } else {
+              const { abs } = assertRegularFileNoSymlink(evArg, 'UI SFX events JSON');
+              eventsSourcePath = abs;
+              rawJson = fs.readFileSync(abs, 'utf8');
+            }
+            let parsed;
+            try {
+              parsed = JSON.parse(rawJson);
+            } catch {
+              throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Invalid JSON in --events: ${evArg}`);
+            }
+            if (Array.isArray(parsed)) {
+              events = parsed;
+            } else if (parsed && typeof parsed === 'object' && Array.isArray(parsed.events)) {
+              events = parsed.events;
+            } else {
+              throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--events JSON must be an array or { events: [...] }');
+            }
+          }
+          return applyUiSfx({
+            input,
+            events,
+            outPath: flags.out ? String(flags.out) : '',
+            leadFrames: flags['lead-frames'] !== undefined ? flags['lead-frames'] : 2,
+            fps: flags.fps !== undefined ? flags.fps : 30,
+            defaultGainDb: flags['sfx-gain'] !== undefined ? flags['sfx-gain'] : -14,
+            dryRun: Boolean(flags['dry-run']),
+            extraSources: eventsSourcePath ? [eventsSourcePath] : [],
+          });
+        }
+        throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Unknown ui-sfx subcommand "${sub}" (valid: ls, synth, apply)`);
+      },
+    });
+
+    api.registerMcpTool({
+      name: 'reels_ui_sfx',
+      description: 'List, synthesize, or schedule/apply 20 zero-dep UI Micro-SFX (ui-click, ui-pop, ui-reticle-lock, ui-chapter-tick, ui-bookmark-snap, ui-follow-chime...)',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          action: { type: 'string', description: 'ls | synth | apply' },
+          type: { type: 'string' },
+          input: { type: 'string' },
+          events: { type: 'array' },
+          lead_frames: { type: 'number' },
+          fps: { type: 'number' },
+          sfx_gain: { type: 'number' },
+          duration: { type: 'number' },
+          out: { type: 'string' },
+          dry_run: { type: 'boolean' },
+        },
+      },
+      handler: (args = {}) => {
+        const action = String(args.action || (args.input ? 'apply' : args.type ? 'synth' : 'ls')).toLowerCase();
+        if (action === 'ls') {
+          return api.kernel.runCommand('ui-sfx', ['ls'], {});
+        }
+        if (action === 'synth') {
+          const flags = { type: String(args.type || 'ui-click') };
+          if (args.duration !== undefined) flags.duration = String(args.duration);
+          if (args.out) flags.out = String(args.out);
+          return api.kernel.runCommand('ui-sfx', ['synth'], flags);
+        }
+        const flags = {};
+        if (args.input) flags.input = String(args.input);
+        if (Array.isArray(args.events)) flags.events = JSON.stringify(args.events);
+        if (args.lead_frames !== undefined) flags['lead-frames'] = String(args.lead_frames);
+        if (args.fps !== undefined) flags.fps = String(args.fps);
+        if (args.sfx_gain !== undefined) flags['sfx-gain'] = String(args.sfx_gain);
+        if (args.out) flags.out = String(args.out);
+        if (args.dry_run) flags['dry-run'] = true;
+        return api.kernel.runCommand('ui-sfx', ['apply'], flags);
       },
     });
   },

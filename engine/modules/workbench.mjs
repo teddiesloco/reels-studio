@@ -1,11 +1,14 @@
-// Reels Studio v3.0 — Workbench Module: Local Review Studio (strict 127.0.0.1 + timingSafeEqual + Host/Origin checks + Zero-Token Editor + Agent Dispatch)
+// Reels Studio v4.0 — Workbench Module: Local Review Studio (strict 127.0.0.1 + timingSafeEqual + Host/Origin checks + reels.db Persistence + Orphan Reaper + Hardware Profile + Zero-Token Editor + Agent Dispatch)
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { openReelsDb } from '../core/db.mjs';
 import { ReelsStudioError, ERROR_CODES } from '../core/errors.mjs';
+import { detectHardwareProfile } from '../core/hardware-profile.mjs';
+import { createOrphanReaper, formatUserError } from '../core/orphan-reaper.mjs';
 import { ensureContainedNonSymlink, ensureDirSafe, safeWriteText } from '../core/paths.mjs';
 import { getReviewStatus } from './quality.mjs';
 
@@ -154,7 +157,52 @@ function resolveProjectFile(absProj, filename) {
   return { name, full };
 }
 
-export async function createStudioServer({ projectDir, port = STUDIO_DEFAULT_PORT, token, kernel = null } = {}) {
+function taskRowToJob(row) {
+  const payload = row.payload && typeof row.payload === 'object' ? row.payload : {};
+  const statusMap = {
+    queued: 'queued',
+    running: 'running',
+    done: 'done',
+    failed: 'error',
+    canceled: 'canceled',
+    interrupted: 'interrupted',
+  };
+  return {
+    id: row.id,
+    project_id: row.project_id || null,
+    action: row.job_type,
+    status: statusMap[row.state] || row.state,
+    state: row.state,
+    progress_pct: Number(row.progress_pct ?? 0),
+    attempts: Number(row.attempts ?? 0),
+    pid: row.pid ?? null,
+    queued_at: row.created_at,
+    started_at: payload.started_at || row.created_at,
+    finished_at: payload.finished_at || (['done', 'failed', 'canceled', 'interrupted'].includes(row.state) ? row.updated_at : null),
+    output_file: payload.output_file || null,
+    summary: payload.summary || row.error_user || row.job_type,
+    error: row.error_user || null,
+    error_user: row.error_user || null,
+    fix_step: payload.fix_step || null,
+    stderr_tail: row.stderr_tail || null,
+    result: payload.result ?? null,
+  };
+}
+
+function jobStatusToTaskState(status) {
+  if (status === 'error') return 'failed';
+  if (['queued', 'running', 'done', 'failed', 'canceled', 'interrupted'].includes(status)) return status;
+  return 'queued';
+}
+
+export async function createStudioServer({
+  projectDir,
+  port = STUDIO_DEFAULT_PORT,
+  token,
+  kernel = null,
+  dbPath = null,
+  forceJsonFallback = false,
+} = {}) {
   if (!projectDir) {
     throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--project <dir> is required');
   }
@@ -162,15 +210,124 @@ export async function createStudioServer({ projectDir, port = STUDIO_DEFAULT_POR
   if (!fs.existsSync(absProj) || !fs.statSync(absProj).isDirectory()) {
     throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Project directory not found: ${projectDir}`);
   }
-  const sessionToken = token || crypto.randomBytes(24).toString('hex');
+  const envToken = typeof process.env.REELS_STUDIO_TOKEN === 'string' && process.env.REELS_STUDIO_TOKEN.trim().length >= 16
+    ? process.env.REELS_STUDIO_TOKEN.trim()
+    : null;
+  const sessionToken = token || envToken || crypto.randomBytes(24).toString('hex');
+
+  const db = openReelsDb({ projectDir: absProj, dbPath: dbPath || undefined, forceJsonFallback });
+  const defaultProjectId = `prj-${crypto.createHash('sha1').update(absProj).digest('hex').slice(0, 12)}`;
+  db.upsertProject({
+    id: defaultProjectId,
+    title: path.basename(absProj) || 'Reels Studio Project',
+    source_type: 'file',
+    source_path: absProj,
+    aspect: '9:16',
+    status: 'ready',
+  });
+  for (const m of listProjectMedia(absProj)) {
+    const assetId = `ast-${crypto.createHash('sha1').update(`${defaultProjectId}:${m.name}`).digest('hex').slice(0, 12)}`;
+    db.upsertMediaAsset({
+      id: assetId,
+      project_id: defaultProjectId,
+      role: /\.(wav|mp3)$/i.test(m.name) ? 'voice' : (/\.(jpg|jpeg|png)$/i.test(m.name) ? 'thumb' : 'source'),
+      path: path.join(absProj, m.name),
+      size_bytes: m.size_bytes,
+      meta: { filename: m.name },
+    });
+  }
+
+  const reaper = createOrphanReaper({ db });
+  const startupRecovery = await reaper.reapFromDb({
+    markState: 'interrupted',
+    reason: 'Phiên trước đã dừng đột ngột khi tác vụ đang chạy. Vui lòng chạy lại tác vụ này.',
+  });
+  const hardwareProfile = detectHardwareProfile({ probeFfmpeg: true });
 
   let actualPort = port;
   const recentJobs = [];
+  const jobStore = new Map();
+  const asyncQueue = [];
+  const sseClients = new Map();
+  let activeAsyncWorkers = 0;
+  const MAX_ASYNC_CONCURRENCY = 1;
   let cachedDoctor = null;
 
+  for (const row of db.listRenderTasks({ limit: 40 })) {
+    const hydrated = taskRowToJob(row);
+    recentJobs.push(hydrated);
+    jobStore.set(hydrated.id, hydrated);
+  }
+
+  const syncJobToDb = (entry) => {
+    if (!entry || !entry.id) return null;
+    const state = jobStatusToTaskState(entry.state || entry.status);
+    entry.state = state;
+    const progress = entry.progress_pct !== undefined
+      ? entry.progress_pct
+      : (state === 'done' ? 100 : (state === 'running' ? 25 : 0));
+    entry.progress_pct = progress;
+    const payload = {
+      summary: entry.summary || '',
+      output_file: entry.output_file || null,
+      started_at: entry.started_at || null,
+      finished_at: entry.finished_at || null,
+      fix_step: entry.fix_step || null,
+    };
+    const existing = db.getRenderTask(entry.id);
+    if (!existing) {
+      return db.createRenderTask({
+        id: entry.id,
+        project_id: entry.project_id || defaultProjectId,
+        job_type: entry.action || 'studio-job',
+        payload,
+        state,
+        progress_pct: progress,
+        attempts: entry.attempts ?? (state === 'running' ? 1 : 0),
+        pid: entry.pid ?? null,
+        error_user: entry.error_user || entry.error || null,
+        stderr_tail: entry.stderr_tail || null,
+      });
+    }
+    return db.updateRenderTask(entry.id, {
+      payload,
+      state,
+      progress_pct: progress,
+      attempts: entry.attempts ?? existing.attempts,
+      pid: entry.pid !== undefined ? entry.pid : existing.pid,
+      error_user: entry.error_user ?? entry.error ?? existing.error_user,
+      stderr_tail: entry.stderr_tail ?? existing.stderr_tail,
+    });
+  };
+
   const pushJob = (entry) => {
+    const idx = recentJobs.findIndex((j) => j.id === entry.id);
+    if (idx >= 0) recentJobs.splice(idx, 1);
     recentJobs.unshift(entry);
-    if (recentJobs.length > 20) recentJobs.length = 20;
+    if (recentJobs.length > 40) recentJobs.length = 40;
+    if (entry && entry.id) jobStore.set(entry.id, entry);
+    syncJobToDb(entry);
+  };
+
+  const emitJobEvent = (job) => {
+    syncJobToDb(job);
+    const clients = sseClients.get(job.id);
+    if (!clients || !clients.size) return;
+    const payload = `event: job\ndata: ${JSON.stringify(job)}\n\n`;
+    for (const c of [...clients]) {
+      try {
+        c.res.write(payload);
+        if (['done', 'error', 'canceled', 'interrupted'].includes(job.status)) {
+          clearInterval(c.heartbeat);
+          c.res.end();
+          clients.delete(c);
+        }
+      } catch {
+        clearInterval(c.heartbeat);
+        clients.delete(c);
+      }
+    }
+    if (!clients.size) sseClients.delete(job.id);
   };
 
   const sendJson = (res, statusCode, payload, extraHeaders = {}) => {
@@ -277,16 +434,130 @@ export async function createStudioServer({ projectDir, port = STUDIO_DEFAULT_POR
         } catch {}
         return sendJson(res, 200, {
           ok: true,
-          version: kernel?.version || '3.0.0',
+          version: kernel?.version || '4.0.0',
           project: absProj,
           project_name: path.basename(absProj),
+          default_project_id: defaultProjectId,
+          db_backend: db.backend,
+          hardware_profile: hardwareProfile,
           host: STUDIO_BIND_HOST,
           port: actualPort,
           gates: review.gates,
           media,
           comments,
           jobs: recentJobs,
+          tasks: db.listRenderTasks({ limit: 30 }),
+          recovered_tasks: startupRecovery.tasks,
           live_params: liveParams,
+        });
+      }
+
+      if (req.method === 'GET' && urlObj.pathname === '/api/projects') {
+        const includeDeleted = urlObj.searchParams.get('include_deleted') === '1' || urlObj.searchParams.get('include_deleted') === 'true';
+        return sendJson(res, 200, {
+          ok: true,
+          default_project_id: defaultProjectId,
+          db_backend: db.backend,
+          projects: db.listProjects({ includeDeleted }),
+        });
+      }
+
+      if (req.method === 'POST' && urlObj.pathname === '/api/projects') {
+        const body = await readJsonBody(req);
+        const title = typeof body.title === 'string' && body.title.trim() ? body.title.trim().slice(0, 160) : '';
+        if (!title) {
+          return sendJson(res, 400, { ok: false, error: { code: ERROR_CODES.INPUT_INVALID, message: 'title is required' } });
+        }
+        const created = db.upsertProject({
+          id: typeof body.id === 'string' && body.id.trim() ? body.id.trim() : undefined,
+          title,
+          source_type: body.source_type === 'url' ? 'url' : 'file',
+          source_path: typeof body.source_path === 'string' ? body.source_path : absProj,
+          duration_sec: Number(body.duration_sec || 0) || 0,
+          aspect: ['9:16', '16:9', '1:1', '4:5'].includes(body.aspect) ? body.aspect : '9:16',
+          status: typeof body.status === 'string' && body.status.trim() ? body.status.trim() : 'ready',
+        });
+        return sendJson(res, 201, { ok: true, project: created });
+      }
+
+      if (req.method === 'DELETE' && urlObj.pathname.startsWith('/api/projects/')) {
+        const projectId = decodeURIComponent(urlObj.pathname.slice('/api/projects/'.length));
+        const deleted = db.softDeleteProject(projectId);
+        if (!deleted) {
+          return sendJson(res, 404, { ok: false, error: { code: ERROR_CODES.SOURCE_INVALID, message: `Project not found: ${projectId}` } });
+        }
+        return sendJson(res, 200, { ok: true, project: deleted });
+      }
+
+      if (req.method === 'GET' && urlObj.pathname.startsWith('/api/projects/') && urlObj.pathname.endsWith('/clips')) {
+        const rawId = urlObj.pathname.slice('/api/projects/'.length, -'/clips'.length);
+        const projectId = decodeURIComponent(rawId);
+        const project = db.getProject(projectId, { includeDeleted: true });
+        if (!project) {
+          return sendJson(res, 404, { ok: false, error: { code: ERROR_CODES.SOURCE_INVALID, message: `Project not found: ${projectId}` } });
+        }
+        const collectionId = urlObj.searchParams.get('collection_id') || null;
+        const statusFilter = urlObj.searchParams.get('status') || null;
+        return sendJson(res, 200, {
+          ok: true,
+          project_id: projectId,
+          project,
+          clips: db.listClipJobs(projectId, { collectionId, status: statusFilter }),
+        });
+      }
+
+      if (req.method === 'GET' && urlObj.pathname === '/api/tasks') {
+        const projectId = urlObj.searchParams.get('project_id') || null;
+        const stateFilter = urlObj.searchParams.get('state') || null;
+        return sendJson(res, 200, {
+          ok: true,
+          db_backend: db.backend,
+          recovered_on_boot: startupRecovery,
+          tasks: db.listRenderTasks({ projectId, state: stateFilter, limit: 50 }),
+        });
+      }
+
+      if (req.method === 'POST' && urlObj.pathname.startsWith('/api/tasks/') && urlObj.pathname.endsWith('/cancel')) {
+        const rawId = urlObj.pathname.slice('/api/tasks/'.length, -'/cancel'.length);
+        const taskId = decodeURIComponent(rawId);
+        const body = await readJsonBody(req);
+        const reason = typeof body.reason === 'string' && body.reason.trim()
+          ? body.reason.trim().slice(0, 200)
+          : 'Người dùng đã hủy tác vụ';
+
+        // Remove if still pending in async queue
+        const qIdx = asyncQueue.findIndex((item) => item.job.id === taskId);
+        if (qIdx >= 0) {
+          asyncQueue.splice(qIdx, 1);
+        }
+
+        const existingJob = jobStore.get(taskId);
+        const existingTask = db.getRenderTask(taskId);
+        if (!existingJob && !existingTask) {
+          return sendJson(res, 404, {
+            ok: false,
+            error: { code: ERROR_CODES.SOURCE_INVALID, message: `Task not found: ${taskId}` },
+          });
+        }
+
+        const cancelOut = await reaper.cancelTask(taskId, reason);
+        const updatedTask = cancelOut.task || db.cancelRenderTask(taskId, reason);
+        if (existingJob) {
+          existingJob.status = 'canceled';
+          existingJob.state = 'canceled';
+          existingJob.finished_at = new Date().toISOString();
+          existingJob.error_user = reason;
+          existingJob.error = reason;
+          existingJob.summary = reason;
+          emitJobEvent(existingJob);
+        }
+        return sendJson(res, 200, {
+          ok: true,
+          task_id: taskId,
+          state: 'canceled',
+          killed_pid: cancelOut.killedPid,
+          task: updatedTask,
+          job: existingJob || (updatedTask ? taskRowToJob(updatedTask) : null),
         });
       }
 
@@ -304,6 +575,7 @@ export async function createStudioServer({ projectDir, port = STUDIO_DEFAULT_POR
         let budgetInfo = null;
         let tonalPresets = [];
         let tonalSfxTypes = [];
+        let director3dGuides = [];
         if (kernel) {
           try {
             const cRes = await kernel.runCommand('concept', ['ls'], {});
@@ -348,6 +620,10 @@ export async function createStudioServer({ projectDir, port = STUDIO_DEFAULT_POR
               tonalSfxTypes = Array.isArray(tonalSvc.TONAL_SFX_TYPES) ? tonalSvc.TONAL_SFX_TYPES : [];
             }
           } catch {}
+          try {
+            const d3 = await kernel.runCommand('director3d', ['guides', 'ls'], {});
+            director3dGuides = d3.guides || [];
+          } catch {}
           if (!cachedDoctor) {
             try {
               cachedDoctor = await kernel.runCommand('doctor', [], {});
@@ -356,8 +632,13 @@ export async function createStudioServer({ projectDir, port = STUDIO_DEFAULT_POR
         }
         return sendJson(res, 200, {
           ok: true,
-          version: kernel?.version || '3.0.0',
-          workspaces_count: 17,
+          version: kernel?.version || '4.0.0',
+          workspaces_count: 18,
+          default_project_id: defaultProjectId,
+          db_backend: db.backend,
+          hardware_profile: hardwareProfile,
+          recovered_on_boot: startupRecovery.recoveredCount,
+          async_queue: { max_concurrency: MAX_ASYNC_CONCURRENCY, active: activeAsyncWorkers, queued: asyncQueue.length },
           plugins: kernel?.plugins || [],
           concepts,
           marketing_kits: marketingKits,
@@ -369,6 +650,7 @@ export async function createStudioServer({ projectDir, port = STUDIO_DEFAULT_POR
           color_themes: colorThemes,
           tonal_presets: tonalPresets,
           tonal_sfx_types: tonalSfxTypes,
+          director3d_guides: director3dGuides,
           agent_status: agentStatus,
           vault_status: vaultStatus,
           budget: budgetInfo,
@@ -418,8 +700,11 @@ export async function createStudioServer({ projectDir, port = STUDIO_DEFAULT_POR
         try {
           const result = await kernel.runCommand('theme-swap', [], flagsObj);
           job.status = 'done';
+          job.state = 'done';
+          job.progress_pct = 100;
           job.finished_at = new Date().toISOString();
           job.summary = `Zero-Token Theme ${result.theme || flagsObj.theme || 'custom'} (0 token)`;
+          syncJobToDb(job);
           return sendJson(res, 200, {
             ok: true,
             tokens_used: 0,
@@ -428,9 +713,15 @@ export async function createStudioServer({ projectDir, port = STUDIO_DEFAULT_POR
             result,
           });
         } catch (err) {
+          const uErr = formatUserError(err);
           job.status = 'error';
+          job.state = 'failed';
           job.finished_at = new Date().toISOString();
-          job.summary = err instanceof Error ? err.message : String(err);
+          job.error_user = uErr.error_user;
+          job.fix_step = uErr.fix_step;
+          job.stderr_tail = uErr.stderr_tail;
+          job.summary = uErr.error_user;
+          syncJobToDb(job);
           throw err;
         }
       }
@@ -444,7 +735,21 @@ export async function createStudioServer({ projectDir, port = STUDIO_DEFAULT_POR
         }
         const body = await readJsonBody(req);
         const agent = typeof body.agent === 'string' && body.agent.trim() ? body.agent.trim() : 'auto';
-        const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
+        let prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
+        const commentId = typeof body.comment_id === 'string' && body.comment_id.trim() ? body.comment_id.trim() : null;
+        let linkedComment = null;
+        if (commentId) {
+          const allComments = loadProjectComments(absProj);
+          linkedComment = allComments.find((c) => c.id === commentId) || null;
+          if (!prompt && linkedComment) {
+            const coordPart =
+              typeof linkedComment.x_pct === 'number' && typeof linkedComment.y_pct === 'number'
+                ? ` tại tọa độ khung hình (x=${linkedComment.x_pct}%, y=${linkedComment.y_pct}%)`
+                : '';
+            const filePart = linkedComment.file ? ` trong tệp ${linkedComment.file}` : '';
+            prompt = `Sửa ghim #${linkedComment.id}${filePart} ở mốc ${linkedComment.time_sec}s${coordPart}: "${linkedComment.text}". Render lại và kiểm định QC.`;
+          }
+        }
         if (!prompt) {
           throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'Cần nhập lệnh prompt cho Agent');
         }
@@ -469,16 +774,326 @@ export async function createStudioServer({ projectDir, port = STUDIO_DEFAULT_POR
             'timeout-sec': String(timeoutSec),
             ...(dryRun ? { 'dry-run': true } : {}),
           });
+          if (linkedComment) {
+            const refreshed = loadProjectComments(absProj);
+            const target = refreshed.find((c) => c.id === linkedComment.id);
+            if (target) {
+              target.last_dispatched_at = new Date().toISOString();
+              target.last_dispatch_agent = result.agent || agent;
+              saveProjectComments(absProj, refreshed);
+            }
+          }
           job.status = 'done';
+          job.state = 'done';
+          job.progress_pct = 100;
           job.finished_at = new Date().toISOString();
-          job.summary = `Agent ${result.agent || agent}${dryRun ? ' (dry-run)' : ''}`;
-          return sendJson(res, 200, { ok: true, job, result });
+          job.summary = `Agent ${result.agent || agent}${linkedComment ? ` · ghim #${linkedComment.id}` : ''}${dryRun ? ' (dry-run)' : ''}`;
+          syncJobToDb(job);
+          return sendJson(res, 200, { ok: true, job, result, comment_id: linkedComment?.id || null });
         } catch (err) {
+          const uErr = formatUserError(err);
           job.status = 'error';
+          job.state = 'failed';
           job.finished_at = new Date().toISOString();
-          job.summary = err instanceof Error ? err.message : String(err);
+          job.error_user = uErr.error_user;
+          job.fix_step = uErr.fix_step;
+          job.stderr_tail = uErr.stderr_tail;
+          job.summary = uErr.error_user;
+          syncJobToDb(job);
           throw err;
         }
+      }
+
+      const runStudioAction = async (action, p, job) => {
+        const stamp = crypto.randomBytes(2).toString('hex');
+        let result;
+        if (action === 'director3d-init') {
+          const folder = sanitizeSlug(p.dir || p.title || 'series-3d', 'series-3d');
+          const outDir = ensureContainedNonSymlink(folder, absProj);
+          result = await kernel.runCommand('director3d', ['init', outDir], {
+            title: typeof p.title === 'string' && p.title.trim() ? p.title.trim() : folder,
+            ratio: typeof p.ratio === 'string' && p.ratio.trim() ? p.ratio.trim() : '9:16',
+            media: ['photoreal', 'anime2d', 'cg3d'].includes(p.media) ? p.media : 'photoreal',
+            episodes: String(Math.max(1, Math.min(50, Number(p.episodes ?? 5) || 5))),
+            duration: String(Math.max(10, Math.min(600, Number(p.duration ?? 60) || 60))),
+            ...(p.force ? { force: true } : {}),
+          });
+          job.summary = `Director 3D init ${folder} (${result.created_count} files)`;
+          return result;
+        }
+        if (action === 'director3d-timing') {
+          const lines = Array.isArray(p.lines) ? p.lines.map(String) : [];
+          const flagsObj = { mode: p.mode === 'slow' ? 'slow' : 'normal' };
+          if (typeof p.file === 'string' && p.file.trim()) {
+            flagsObj.file = ensureContainedNonSymlink(p.file.trim(), absProj);
+          }
+          if (p.duration !== undefined) flagsObj.duration = String(Number(p.duration));
+          if (p.max_duration !== undefined) flagsObj['max-duration'] = String(Number(p.max_duration));
+          if (p.seconds !== undefined) flagsObj.seconds = String(Number(p.seconds));
+          result = await kernel.runCommand('director3d', ['timing', ...lines], flagsObj);
+          job.summary = `Director 3D timing (${result.passed ? 'PASS' : 'CHECK'})`;
+          return result;
+        }
+        if (action === 'director3d-compile') {
+          const sbPath = ensureContainedNonSymlink(String(p.storyboard || '').trim(), absProj);
+          const outName = `scene-${sanitizeSlug(p.segment || 'previs', 'previs')}-${stamp}.json`;
+          const outPath = ensureContainedNonSymlink(outName, absProj);
+          const flagsObj = {
+            out: outPath,
+            fps: String(Math.max(1, Math.min(60, Number(p.fps ?? 24) || 24))),
+            'short-side': String(Math.max(240, Math.min(1080, Number(p.short_side ?? 480) || 480))),
+          };
+          if (typeof p.segment === 'string' && p.segment.trim()) flagsObj.segment = p.segment.trim();
+          if (typeof p.existing_scene === 'string' && p.existing_scene.trim()) {
+            flagsObj['existing-scene'] = ensureContainedNonSymlink(p.existing_scene.trim(), absProj);
+          }
+          result = await kernel.runCommand('director3d', ['compile', sbPath], flagsObj);
+          job.output_file = outName;
+          job.summary = `Director 3D compile ${result.shots_count} shots -> ${outName}`;
+          return result;
+        }
+        if (action === 'director3d-audit') {
+          const scPath = ensureContainedNonSymlink(String(p.scene || '').trim(), absProj);
+          result = await kernel.runCommand('director3d', ['audit', scPath], {});
+          job.summary = `Director 3D 180° audit: ${result.passed ? 'PASS' : 'WARN/FAIL'} (${(result.axis_swaps || []).length} swaps)`;
+          return result;
+        }
+        if (action === 'director3d-render') {
+          const scPath = ensureContainedNonSymlink(String(p.scene || '').trim(), absProj);
+          const flagsObj = {
+            backend: p.backend === 'blender' ? 'blender' : 'threejs',
+            'gl-backend': ['auto', 'metal', 'llvmpipe', 'swiftshader'].includes(p.gl_backend) ? p.gl_backend : 'auto',
+            pass: ['beauty', 'depth', 'normal'].includes(p.pass) ? p.pass : 'beauty',
+            ...(p.report ? { report: true } : {}),
+            ...(p.clean ? { clean: true } : {}),
+            ...(p.empty_plates ? { 'empty-plates': true } : {}),
+            ...(p.depth_stills ? { 'depth-stills': true } : {}),
+          };
+          const outName = p.out_type === 'mp4'
+            ? `previs-${stamp}.mp4`
+            : (p.out_type === 'sheet' ? `previs-sheet-${stamp}.png` : `previs-viewer-${stamp}.html`);
+          const outPath = ensureContainedNonSymlink(outName, absProj);
+          if (p.out_type === 'mp4') flagsObj.out = outPath;
+          else if (p.out_type === 'sheet') flagsObj.sheet = outPath;
+          else flagsObj.html = outPath;
+          if (p.fps !== undefined) flagsObj.fps = String(Math.max(1, Math.min(60, Number(p.fps) || 24)));
+          result = await kernel.runCommand('director3d', ['render', scPath], flagsObj);
+          job.output_file = outName;
+          job.summary = `Director 3D render (${flagsObj.pass}) -> ${outName}`;
+          return result;
+        }
+        if (action === 'director3d-guides') {
+          result = await kernel.runCommand('director3d', p.id ? ['guides', 'show', String(p.id)] : ['guides', 'ls'], {});
+          job.summary = `Director 3D guides (${p.id || 'list'})`;
+          return result;
+        }
+        if (action === 'autoclip-vn') {
+          const src = resolveProjectFile(absProj, p.file);
+          const base = sanitizeSlug(path.parse(src.name).name, 'autoclip');
+          const outDir = ensureContainedNonSymlink(path.join('studio-out', `autoclip-${base}-${stamp}`), absProj);
+          const acSvc = kernel.getService('autoclip-vn');
+          const subsFull = typeof p.subs === 'string' && p.subs.trim()
+            ? resolveProjectFile(absProj, p.subs.trim()).full
+            : null;
+          if (acSvc && typeof acSvc.runAutoclipVn === 'function') {
+            result = await acSvc.runAutoclipVn({
+              videoPath: src.full,
+              outDir,
+              top: Math.max(1, Math.min(8, Number.parseInt(String(p.top ?? 3), 10) || 3)),
+              clipSec: Math.max(3, Math.min(90, Number(p.clip_sec ?? 20) || 20)),
+              aspect: ['9:16', '16:9', '1:1', '4:5'].includes(p.aspect) ? p.aspect : '9:16',
+              fitMode: ['crop', 'blur', 'split'].includes(p.fit_mode) ? p.fit_mode : 'crop',
+              captionStyle: ['karaoke', 'hormozi', 'editorial', 'clean'].includes(p.caption_style) ? p.caption_style : 'karaoke',
+              subsPath: subsFull,
+              cutSilence: !Boolean(p.no_cut_silence),
+              exportCapcut: Boolean(p.capcut),
+              dryRun: Boolean(p.dry_run),
+              title: typeof p.title === 'string' && p.title.trim() ? p.title.trim() : null,
+              db,
+              kernel,
+            });
+          } else {
+            const flagsObj = {
+              'out-dir': outDir,
+              top: String(Math.max(1, Math.min(8, Number.parseInt(String(p.top ?? 3), 10) || 3))),
+              'clip-sec': String(Math.max(3, Math.min(90, Number(p.clip_sec ?? 20) || 20))),
+              aspect: ['9:16', '16:9', '1:1', '4:5'].includes(p.aspect) ? p.aspect : '9:16',
+              fit: ['crop', 'blur', 'split'].includes(p.fit_mode) ? p.fit_mode : 'crop',
+              'caption-style': ['karaoke', 'hormozi', 'editorial', 'clean'].includes(p.caption_style) ? p.caption_style : 'karaoke',
+              db: db.dbPath,
+              ...(p.capcut ? { capcut: true } : {}),
+              ...(p.dry_run ? { 'dry-run': true } : {}),
+              ...(p.no_cut_silence ? { 'no-cut-silence': true } : {}),
+              ...(subsFull ? { subs: subsFull } : {}),
+            };
+            result = await kernel.runCommand('autoclip-vn', [src.full], flagsObj);
+          }
+          job.summary = `AutoClip VN: ${(result.clips || []).length} clip${p.capcut ? ' + CapCut Draft' : ''}`;
+          return result;
+        }
+        return null;
+      };
+
+      const pumpAsyncQueue = () => {
+        while (activeAsyncWorkers < MAX_ASYNC_CONCURRENCY && asyncQueue.length > 0) {
+          const task = asyncQueue.shift();
+          const { job, fn } = task;
+          if (job.status === 'canceled' || job.state === 'canceled') {
+            continue;
+          }
+          activeAsyncWorkers++;
+          job.status = 'running';
+          job.state = 'running';
+          job.attempts = (job.attempts || 0) + 1;
+          job.progress_pct = 20;
+          job.started_at = new Date().toISOString();
+          emitJobEvent(job);
+          Promise.resolve()
+            .then(fn)
+            .then((result) => {
+              if (job.status === 'canceled' || job.state === 'canceled') return;
+              job.status = 'done';
+              job.state = 'done';
+              job.progress_pct = 100;
+              job.finished_at = new Date().toISOString();
+              job.result = result;
+              emitJobEvent(job);
+            })
+            .catch((err) => {
+              if (job.status === 'canceled' || job.state === 'canceled') return;
+              const uErr = formatUserError(err);
+              job.status = 'error';
+              job.state = 'failed';
+              job.finished_at = new Date().toISOString();
+              job.error = err instanceof Error ? err.message : String(err);
+              job.error_user = uErr.error_user;
+              job.fix_step = uErr.fix_step;
+              job.stderr_tail = uErr.stderr_tail;
+              job.summary = uErr.error_user;
+              emitJobEvent(job);
+            })
+            .finally(() => {
+              activeAsyncWorkers--;
+              pumpAsyncQueue();
+            });
+        }
+      };
+
+      if (req.method === 'GET' && urlObj.pathname === '/api/jobs') {
+        return sendJson(res, 200, {
+          ok: true,
+          max_concurrency: MAX_ASYNC_CONCURRENCY,
+          active: activeAsyncWorkers,
+          queued: asyncQueue.length,
+          jobs: recentJobs,
+        });
+      }
+
+      if (req.method === 'POST' && urlObj.pathname === '/api/jobs') {
+        if (!kernel) {
+          return sendJson(res, 503, {
+            ok: false,
+            error: { code: ERROR_CODES.RENDER_FAILED, message: 'Studio kernel bridge unavailable in standalone test mode' },
+          });
+        }
+        const body = await readJsonBody(req);
+        const action = typeof body.action === 'string' ? body.action.trim() : '';
+        if (!action) {
+          return sendJson(res, 400, { ok: false, error: { code: ERROR_CODES.INPUT_INVALID, message: 'action is required' } });
+        }
+        const p = body.params && typeof body.params === 'object' ? body.params : {};
+        const jobId = `job-${Date.now().toString(36)}-${crypto.randomBytes(2).toString('hex')}`;
+        const job = {
+          id: jobId,
+          action,
+          status: 'queued',
+          queued_at: new Date().toISOString(),
+          started_at: null,
+          finished_at: null,
+          output_file: null,
+          summary: `Queued: ${action}`,
+          result: null,
+          error: null,
+        };
+        pushJob(job);
+        asyncQueue.push({
+          job,
+          fn: async () => {
+            const d3Res = await runStudioAction(action, p, job);
+            if (d3Res !== null) return d3Res;
+            if (action === 'doctor') {
+              const r = await kernel.runCommand('doctor', [], {});
+              job.summary = `FFmpeg ${r.tools?.ffmpeg?.version || 'OK'}`;
+              return r;
+            }
+            if (action === 'vi-script') {
+              const text = typeof p.text === 'string' ? p.text.trim() : '';
+              const r = await kernel.runCommand('vi-script', [], { text, 'target-sec': String(Number(p.target_sec ?? 45) || 45) });
+              job.summary = `Điểm kịch bản: ${r.score}/100`;
+              return r;
+            }
+            if (action === 'hooks') {
+              const r = await kernel.runCommand('hooks', [], { topic: String(p.topic || ''), niche: String(p.niche || 'kinh doanh thực chiến') });
+              job.summary = `10 Hook A/B (${r.niche})`;
+              return r;
+            }
+            throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Unsupported async job action: "${action}"`);
+          },
+        });
+        pumpAsyncQueue();
+        return sendJson(res, 202, {
+          ok: true,
+          job_id: jobId,
+          status: job.status,
+          queue_position: asyncQueue.length,
+          stream_url: `/api/jobs/${jobId}/stream`,
+          job,
+        });
+      }
+
+      if (req.method === 'GET' && urlObj.pathname.startsWith('/api/jobs/')) {
+        const rest = urlObj.pathname.slice('/api/jobs/'.length);
+        const isStream = rest.endsWith('/stream');
+        const jobId = isStream ? rest.slice(0, -'/stream'.length) : rest;
+        const job = jobStore.get(jobId);
+        if (!job) {
+          return sendJson(res, 404, { ok: false, error: { code: ERROR_CODES.SOURCE_INVALID, message: `Job not found: ${jobId}` } });
+        }
+        if (!isStream) {
+          return sendJson(res, 200, { ok: true, job });
+        }
+        res.writeHead(200, {
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'Cache-Control': 'no-cache, no-transform',
+          Connection: 'keep-alive',
+          'X-Accel-Buffering': 'no',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        res.write(`event: job\ndata: ${JSON.stringify(job)}\n\n`);
+        if (job.status === 'done' || job.status === 'error' || job.status === 'canceled' || job.status === 'interrupted') {
+          res.end();
+          return;
+        }
+        const heartbeat = setInterval(() => {
+          try {
+            res.write(': heartbeat\n\n');
+          } catch {
+            clearInterval(heartbeat);
+          }
+        }, 15_000);
+        heartbeat.unref?.();
+        const client = { res, heartbeat };
+        if (!sseClients.has(jobId)) sseClients.set(jobId, new Set());
+        sseClients.get(jobId).add(client);
+        req.on('close', () => {
+          clearInterval(heartbeat);
+          const set = sseClients.get(jobId);
+          if (set) {
+            set.delete(client);
+            if (!set.size) sseClients.delete(jobId);
+          }
+        });
+        return;
       }
 
       if (req.method === 'POST' && urlObj.pathname === '/api/action') {
@@ -504,7 +1119,15 @@ export async function createStudioServer({ projectDir, port = STUDIO_DEFAULT_POR
         pushJob(job);
 
         try {
-          let result;
+          let result = await runStudioAction(action, p, job);
+          if (result !== null) {
+            job.status = 'done';
+            job.state = 'done';
+            job.progress_pct = 100;
+            job.finished_at = new Date().toISOString();
+            syncJobToDb(job);
+            return sendJson(res, 200, { ok: true, job, result });
+          }
           const stamp = crypto.randomBytes(2).toString('hex');
 
           if (action === 'doctor') {
@@ -830,12 +1453,21 @@ export async function createStudioServer({ projectDir, port = STUDIO_DEFAULT_POR
           }
 
           job.status = 'done';
+          job.state = 'done';
+          job.progress_pct = 100;
           job.finished_at = new Date().toISOString();
+          syncJobToDb(job);
           return sendJson(res, 200, { ok: true, job, result });
         } catch (err) {
+          const uErr = formatUserError(err);
           job.status = 'error';
+          job.state = 'failed';
           job.finished_at = new Date().toISOString();
-          job.summary = err instanceof Error ? err.message : String(err);
+          job.error_user = uErr.error_user;
+          job.fix_step = uErr.fix_step;
+          job.stderr_tail = uErr.stderr_tail;
+          job.summary = uErr.error_user;
+          syncJobToDb(job);
           throw err;
         }
       }
@@ -904,10 +1536,35 @@ export async function createStudioServer({ projectDir, port = STUDIO_DEFAULT_POR
             error: { code: ERROR_CODES.INPUT_INVALID, message: 'Valid non-negative time_sec and non-empty text are required' },
           });
         }
+        let xPct = null;
+        let yPct = null;
+        const hasX = body.x_pct !== undefined && body.x_pct !== null && body.x_pct !== '';
+        const hasY = body.y_pct !== undefined && body.y_pct !== null && body.y_pct !== '';
+        if (hasX || hasY) {
+          const nx = Number(body.x_pct);
+          const ny = Number(body.y_pct);
+          if (!hasX || !hasY || !Number.isFinite(nx) || !Number.isFinite(ny) || nx < 0 || nx > 100 || ny < 0 || ny > 100) {
+            return sendJson(res, 400, {
+              ok: false,
+              error: { code: ERROR_CODES.INPUT_INVALID, message: 'x_pct and y_pct must both be numbers in range [0, 100]' },
+            });
+          }
+          xPct = Number(nx.toFixed(2));
+          yPct = Number(ny.toFixed(2));
+        }
+        let fileRef = null;
+        if (typeof body.file === 'string' && body.file.trim()) {
+          const cleanedFile = body.file.trim();
+          if (!cleanedFile.includes('/') && !cleanedFile.includes('\\') && !cleanedFile.includes('..')) {
+            fileRef = cleanedFile.slice(0, 140);
+          }
+        }
         const comments = loadProjectComments(absProj);
         const comment = {
           id: `c-${comments.length + 1}-${crypto.randomBytes(3).toString('hex')}`,
           time_sec: Number(timeSec.toFixed(3)),
+          ...(xPct !== null && yPct !== null ? { x_pct: xPct, y_pct: yPct, pin_type: 'frame' } : { pin_type: 'timeline' }),
+          ...(fileRef ? { file: fileRef } : {}),
           text,
           author,
           resolved: false,
@@ -939,6 +1596,19 @@ export async function createStudioServer({ projectDir, port = STUDIO_DEFAULT_POR
         }
         if (typeof body.resolved === 'boolean') target.resolved = body.resolved;
         if (typeof body.text === 'string' && body.text.trim()) target.text = body.text.trim();
+        if (body.x_pct !== undefined && body.y_pct !== undefined) {
+          const nx = Number(body.x_pct);
+          const ny = Number(body.y_pct);
+          if (!Number.isFinite(nx) || !Number.isFinite(ny) || nx < 0 || nx > 100 || ny < 0 || ny > 100) {
+            return sendJson(res, 400, {
+              ok: false,
+              error: { code: ERROR_CODES.INPUT_INVALID, message: 'x_pct and y_pct must be in range [0, 100]' },
+            });
+          }
+          target.x_pct = Number(nx.toFixed(2));
+          target.y_pct = Number(ny.toFixed(2));
+          target.pin_type = 'frame';
+        }
         target.updated_at = new Date().toISOString();
         saveProjectComments(absProj, comments);
         return sendJson(res, 200, { ok: true, comment: target });
@@ -948,18 +1618,33 @@ export async function createStudioServer({ projectDir, port = STUDIO_DEFAULT_POR
     } catch (err) {
       const code = err instanceof ReelsStudioError ? err.code : ERROR_CODES.RENDER_FAILED;
       const status = code === ERROR_CODES.PATH_FORBIDDEN ? 403 : 400;
-      return sendJson(res, status, { ok: false, error: { code, message: err.message } });
+      const uErr = formatUserError(err);
+      return sendJson(res, status, {
+        ok: false,
+        error: {
+          code,
+          message: err.message,
+          error_user: uErr.error_user,
+          fix_step: uErr.fix_step,
+          stderr_tail: uErr.stderr_tail,
+        },
+      });
     }
   });
 
-  await new Promise((resolve, reject) => {
-    server.once('error', (err) => reject(new ReelsStudioError(ERROR_CODES.RENDER_FAILED, `Studio failed to bind ${STUDIO_BIND_HOST}:${port}: ${err.message}`)));
-    server.listen(port, STUDIO_BIND_HOST, () => {
-      const addr = server.address();
-      actualPort = typeof addr === 'object' && addr ? addr.port : port;
-      resolve();
+  try {
+    await new Promise((resolve, reject) => {
+      server.once('error', (err) => reject(new ReelsStudioError(ERROR_CODES.RENDER_FAILED, `Studio failed to bind ${STUDIO_BIND_HOST}:${port}: ${err.message}`)));
+      server.listen(port, STUDIO_BIND_HOST, () => {
+        const addr = server.address();
+        actualPort = typeof addr === 'object' && addr ? addr.port : port;
+        resolve();
+      });
     });
-  });
+  } catch (err) {
+    db.close();
+    throw err;
+  }
 
   return {
     server,
@@ -967,13 +1652,34 @@ export async function createStudioServer({ projectDir, port = STUDIO_DEFAULT_POR
     port: actualPort,
     token: sessionToken,
     url: `http://${STUDIO_BIND_HOST}:${actualPort}/?token=${sessionToken}`,
-    close: () => new Promise((resolve) => server.close(() => resolve())),
+    db,
+    reaper,
+    hardwareProfile,
+    defaultProjectId,
+    startupRecovery,
+    close: async () => {
+      await reaper.reapAllActive({
+        reason: 'Workbench đã đóng trước khi tác vụ hoàn tất.',
+        markState: 'interrupted',
+      });
+      for (const clients of sseClients.values()) {
+        for (const c of clients) {
+          clearInterval(c.heartbeat);
+          try {
+            c.res.end();
+          } catch {}
+        }
+      }
+      sseClients.clear();
+      await new Promise((resolve) => server.close(() => resolve()));
+      db.close();
+    },
   };
 }
 
 export default {
   name: 'workbench',
-  version: '3.0.0',
+  version: '4.0.0',
   provides: ['workbench'],
   needs: ['quality'],
 

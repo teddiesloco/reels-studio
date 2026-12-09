@@ -4,11 +4,14 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ReelsStudioError, ERROR_CODES } from '../core/errors.mjs';
-import { runCmd } from '../core/exec.mjs';
+import { runCmd, whichBin } from '../core/exec.mjs';
+import { findVenvBinary } from '../core/python-runtime.mjs';
 import {
   atomicWriteFile,
+  ensureDirSafe,
   guardNotOverwriteSource,
   publishStagedFile,
+  publishTransaction,
   safeWriteText,
   withSafeTempDir,
 } from '../core/paths.mjs';
@@ -626,10 +629,10 @@ export default {
             : '';
 
         if (mixLabels.length === 1) {
-          filters.push(`${mixLabels[0]}alimiter=limit=0.95${fadeFilter}[aout]`);
+          filters.push(`${mixLabels[0]}highpass=f=45,alimiter=limit=0.84:attack=7:release=80:level=disabled${fadeFilter}[aout]`);
         } else {
           filters.push(
-            `${mixLabels.join('')}amix=inputs=${mixLabels.length}:duration=first:normalize=0,alimiter=limit=0.95${fadeFilter}[aout]`,
+            `${mixLabels.join('')}amix=inputs=${mixLabels.length}:duration=first:normalize=0,highpass=f=45,alimiter=limit=0.84:attack=7:release=80:level=disabled${fadeFilter}[aout]`,
           );
         }
 
@@ -656,6 +659,125 @@ export default {
           ducking: Boolean(voice && music),
           cues_count: cues.length,
         };
+      },
+    });
+
+    api.registerCommand({
+      name: 'vocal-split',
+      summary: 'Separate vocals and backing instrumental (offline DSP Mid-Side + vocal bandpass, or local Demucs if installed)',
+      usage: 'reels-studio vocal-split <media> --out-dir <dir> [--mode auto|dsp|demucs]',
+      async run({ args, flags }) {
+        const inArg = args[0] || flags.in || flags.input;
+        const outDirArg = flags['out-dir'] || flags.out;
+        if (!inArg) throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'Input audio/video file is required');
+        if (!outDirArg) throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--out-dir <dir> is required');
+
+        const absIn = path.resolve(String(inArg));
+        if (!fs.existsSync(absIn) || !fs.statSync(absIn).isFile()) {
+          throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Media file not found: ${inArg}`);
+        }
+        const absOutDir = path.resolve(String(outDirArg));
+        ensureDirSafe(absOutDir);
+        const vocalsOut = path.join(absOutDir, 'vocals.wav');
+        const instOut = path.join(absOutDir, 'instrumental.wav');
+        guardNotOverwriteSource(vocalsOut, [absIn]);
+        guardNotOverwriteSource(instOut, [absIn]);
+
+        const reqMode = String(flags.mode || 'auto').toLowerCase();
+        if (!['auto', 'dsp', 'demucs'].includes(reqMode)) {
+          throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Invalid --mode "${reqMode}" (valid: auto, dsp, demucs)`);
+        }
+
+        const demucsBin = findVenvBinary(['demucs'], ['REELS_STUDIO_AUDIO_PYTHON']);
+        if (reqMode === 'demucs' && !demucsBin) {
+          throw new ReelsStudioError(ERROR_CODES.TOOL_MISSING, 'demucs is not installed in PATH or local reels-studio venv', {
+            exitCode: 2,
+            hint: 'Install `demucs` into ~/.reels-studio/venv or use --mode dsp (0-dependency offline Mid-Side separator).',
+          });
+        }
+        const engineUsed = (reqMode === 'demucs' || (reqMode === 'auto' && demucsBin)) ? 'demucs' : 'ffmpeg-dsp-midside';
+
+        await withSafeTempDir('reels-studio-vocalsplit', async (tmpDir) => {
+          const tmpVocals = path.join(tmpDir, 'vocals.wav');
+          const tmpInst = path.join(tmpDir, 'instrumental.wav');
+          if (engineUsed === 'demucs') {
+            const demDir = path.join(tmpDir, 'demucs_out');
+            await runCmd(demucsBin, ['--two-stems=vocals', '-o', demDir, absIn], { timeoutMs: 300_000 });
+            const base = path.basename(absIn, path.extname(absIn));
+            const modelDirs = fs.existsSync(demDir) ? fs.readdirSync(demDir) : [];
+            let foundV = null;
+            let foundI = null;
+            for (const md of modelDirs) {
+              const candV = path.join(demDir, md, base, 'vocals.wav');
+              const candI = path.join(demDir, md, base, 'no_vocals.wav');
+              if (fs.existsSync(candV) && fs.existsSync(candI)) {
+                foundV = candV;
+                foundI = candI;
+                break;
+              }
+            }
+            if (!foundV || !foundI) {
+              throw new ReelsStudioError(ERROR_CODES.RENDER_FAILED, 'Demucs did not emit vocals.wav & no_vocals.wav');
+            }
+            await runCmd('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-i', foundV, '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le', tmpVocals], { timeoutMs: 60_000 });
+            await runCmd('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-i', foundI, '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le', tmpInst], { timeoutMs: 60_000 });
+          } else {
+            // 0-dependency offline DSP vocal/backing split:
+            // Vocals: center-weighted mono-to-stereo speech presence band (110Hz..7.8kHz) + gentle denoise + anti-clipping limiter
+            // Instrumental: stereo side difference (L-R) + preserved sub-bass (<140Hz) + gentle smoothing
+            await runCmd(
+              'ffmpeg',
+              [
+                '-y', '-hide_banner', '-loglevel', 'error',
+                '-i', absIn,
+                '-filter_complex',
+                '[0:a]aformat=sample_rates=48000:channel_layouts=stereo,asplit=3[s_voc][s_side][s_low];'
+                + '[s_voc]pan=stereo|c0=0.5*c0+0.5*c1|c1=0.5*c0+0.5*c1,highpass=f=110,lowpass=f=7800,afftdn=nf=-22,alimiter=limit=0.84:attack=7:release=80:level=disabled[voc];'
+                + '[s_side]pan=stereo|c0=0.85*c0-0.85*c1|c1=0.85*c1-0.85*c0,highpass=f=140[side];'
+                + '[s_low]lowpass=f=140,volume=-4dB[low];'
+                + '[side][low]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.84:attack=7:release=80:level=disabled[inst]',
+                '-map', '[voc]', '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le', tmpVocals,
+                '-map', '[inst]', '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le', tmpInst,
+              ],
+              { timeoutMs: 120_000, errorCode: ERROR_CODES.RENDER_FAILED },
+            );
+          }
+
+          publishTransaction([
+            { stagedPath: tmpVocals, destPath: vocalsOut, sources: [absIn] },
+            { stagedPath: tmpInst, destPath: instOut, sources: [absIn] },
+          ]);
+        });
+
+        const dur = await probeDuration(vocalsOut);
+        return {
+          in: absIn,
+          engine: engineUsed,
+          vocals: vocalsOut,
+          instrumental: instOut,
+          sample_rate: 48000,
+          duration: Number(dur.toFixed(3)),
+        };
+      },
+    });
+
+    api.registerMcpTool({
+      name: 'reels_vocal_split',
+      description: 'Separate vocals and backing instrumental stems offline (DSP Mid-Side or Demucs if installed).',
+      inputSchema: {
+        type: 'object',
+        required: ['input', 'out_dir'],
+        properties: {
+          input: { type: 'string' },
+          out_dir: { type: 'string' },
+          mode: { type: 'string', description: 'auto | dsp | demucs' },
+        },
+      },
+      async handler(args) {
+        return api.kernel.runCommand('vocal-split', [String(args.input)], {
+          'out-dir': args.out_dir,
+          mode: args.mode || 'auto',
+        });
       },
     });
   },

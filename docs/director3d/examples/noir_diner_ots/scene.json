@@ -1,0 +1,133 @@
+{
+  "id": "noir_diner_ots_9x16",
+  "resolution": [768, 1376],
+  "scene": {
+    "background": "#120d0a",
+    "lighting": "noir",
+    "objects": [
+      {"id": "floor", "type": "box", "size": [6.4, 0.05, 6.4], "position": [0, -0.05, 0.8], "color": "#1e1510", "roughness": 0.85, "castShadow": false},
+      {"id": "ceiling", "type": "box", "size": [6.4, 0.08, 6.4], "position": [0, 2.78, 0.8], "color": "#18100b", "roughness": 0.9, "castShadow": false},
+
+      {"id": "north_wall_low", "type": "box", "size": [4.6, 0.90, 0.12], "position": [0, 0, -1.16], "color": "#301f14", "roughness": 0.72},
+      {"id": "north_wall_top", "type": "box", "size": [4.6, 0.56, 0.12], "position": [0, 2.22, -1.16], "color": "#2b1b11", "roughness": 0.75},
+      {"id": "north_wall_left", "type": "box", "size": [1.60, 1.32, 0.12], "position": [-1.48, 0.90, -1.16], "color": "#332116", "roughness": 0.72},
+      {"id": "north_wall_right", "type": "box", "size": [1.60, 1.32, 0.12], "position": [1.48, 0.90, -1.16], "color": "#332116", "roughness": 0.72},
+
+      {"id": "west_wall", "type": "box", "size": [0.14, 2.82, 4.8], "position": [-1.96, 0, 0.8], "color": "#312015", "roughness": 0.76},
+      {"id": "east_wall", "type": "box", "size": [0.14, 2.82, 4.8], "position": [1.96, 0, 0.8], "color": "#312015", "roughness": 0.76},
+
+      {"id": "rainy_window", "type": "window", "size": [1.38, 1.32], "position": [0, 0.90, -1.09], "rotY": 0},
+      {"id": "clock_west", "type": "clock", "size": [0.46, 0.46], "position": [-1.85, 1.66, -0.05], "rotY": 90, "time": "2:00"},
+      {"id": "sconce_east", "type": "sconce", "position": [1.85, 1.92, -0.05], "rotY": -90},
+      {"id": "painting_east", "type": "painting", "size": [0.58, 0.42], "position": [1.85, 1.48, -0.05], "rotY": -90},
+
+      {"id": "table", "type": "diner_table", "size": [1.10, 0.74, 1.42], "position": [0, 0, -0.24], "color": "#54331e"},
+      {"id": "bench_left", "type": "booth_bench", "size": [0.64, 0.94, 1.32], "position": [-1.00, 0, -0.28], "rotY": 0, "color": "#586043"},
+      {"id": "bench_right", "type": "booth_bench", "size": [0.64, 0.94, 1.32], "position": [1.00, 0, -0.28], "rotY": 180, "color": "#586043"},
+
+      {"id": "table_lamp", "type": "lamp", "position": [0, 0.74, -0.78]},
+      {"id": "espresso_cup", "type": "espresso", "position": [-0.36, 0.74, 0.24]},
+      {"id": "case_folder", "type": "folder", "position": [0.0, 0.74, 0.14], "rotY": 4, "visible": false},
+      {"id": "table_phone", "type": "phone", "position": [0.35, 0.74, 0.20], "rotY": -12, "glow": true, "visible": false}
+    ]
+  },
+  "characters": [
+    {
+      "id": "detective",
+      "name": "Detective",
+      "rig": "articulated",
+      "pos": [-0.90, 0, 0.14],
+      "yaw": 90,
+      "pose": "sit",
+      "ears": "cat_pointed",
+      "coatColor": "#8d7457",
+      "shirtColor": "#cbb898",
+      "tieColor": "#5c1b1b",
+      "headColor": "#1d1d20",
+      "muzzleColor": "#d2bf9f",
+      "eyeColor": "#d4d06a",
+      "pantsColor": "#2d2a26",
+      "pawColor": "#d2bf9f"
+    },
+    {
+      "id": "friend",
+      "name": "Friend",
+      "rig": "articulated",
+      "pos": [0.90, 0, 0.14],
+      "yaw": -90,
+      "pose": "sit",
+      "ears": "dog_floppy",
+      "coatColor": "#5c6844",
+      "sleeveColor": "#cbb99a",
+      "shirtColor": "#d2c0a0",
+      "headColor": "#c99b52",
+      "earColor": "#b4843d",
+      "muzzleColor": "#d6ae6c",
+      "eyeColor": "#2b211a",
+      "pantsColor": "#6a5844",
+      "pawColor": "#c99b52"
+    }
+  ],
+  "shots": [
+    {
+      "id": "S01_ots_right",
+      "label": "CAM B — 36mm Eye-Level OTS (Scrolling Phone)",
+      "camera": {"pos": [-1.68, 1.29, 0.62], "lookAt": [0.55, 1.00, -0.06], "focal": 36},
+      "charOverrides": {
+        "detective": {"armPose": "folded"},
+        "friend": {"armPose": "scroll_phone"}
+      },
+      "objectOverrides": {"case_folder": {"visible": false}, "table_phone": {"visible": false}}
+    },
+    {
+      "id": "S02_ots_left",
+      "label": "CAM C — 36mm Symmetric Reverse OTS (2:00 Clock)",
+      "camera": {"pos": [1.68, 1.29, 0.62], "lookAt": [-0.55, 1.00, -0.06], "focal": 36},
+      "charOverrides": {
+        "detective": {"armPose": "glance_clock"},
+        "friend": {"armPose": "scroll_phone"}
+      },
+      "objectOverrides": {"case_folder": {"visible": false}, "table_phone": {"visible": false}}
+    },
+    {
+      "id": "S03_ots_right_shrug",
+      "label": "CAM B — Locked OTS Micro-Change (Palms-Up Shrug)",
+      "camera": {"pos": [-1.68, 1.29, 0.62], "lookAt": [0.55, 1.00, -0.06], "focal": 36},
+      "charOverrides": {
+        "detective": {"armPose": "folded"},
+        "friend": {"armPose": "shrug_palms_up"}
+      },
+      "objectOverrides": {"case_folder": {"visible": false}, "table_phone": {"visible": true, "faceDown": false}}
+    },
+    {
+      "id": "S04_wide_2shot",
+      "label": "CAM A — 28mm Spacious Master Wide 2-Shot (Folder Slap)",
+      "camera": {"pos": [0.0, 1.28, 2.88], "lookAt": [0.0, 1.04, 0.0], "focal": 28},
+      "charOverrides": {
+        "detective": {"armPose": "slap_folder"},
+        "friend": {"armPose": "startled_recoil"}
+      },
+      "objectOverrides": {"case_folder": {"visible": true}, "table_phone": {"visible": true, "faceDown": false}}
+    },
+    {
+      "id": "S05_ots_tight_camera",
+      "label": "CAM C2 — 44mm Tighter OTS Push-In (Instant Camera)",
+      "camera": {"pos": [1.45, 1.26, 0.50], "lookAt": [-0.72, 1.08, 0.06], "focal": 44},
+      "charOverrides": {
+        "detective": {"armPose": "hold_polaroid"},
+        "friend": {"armPose": "startled_recoil"}
+      },
+      "objectOverrides": {"case_folder": {"visible": true}, "table_phone": {"visible": true, "faceDown": false}}
+    },
+    {
+      "id": "S06_closeup_4thwall",
+      "label": "CAM D — 48mm Intimate 4th-Wall Close-Up + 2:00 Clock",
+      "camera": {"pos": [0.35, 1.28, 0.58], "lookAt": [-0.90, 1.26, 0.06], "focal": 48},
+      "charOverrides": {
+        "detective": {"armPose": "rest_on_folder", "headYaw": -22},
+        "friend": {"hidden": true}
+      },
+      "objectOverrides": {"case_folder": {"visible": true}}
+    }
+  ]
+}

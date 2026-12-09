@@ -1,9 +1,365 @@
-// Reels Studio v3.0 — Universal Subtitle & Hook Burner (libass primary + zero-dep RGBA PNG ffconcat fallback)
+// Reels Studio v3.1 — Universal Subtitle & Hook Burner (libass primary + zero-dep RGBA PNG ffconcat fallback + viral-1line-dual preset)
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { ERROR_CODES, ReelsStudioError } from './errors.mjs';
+
+function assertStrictHex6(raw, label = 'color') {
+  const s = String(raw ?? '').trim();
+  if (!/^#[0-9a-fA-F]{6}$/.test(s)) {
+    throw new ReelsStudioError(
+      ERROR_CODES.INPUT_INVALID,
+      `Invalid ${label} "${raw}": expected strict #RRGGBB hex`,
+    );
+  }
+  return s.toUpperCase();
+}
+
+export const SUBTITLE_PRESETS = Object.freeze({
+  default: Object.freeze({
+    id: 'default',
+    singleLine: false,
+    box: true,
+    maxWords: 14,
+    minWords: 1,
+    maxWidthPx: 928,
+    fontSize: 48,
+    minFontSize: 28,
+    defaultColor: '#FFFFFF',
+    accentColor: '#38BDF8',
+    baselineYRatio: 0.70,
+    fontFamily: 'SF Pro Display, -apple-system, Helvetica Neue, Arial Unicode MS, sans-serif',
+  }),
+  'viral-1line-dual': Object.freeze({
+    id: 'viral-1line-dual',
+    singleLine: true,
+    box: false,
+    minWords: 4,
+    maxWords: 7,
+    maxWidthPx: 920,
+    fontSize: 38,
+    minFontSize: 30,
+    defaultColor: '#FFFFFF',
+    accentColor: '#E85A2A',
+    altAccentColor: '#FF6051',
+    baselineYRatio: 0.662,
+    fontFamily: 'Be Vietnam Pro, SF Pro Display, -apple-system, Helvetica Neue, Arial, sans-serif',
+  }),
+});
+
+export function hexToAssBgr(hex, fallback = '#E85A2A') {
+  const raw = String(hex || fallback).trim().replace(/^#/, '');
+  const norm = /^[0-9a-fA-F]{6}$/.test(raw) ? raw : String(fallback).replace(/^#/, '');
+  const rr = norm.slice(0, 2).toUpperCase();
+  const gg = norm.slice(2, 4).toUpperCase();
+  const bb = norm.slice(4, 6).toUpperCase();
+  return `&H00${bb}${gg}${rr}&`;
+}
+
+export function assBgrToHex(bgr, fallback = '#E85A2A') {
+  const m = String(bgr || '').match(/&H(?:[0-9a-fA-F]{2})?([0-9a-fA-F]{2})([0-9a-fA-F]{2})([0-9a-fA-F]{2})&?/);
+  if (!m) return fallback;
+  return `#${m[3].toUpperCase()}${m[2].toUpperCase()}${m[1].toUpperCase()}`;
+}
+
+export function parseInlineDualColorSpans(rawText) {
+  const input = String(rawText || '').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!input) return { spans: [], plainText: '' };
+
+  const spans = [];
+  let cursor = 0;
+  while (cursor < input.length) {
+    const openIdx = input.indexOf('[', cursor);
+    if (openIdx === -1) {
+      const tail = input.slice(cursor);
+      if (tail) spans.push({ text: tail, highlight: false });
+      break;
+    }
+    const closeIdx = input.indexOf(']', openIdx + 1);
+    if (closeIdx === -1) {
+      const rest = input.slice(cursor).replace(/\[/g, '');
+      if (rest) spans.push({ text: rest, highlight: false });
+      break;
+    }
+    if (openIdx > cursor) {
+      spans.push({ text: input.slice(cursor, openIdx), highlight: false });
+    }
+    const inner = input.slice(openIdx + 1, closeIdx);
+    if (inner) {
+      spans.push({ text: inner, highlight: true });
+    }
+    cursor = closeIdx + 1;
+  }
+
+  const merged = [];
+  for (const sp of spans) {
+    if (!sp.text) continue;
+    const prev = merged[merged.length - 1];
+    if (prev && prev.highlight === sp.highlight) {
+      prev.text += sp.text;
+    } else {
+      merged.push({ text: sp.text, highlight: sp.highlight });
+    }
+  }
+  const plainText = merged.map((s) => s.text).join('').replace(/\s+/g, ' ').trim();
+  return { spans: merged, plainText };
+}
+
+export function estimateVietnameseTextWidthPx(text, fontSize = 38) {
+  const s = String(text || '');
+  if (!s) return 0;
+  let units = 0;
+  for (const ch of s) {
+    if (ch === ' ') {
+      units += 0.28;
+    } else if (/^[iltI1.,:;!'|()\[\]]$/.test(ch)) {
+      units += 0.30;
+    } else if (/^[mwMWĐđÔôƠơƯưĂăÂâ]$/.test(ch)) {
+      units += 0.78;
+    } else if (/^[A-ZÀÁẢÃẠÈÉẺẼẸÌÍỈĨỊÒÓỎÕỌÙÚỦŨỤỲÝỶỸỴ]$/.test(ch)) {
+      units += 0.66;
+    } else {
+      units += 0.56;
+    }
+  }
+  return Math.ceil(units * fontSize * 1.04);
+}
+
+function tokenizeHighlightedText(rawText, highlightSet) {
+  const { spans } = parseInlineDualColorSpans(rawText);
+  const tokens = [];
+  for (const sp of spans) {
+    const startsWithSpace = /^\s/.test(sp.text);
+    const words = sp.text.trim().split(/\s+/).filter(Boolean);
+    for (let wIdx = 0; wIdx < words.length; wIdx++) {
+      const w = words[wIdx];
+      if (wIdx === 0 && !startsWithSpace && tokens.length > 0 && /^[.,!?;:…]+$/.test(w)) {
+        tokens[tokens.length - 1].word += w;
+        continue;
+      }
+      const core = w.replace(/^[\p{P}\p{S}]+/u, '').replace(/[\p{P}\p{S}]+$/u, '').toLowerCase();
+      const hi = sp.highlight || (core.length > 0 && highlightSet.has(core));
+      tokens.push({ word: w, highlight: hi });
+    }
+  }
+  return tokens;
+}
+
+function tokensToInlineAndSpans(tokens) {
+  const spans = [];
+  const inlineParts = [];
+  let idx = 0;
+  while (idx < tokens.length) {
+    const hi = tokens[idx].highlight;
+    const group = [];
+    while (idx < tokens.length && tokens[idx].highlight === hi) {
+      group.push(tokens[idx].word);
+      idx++;
+    }
+    const joined = group.join(' ');
+    const prefixSpace = spans.length > 0 ? ' ' : '';
+    if (hi) {
+      if (prefixSpace) spans.push({ text: ' ', highlight: false });
+      spans.push({ text: joined, highlight: true });
+      inlineParts.push(`[${joined}]`);
+    } else {
+      spans.push({ text: `${prefixSpace}${joined}`, highlight: false });
+      inlineParts.push(joined);
+    }
+  }
+  const plainText = tokens.map((t) => t.word).join(' ');
+  const text = inlineParts.join(' ');
+  return { text, plainText, spans };
+}
+
+export function splitViralOneLineCues(cues = [], opts = {}) {
+  const preset = SUBTITLE_PRESETS['viral-1line-dual'];
+  const width = Number(opts.width || 1080);
+  const scale = width / 1080;
+  const maxWidthPx = Math.round((opts.maxWidthPx ?? preset.maxWidthPx) * scale);
+  const maxWords = Math.max(2, Number(opts.maxWords ?? preset.maxWords));
+  const minWords = Math.max(1, Math.min(maxWords, Number(opts.minWords ?? preset.minWords)));
+  const fontSize = Math.round((opts.fontSize ?? preset.fontSize) * scale);
+  const minFontSize = Math.round((opts.minFontSize ?? preset.minFontSize) * scale);
+  const highlightSet = new Set(
+    (opts.highlightWords || []).map((w) => String(w).trim().toLowerCase()).filter(Boolean),
+  );
+
+  const out = [];
+  for (const cue of cues || []) {
+    const start = Number(cue.start) || 0;
+    const end = Number(cue.end) || start + 1.0;
+    if (end <= start) continue;
+    const tokens = tokenizeHighlightedText(cue.text, highlightSet);
+    if (!tokens.length) continue;
+
+    // Partition tokens into balanced chunks respecting maxWords and maxWidthPx
+    const chunks = [];
+    const totalW = estimateVietnameseTextWidthPx(tokens.map((t) => t.word).join(' '), fontSize);
+    if (tokens.length <= maxWords && totalW <= maxWidthPx) {
+      chunks.push(tokens);
+    } else {
+      // First pass: greedy count to determine minimum number of chunks k
+      let k = 1;
+      let testCur = [];
+      for (const tok of tokens) {
+        const cand = [...testCur, tok];
+        const candW = estimateVietnameseTextWidthPx(cand.map((t) => t.word).join(' '), fontSize);
+        if (testCur.length > 0 && (cand.length > maxWords || candW > maxWidthPx)) {
+          k++;
+          testCur = [tok];
+        } else {
+          testCur = cand;
+        }
+      }
+      // Second pass: balance tokens evenly across k chunks without breaking maxWords/maxWidthPx
+      const targetPerChunk = Math.ceil(tokens.length / k);
+      let idx = 0;
+      for (let ci = 0; ci < k && idx < tokens.length; ci++) {
+        const remainingChunks = k - ci;
+        const remainingTokens = tokens.length - idx;
+        const idealCount = ci === k - 1
+          ? remainingTokens
+          : Math.min(maxWords, Math.max(minWords > 2 ? 3 : 2, Math.ceil(remainingTokens / remainingChunks), Math.min(targetPerChunk, remainingTokens - (remainingChunks - 1) * 3)));
+        const cur = [];
+        while (idx < tokens.length && cur.length < idealCount) {
+          const cand = [...cur, tokens[idx]];
+          const candW = estimateVietnameseTextWidthPx(cand.map((t) => t.word).join(' '), fontSize);
+          if (cur.length > 0 && (cand.length > maxWords || candW > maxWidthPx)) {
+            break;
+          }
+          cur.push(tokens[idx]);
+          idx++;
+        }
+        if (cur.length) chunks.push(cur);
+      }
+      while (idx < tokens.length) {
+        const last = chunks[chunks.length - 1];
+        const cand = [...last, tokens[idx]];
+        const candW = estimateVietnameseTextWidthPx(cand.map((t) => t.word).join(' '), fontSize);
+        if (last && cand.length <= maxWords && candW <= maxWidthPx) {
+          last.push(tokens[idx]);
+        } else {
+          chunks.push([tokens[idx]]);
+        }
+        idx++;
+      }
+    }
+
+    const totalTokCount = chunks.reduce((acc, c) => acc + c.length, 0);
+    const totalDur = end - start;
+    let tCursor = start;
+    for (let i = 0; i < chunks.length; i++) {
+      const chunk = chunks[i];
+      const frac = chunk.length / Math.max(1, totalTokCount);
+      const cStart = Number(tCursor.toFixed(3));
+      const cEnd = i === chunks.length - 1
+        ? Number(end.toFixed(3))
+        : Number(Math.min(end, tCursor + totalDur * frac).toFixed(3));
+      tCursor = cEnd;
+
+      const { text, plainText, spans } = tokensToInlineAndSpans(chunk);
+      let fittedFontSize = fontSize;
+      let estWidthPx = estimateVietnameseTextWidthPx(plainText, fittedFontSize);
+      while (estWidthPx > maxWidthPx && fittedFontSize > minFontSize) {
+        fittedFontSize -= 1;
+        estWidthPx = estimateVietnameseTextWidthPx(plainText, fittedFontSize);
+      }
+
+      out.push({
+        start: cStart,
+        end: Math.max(cStart + 0.05, cEnd),
+        text,
+        plainText,
+        spans,
+        wordCount: chunk.length,
+        estWidthPx,
+        fittedFontSize,
+        overflowGuarded: true,
+        lineCount: 1,
+      });
+    }
+  }
+  return out;
+}
+
+function formatAssTimestamp(sec) {
+  const s = Math.max(0, Number(sec) || 0);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const whole = Math.floor(s % 60);
+  const cs = Math.min(99, Math.round((s - Math.floor(s)) * 100));
+  return `${h}:${String(m).padStart(2, '0')}:${String(whole).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
+}
+
+function escapeAssInline(text) {
+  return String(text || '')
+    .replace(/\\/g, '\\\\')
+    .replace(/\{/g, '\\{')
+    .replace(/\}/g, '\\}')
+    .replace(/\r?\n/g, ' ');
+}
+
+export function buildViral1LineDualAss(cues = [], opts = {}) {
+  const preset = SUBTITLE_PRESETS['viral-1line-dual'];
+  const width = Number(opts.width || 1080);
+  const height = Number(opts.height || 1920);
+  const accentColor = opts.accentColor !== undefined && opts.accentColor !== null
+    ? assertStrictHex6(opts.accentColor, 'accentColor')
+    : preset.accentColor;
+  const defaultColor = opts.defaultColor !== undefined && opts.defaultColor !== null
+    ? assertStrictHex6(opts.defaultColor, 'defaultColor')
+    : preset.defaultColor;
+  const baselineYRatio = Number(opts.baselineYRatio ?? preset.baselineYRatio);
+  const fontSize = Math.round((opts.fontSize ?? preset.fontSize) * (width / 1080));
+  const marginH = Math.max(16, Math.round((width - (opts.maxWidthPx ?? preset.maxWidthPx) * (width / 1080)) / 2));
+  const marginV = Math.max(20, Math.round(height * (1 - baselineYRatio)));
+
+  const guarded = splitViralOneLineCues(cues, {
+    ...opts,
+    width,
+    fontSize: opts.fontSize ?? preset.fontSize,
+  });
+
+  const primaryAss = hexToAssBgr(defaultColor, '#FFFFFF');
+  const accentAss = hexToAssBgr(accentColor, '#E85A2A');
+
+  const lines = [
+    '[Script Info]',
+    'ScriptType: v4.00+',
+    `PlayResX: ${width}`,
+    `PlayResY: ${height}`,
+    'WrapStyle: 2',
+    'ScaledBorderAndShadow: yes',
+    '',
+    '[V4+ Styles]',
+    'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
+    `Style: Viral1LineDual,Be Vietnam Pro,${fontSize},${primaryAss},${primaryAss},&H80000000&,&H00000000&,-1,0,0,0,100,100,0,0,1,1.5,1.5,2,${marginH},${marginH},${marginV},1`,
+    '',
+    '[Events]',
+    'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+  ];
+
+  for (const c of guarded) {
+    const body = c.spans
+      .map((sp) => {
+        const esc = escapeAssInline(sp.text);
+        return sp.highlight ? `{\\c${accentAss}\\b1}${esc}{\\r}` : esc;
+      })
+      .join('');
+    lines.push(
+      `Dialogue: 0,${formatAssTimestamp(c.start)},${formatAssTimestamp(c.end)},Viral1LineDual,,0,0,0,,${body}`,
+    );
+  }
+  return {
+    assText: `${lines.join('\n')}\n`,
+    cues: guarded,
+    preset: 'viral-1line-dual',
+    accentColor,
+  };
+}
 
 let cachedHasAss = null;
 let cachedRsvgBin = undefined;
@@ -176,15 +532,55 @@ export function parseAssDialogues(assText) {
     if (parts.length < 9) continue;
     const rawText = body.slice(startIdx);
     const anMatch = rawText.match(/\\an([1-9])/);
-    const cleanText = rawText
+    const styleName = parts[3] || '';
+    const isViralDual = /viral1linedual/i.test(styleName);
+
+    // Extract inline spans from ASS color override tags or [bracket] markers
+    const spans = [];
+    let accentHex = '#E85A2A';
+    const tagRe = /\{([^}]*)\}/g;
+    let lastIdx = 0;
+    let activeHighlight = false;
+    let mTag;
+    while ((mTag = tagRe.exec(rawText)) !== null) {
+      if (mTag.index > lastIdx) {
+        const chunk = rawText.slice(lastIdx, mTag.index).replace(/\\N/g, ' ');
+        if (chunk) spans.push({ text: chunk, highlight: activeHighlight });
+      }
+      const tagBody = mTag[1];
+      if (/\\r\b/.test(tagBody)) {
+        activeHighlight = false;
+      } else {
+        const colMatch = tagBody.match(/\\(?:1?c)(&H[0-9A-Fa-f]{6,8}&?)/);
+        if (colMatch) {
+          const parsedHex = assBgrToHex(colMatch[1], accentHex);
+          activeHighlight = parsedHex.toUpperCase() !== '#FFFFFF';
+          if (activeHighlight) accentHex = parsedHex;
+        }
+      }
+      lastIdx = mTag.index + mTag[0].length;
+    }
+    if (lastIdx < rawText.length) {
+      const tail = rawText.slice(lastIdx).replace(/\\N/g, ' ');
+      if (tail) spans.push({ text: tail, highlight: activeHighlight });
+    }
+
+    const stripped = rawText
       .replace(/\{[^}]*\}/g, '')
       .replace(/\\N/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
+    const inlineParsed = stripped.includes('[') && stripped.includes(']')
+      ? parseInlineDualColorSpans(stripped)
+      : null;
+    const cleanText = inlineParsed ? inlineParsed.plainText : stripped;
+    const finalSpans = inlineParsed
+      ? inlineParsed.spans
+      : (spans.length ? spans : [{ text: cleanText, highlight: false }]);
+
     if (!cleanText) continue;
     const start = parseAssTimestamp(parts[1]);
     const end = parseAssTimestamp(parts[2]);
-    const styleName = parts[3] || '';
     if (end <= start) continue;
     const align = anMatch ? Number.parseInt(anMatch[1], 10) : (styleAlign.get(styleName) ?? 2);
     const isTop = /title|hook|slate/i.test(styleName) || align >= 7;
@@ -194,6 +590,9 @@ export function parseAssDialogues(assText) {
       end,
       style: styleName,
       text: cleanText,
+      spans: finalSpans,
+      isViralDual,
+      accentHex,
       isTop,
       isCenter,
     });
@@ -247,15 +646,49 @@ function wrapCaptionLines(text, maxCharsPerLine = 26, maxLines = 2) {
   return lines.slice(0, maxLines);
 }
 
-function renderCaptionViaRsvg(rsvgBin, width, height, entries, outPngPath) {
+function renderCaptionViaRsvg(rsvgBin, width, height, entries, outPngPath, opts = {}) {
+  const presetName = String(opts.preset || 'default').toLowerCase();
   const fontSizeBase = Math.max(26, Math.round(Math.min(width, height) * 0.044));
   const maxBoxW = Math.round(width * 0.86);
   const parts = [`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`];
   parts.push(
-    '<defs><filter id="ds" x="-10%" y="-10%" width="120%" height="120%"><feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#000000" flood-opacity="0.55"/></filter></defs>',
+    '<defs>' +
+      '<filter id="ds" x="-10%" y="-10%" width="120%" height="120%"><feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#000000" flood-opacity="0.55"/></filter>' +
+      '<filter id="ds-viral" x="-8%" y="-20%" width="116%" height="140%"><feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#000000" flood-opacity="0.65"/></filter>' +
+    '</defs>',
   );
 
   for (const item of entries) {
+    const isViralDual = presetName === 'viral-1line-dual' || Boolean(item.isViralDual);
+    if (isViralDual && !item.isTop) {
+      const presetCfg = SUBTITLE_PRESETS['viral-1line-dual'];
+      const scale = width / 1080;
+      const maxWidthPx = Math.round(presetCfg.maxWidthPx * scale);
+      let fittedFont = Math.round(presetCfg.fontSize * scale);
+      const minFont = Math.round(presetCfg.minFontSize * scale);
+      const spans = Array.isArray(item.spans) && item.spans.length
+        ? item.spans
+        : parseInlineDualColorSpans(item.text).spans;
+      const plain = spans.map((s) => s.text).join('');
+      while (estimateVietnameseTextWidthPx(plain, fittedFont) > maxWidthPx && fittedFont > minFont) {
+        fittedFont -= 1;
+      }
+      const rawAccent = opts.accentColor !== undefined && opts.accentColor !== null
+        ? opts.accentColor
+        : (item.accentHex !== undefined && item.accentHex !== null ? item.accentHex : presetCfg.accentColor);
+      const accent = assertStrictHex6(rawAccent, 'accentColor');
+      const ty = Number.isFinite(Number(opts.yCenter))
+        ? Math.round(Number(opts.yCenter))
+        : Math.round(height * presetCfg.baselineYRatio);
+      const tspans = spans
+        .map((sp) => `<tspan fill="${escapeXml(sp.highlight ? accent : '#FFFFFF')}">${escapeXml(sp.text)}</tspan>`)
+        .join('');
+      parts.push(
+        `<text x="${Math.round(width / 2)}" y="${ty}" text-anchor="middle" xml:space="preserve" font-family="${escapeXml(presetCfg.fontFamily)}" font-weight="800" font-size="${fittedFont}" filter="url(#ds-viral)">${tspans}</text>`,
+      );
+      continue;
+    }
+
     const isTop = Boolean(item.isTop);
     const fontSize = isTop ? Math.round(fontSizeBase * 0.96) : fontSizeBase;
     const maxChars = Math.max(14, Math.floor((maxBoxW - 72) / (fontSize * 0.56)));
@@ -301,11 +734,11 @@ function renderCaptionViaRsvg(rsvgBin, width, height, entries, outPngPath) {
   });
 }
 
-function drawCaptionBannerPng(width, height, entries, outPngPath = null) {
+function drawCaptionBannerPng(width, height, entries, outPngPath = null, opts = {}) {
   const rsvgBin = outPngPath ? detectRsvgBin() : null;
   if (rsvgBin && outPngPath) {
     try {
-      renderCaptionViaRsvg(rsvgBin, width, height, entries, outPngPath);
+      renderCaptionViaRsvg(rsvgBin, width, height, entries, outPngPath, opts);
       if (fs.existsSync(outPngPath) && fs.statSync(outPngPath).size > 0) {
         return null;
       }
@@ -313,13 +746,14 @@ function drawCaptionBannerPng(width, height, entries, outPngPath = null) {
       // Fall back safely to zero-dep 5x7 RGBA PNG renderer below
     }
   }
+  const presetName = String(opts.preset || 'default').toLowerCase();
   const rgba = Buffer.alloc(width * height * 4); // transparent
   const scale = Math.max(3, Math.round(width / 240));
   const charW = 6 * scale;
   const charH = 7 * scale;
 
   const drawTextBox = (text, centerY, bgColor, fgColor) => {
-    const folded = foldForBitmap(text).slice(0, Math.max(8, Math.floor((width * 0.78) / charW)));
+    const folded = foldForBitmap(text).slice(0, Math.max(8, Math.floor((width * 0.85) / charW)));
     if (!folded) return;
     const textW = folded.length * charW;
     const padX = Math.round(scale * 5);
@@ -329,13 +763,15 @@ function drawCaptionBannerPng(width, height, entries, outPngPath = null) {
     const bx0 = Math.max(12, Math.floor((width - boxW) / 2));
     const by0 = Math.max(12, Math.min(height - boxH - 12, Math.floor(centerY - boxH / 2)));
 
-    for (let y = by0; y < by0 + boxH; y++) {
-      for (let x = bx0; x < bx0 + boxW; x++) {
-        const idx = (y * width + x) * 4;
-        rgba[idx] = bgColor[0];
-        rgba[idx + 1] = bgColor[1];
-        rgba[idx + 2] = bgColor[2];
-        rgba[idx + 3] = bgColor[3];
+    if (bgColor[3] > 0) {
+      for (let y = by0; y < by0 + boxH; y++) {
+        for (let x = bx0; x < bx0 + boxW; x++) {
+          const idx = (y * width + x) * 4;
+          rgba[idx] = bgColor[0];
+          rgba[idx + 1] = bgColor[1];
+          rgba[idx + 2] = bgColor[2];
+          rgba[idx + 3] = bgColor[3];
+        }
       }
     }
 
@@ -367,8 +803,12 @@ function drawCaptionBannerPng(width, height, entries, outPngPath = null) {
   };
 
   for (const item of entries) {
+    const isViralDual = presetName === 'viral-1line-dual' || Boolean(item.isViralDual);
     if (item.isTop) {
       drawTextBox(item.text, Math.round(height * 0.105), [15, 23, 42, 220], [250, 204, 21, 255]);
+    } else if (isViralDual) {
+      const yPos = Number.isFinite(Number(opts.yCenter)) ? Math.round(Number(opts.yCenter)) : Math.round(height * 0.662);
+      drawTextBox(item.text, yPos, [0, 0, 0, 0], [255, 255, 255, 255]);
     } else {
       drawTextBox(item.text, Math.round(height * 0.72), [11, 15, 20, 210], [255, 255, 255, 255]);
     }
@@ -384,7 +824,8 @@ function countFfmpegInputs(ffArgs) {
   return count;
 }
 
-export function buildPngOverlayConcat(assPath, tmpDir, { width = 1080, height = 1920, duration = 10 } = {}) {
+export function buildPngOverlayConcat(assPath, tmpDir, { width = 1080, height = 1920, duration = 10, preset = 'default', accentColor = '#E85A2A', yCenter = null } = {}) {
+  const safeAccent = assertStrictHex6(accentColor, 'accentColor');
   const assText = fs.readFileSync(assPath, 'utf8');
   const items = parseAssDialogues(assText);
   const subDir = path.join(tmpDir, 'sub-pngs');
@@ -417,12 +858,14 @@ export function buildPngOverlayConcat(assPath, tmpDir, { width = 1080, height = 
     const active = items.filter((it) => it.start <= mid && it.end >= mid);
     let pngFile = blankPath;
     if (active.length > 0) {
-      const key = active.map((a) => `${a.isTop ? 'T' : 'B'}:${a.text}`).join('|');
+      const key = active
+        .map((a) => `${preset}:${a.isTop ? 'T' : (a.isViralDual ? 'V' : 'B')}:${JSON.stringify(a.spans || a.text)}`)
+        .join('|');
       if (frameCache.has(key)) {
         pngFile = frameCache.get(key);
       } else {
         pngFile = path.join(subDir, `cue_${frameCache.size}.png`);
-        const fallbackBuf = drawCaptionBannerPng(width, height, active, pngFile);
+        const fallbackBuf = drawCaptionBannerPng(width, height, active, pngFile, { preset, accentColor: safeAccent, yCenter });
         if (fallbackBuf) {
           fs.writeFileSync(pngFile, fallbackBuf);
         }
@@ -453,14 +896,25 @@ export function appendSubtitleBurnFilter({
   height = 1920,
   duration = 10,
   tmpDir,
+  preset = 'default',
+  accentColor = '#E85A2A',
+  yCenter = null,
 }) {
+  const safeAccent = assertStrictHex6(accentColor, 'accentColor');
   if (hasAssFilter()) {
     vFilters.push(`[${curV}]ass=${escapeFilterPath(assPath)}[${outTag}]`);
-    return { outTag, mode: 'libass' };
+    return { outTag, mode: 'libass', preset };
   }
   const inputIdx = countFfmpegInputs(ffArgs);
-  const { concatPath } = buildPngOverlayConcat(assPath, tmpDir, { width, height, duration });
+  const { concatPath } = buildPngOverlayConcat(assPath, tmpDir, {
+    width,
+    height,
+    duration,
+    preset,
+    accentColor: safeAccent,
+    yCenter,
+  });
   ffArgs.push('-f', 'concat', '-safe', '0', '-i', concatPath);
   vFilters.push(`[${curV}][${inputIdx}:v]overlay=0:0:eof_action=pass[${outTag}]`);
-  return { outTag, mode: 'png-overlay' };
+  return { outTag, mode: 'png-overlay', preset };
 }

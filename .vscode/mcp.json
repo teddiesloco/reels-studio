@@ -1,0 +1,13 @@
+{
+  "servers": {
+    "reels-studio": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "${workspaceFolder}/bin/reels-studio.mjs",
+        "mcp",
+        "serve"
+      ]
+    }
+  }
+}

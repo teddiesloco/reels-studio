@@ -3,11 +3,20 @@ Copyright (c) 2026 AgentSea Contributors
 
 This project is licensed under the MIT License (see LICENSE).
 
-Attribution & Clean-Room Notice:
-- All source code, plugin modules, CLI/MCP interfaces, Web Studio UI, and documentation
-  in this repository are original Clean-Room implementations authored under the MIT License.
-- Zero third-party runtime npm dependencies; relies only on Node.js >= 20 built-in modules
-  and external user-installed system media tools (e.g., FFmpeg/FFprobe invoked as subprocesses).
+Zero third-party runtime npm dependencies; relies only on Node.js >= 20 built-in modules
+and optional user-installed system media tools (e.g., FFmpeg/FFprobe invoked as subprocesses).
+
+Bundled Open-Source Components (MIT / BSD-3-Clause):
+- Three.js (r160 in engine/web/vendor/, r187 in scripts/director3d/vendor/ & scripts/papercraft/assets/vendor/)
+  Copyright (c) 2010-2026 three.js authors — MIT License.
+- Rough.js v4.6.6 (engine/web/vendor/rough.min.js)
+  Copyright (c) Rough.js contributors — MIT License.
+- MapLibre GL JS v4.7.1 (engine/web/vendor/maplibre-gl.js, maplibre-gl.css)
+  Copyright (c) MapLibre contributors — BSD-3-Clause License.
+- Director 3D Previs Engine (scripts/director3d/, docs/director3d/)
+  Copyright (c) 2026 Director 3D Contributors — MIT License.
+- Papercraft Diorama Engine (scripts/papercraft/, docs/papercraft/)
+  Copyright (c) 2026 Shikhar — MIT License (see scripts/papercraft/LICENSE).
 
 MIT License Text:
 Permission is hereby granted, free of charge, to any person obtaining a copy

@@ -4,7 +4,7 @@ Reels Studio v3.0 — Deterministic 30/60fps HTML/GSAP/Canvas/SVG Motion Video R
 Uses local Playwright + Chromium (Google Chrome for Testing) -> pipe MJPEG frames directly to FFmpeg.
 Supports:
   - window.seek(t)                  (claude-motion-design / custom deterministic seek films)
-  - window.__timelines.main.seek(t) (HyperFrames / agentvid-motion-comic-hype-9x16)
+  - window.__timelines.main.seek(t) (timeline-driven motion HTML)
   - window.ExplainerTimeline.seek(t)(explainer-ai-for-business-music)
   - window.gsap.globalTimeline      (bang-motion / GSAP compositions)
 """
@@ -28,17 +28,43 @@ def find_chromium_executable():
     env_bin = os.environ.get("REELS_CHROMIUM_BIN")
     if env_bin and os.path.exists(env_bin):
         return env_bin
-    cache_root = os.path.expanduser("~/Library/Caches/ms-playwright")
-    patterns = [
-        os.path.join(cache_root, "chromium-*", "chrome-mac-arm64", "Google Chrome for Testing.app", "Contents", "MacOS", "Google Chrome for Testing"),
-        os.path.join(cache_root, "chromium-*", "chrome-mac-x64", "Google Chrome for Testing.app", "Contents", "MacOS", "Google Chrome for Testing"),
-        os.path.join(cache_root, "chromium-*", "chrome-mac", "Chromium.app", "Contents", "MacOS", "Chromium"),
-        os.path.join(cache_root, "chromium-*", "chrome-linux", "chrome"),
+    for direct in (
+        "/usr/local/bin/chromium",
+        "/usr/bin/chromium",
+        "/usr/bin/chromium-browser",
+        "/usr/bin/google-chrome",
+        "/usr/bin/google-chrome-stable",
+    ):
+        if os.path.isfile(direct):
+            return direct
+    cache_roots = [
+        os.path.expanduser("~/Library/Caches/ms-playwright"),
+        os.path.expanduser("~/.cache/ms-playwright"),
     ]
     candidates = []
-    for pat in patterns:
-        candidates.extend(sorted(glob.glob(pat), reverse=True))
+    for cache_root in cache_roots:
+        for pat in (
+            os.path.join(cache_root, "chromium-*", "chrome-mac-arm64", "Google Chrome for Testing.app", "Contents", "MacOS", "Google Chrome for Testing"),
+            os.path.join(cache_root, "chromium-*", "chrome-mac-x64", "Google Chrome for Testing.app", "Contents", "MacOS", "Google Chrome for Testing"),
+            os.path.join(cache_root, "chromium-*", "chrome-mac", "Chromium.app", "Contents", "MacOS", "Chromium"),
+            os.path.join(cache_root, "chromium-*", "chrome-linux", "chrome"),
+        ):
+            candidates.extend(sorted(glob.glob(pat), reverse=True))
     return candidates[0] if candidates else None
+
+
+def has_mesa_llvmpipe():
+    if sys.platform != "linux":
+        return False
+    for pat in (
+        "/usr/lib/*/dri/swrast_dri.so",
+        "/usr/lib/*/dri/libgallium*.so",
+        "/usr/lib/dri/swrast_dri.so",
+        "/usr/lib64/dri/swrast_dri.so",
+    ):
+        if glob.glob(pat):
+            return True
+    return False
 
 
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
@@ -120,6 +146,8 @@ def main():
     ap.add_argument("--selector", default="", help="Optional CSS selector to screenshot instead of viewport")
     ap.add_argument("--quality", type=int, default=92, help="JPEG pipe quality (80..98)")
     ap.add_argument("--query", default="", help="Optional query string (e.g. clean=1)")
+    ap.add_argument("--webgl", action="store_true", help="Enable WebGL/Three.js rendering (Metal ANGLE / Mesa llvmpipe / SwiftShader)")
+    ap.add_argument("--gl-backend", choices=["auto", "metal", "llvmpipe", "swiftshader"], default="auto", help="WebGL backend selector (auto: Metal on macOS, Mesa llvmpipe on Linux when available)")
     args = ap.parse_args()
 
     html_path = Path(args.html).resolve()
@@ -137,19 +165,53 @@ def main():
         url = f"{url}?{args.query.lstrip('?')}"
 
     t0_wall = time.time()
-    launch_args = [
-        "--no-sandbox",
-        "--disable-gpu",
-        "--disable-dev-shm-usage",
-        "--single-process",
-        "--autoplay-policy=no-user-gesture-required",
-        "--font-render-hinting=none",
-    ]
+    launch_env = None
+    if args.webgl:
+        gl_mode = args.gl_backend
+        if gl_mode == "auto":
+            if sys.platform == "darwin":
+                gl_mode = "metal"
+            elif has_mesa_llvmpipe() and os.environ.get("DISPLAY"):
+                gl_mode = "llvmpipe"
+            else:
+                gl_mode = "swiftshader"
+        base_gl = [
+            "--no-sandbox",
+            "--disable-dev-shm-usage",
+            "--enable-webgl",
+            "--ignore-gpu-blocklist",
+            "--disable-background-timer-throttling",
+            "--disable-backgrounding-occluded-windows",
+            "--disable-renderer-backgrounding",
+            "--autoplay-policy=no-user-gesture-required",
+            "--font-render-hinting=none",
+        ]
+        if gl_mode == "metal":
+            launch_args = base_gl + ["--use-gl=angle", "--use-angle=metal"]
+        elif gl_mode == "llvmpipe":
+            launch_args = base_gl + ["--use-gl=angle", "--use-angle=opengl"]
+            launch_env = {**os.environ, "LIBGL_ALWAYS_SOFTWARE": "1"}
+        else:
+            launch_args = base_gl + ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"]
+    else:
+        launch_args = [
+            "--no-sandbox",
+            "--disable-gpu",
+            "--disable-dev-shm-usage",
+            "--single-process",
+            "--disable-background-timer-throttling",
+            "--disable-backgrounding-occluded-windows",
+            "--disable-renderer-backgrounding",
+            "--autoplay-policy=no-user-gesture-required",
+            "--font-render-hinting=none",
+        ]
 
     with sync_playwright() as p:
         launch_kwargs = {"headless": True, "args": launch_args}
         if exe:
             launch_kwargs["executable_path"] = exe
+        if launch_env is not None:
+            launch_kwargs["env"] = launch_env
         browser = p.chromium.launch(**launch_kwargs)
         page = browser.new_page(viewport={"width": args.width, "height": args.height}, device_scale_factor=1)
         errors = []
@@ -178,7 +240,12 @@ def main():
             "-f", "image2pipe", "-vcodec", "mjpeg", "-framerate", str(args.fps), "-i", "pipe:0",
         ]
         if args.audio and os.path.isfile(args.audio):
-            ff_cmd.extend(["-i", str(Path(args.audio).resolve()), "-map", "0:v:0", "-map", "1:a:0", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2", "-shortest"])
+            ff_cmd.extend([
+                "-i", str(Path(args.audio).resolve()),
+                "-map", "0:v:0", "-map", "1:a:0",
+                "-af", "highpass=f=45,alimiter=limit=0.84:attack=7:release=80:level=disabled",
+                "-c:a", "aac", "-b:a", "256k", "-ar", "48000", "-ac", "2", "-shortest",
+            ])
         else:
             ff_cmd.extend(["-map", "0:v:0", "-an"])
 
@@ -189,12 +256,16 @@ def main():
             str(out_path),
         ])
 
+        needs_raf = bool(page.evaluate("() => Boolean(window.__needsRaf || typeof maplibregl !== 'undefined')"))
         ff = subprocess.Popen(ff_cmd, stdin=subprocess.PIPE)
         try:
             for i in range(total_frames):
                 t = min(duration - 1e-4, i / args.fps)
                 page.evaluate(SEEK_HELPER_JS, t)
-                page.evaluate("() => new Promise(r => requestAnimationFrame(() => r()))")
+                if needs_raf:
+                    page.evaluate("() => new Promise(r => requestAnimationFrame(() => r()))")
+                else:
+                    page.evaluate("() => { void document.documentElement.offsetHeight; }")
                 if target_el:
                     buf = target_el.screenshot(type="jpeg", quality=args.quality)
                 else:

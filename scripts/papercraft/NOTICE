@@ -1,0 +1,12 @@
+Papercraft Module Bundle for Reels Studio (AgentSea)
+Copyright (c) 2026 Shikhar
+License: MIT (see LICENSE in this directory)
+
+Bundled Browser Runtime:
+- Three.js r187 ESM (assets/vendor/three.module.min.js, assets/vendor/three.core.js)
+  Copyright (c) 2010-2026 three.js authors
+  License: MIT (see assets/vendor/LICENSE)
+
+MIT License Notice:
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.

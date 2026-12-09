@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Reels Studio v2.3 · Xưởng Dựng Video AI-Native</title>
+  <title>Reels Studio v4.0 · Xưởng Dựng Video AI-Native (MIT)</title>
   <style>
     :root,
     :root[data-theme="light"] {
@@ -932,6 +932,77 @@
     }
     .pin-marker.resolved { background: var(--success); }
 
+    /* Pin-on-Frame Interactive Overlay */
+    .frame-pin-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 6;
+    }
+    .stage-frame.pin-mode .frame-pin-layer {
+      pointer-events: auto;
+      cursor: crosshair;
+      background: rgba(37, 99, 235, 0.06);
+      outline: 2px dashed rgba(56, 189, 248, 0.85);
+      outline-offset: -2px;
+    }
+    .frame-pin-dot {
+      position: absolute;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      background: #ef4444;
+      color: #ffffff;
+      border: 2.5px solid #ffffff;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+      font-family: var(--mono-font);
+      font-size: 11px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: auto;
+      cursor: pointer;
+      transition: transform 0.14s ease, opacity 0.14s ease;
+      padding: 0;
+    }
+    .frame-pin-dot:hover { transform: translate(-50%, -50%) scale(1.18); z-index: 8; }
+    .frame-pin-dot.is-dim { opacity: 0.42; }
+    .frame-pin-dot.is-resolved { background: var(--success); }
+    .frame-pin-dot.is-draft {
+      background: #f59e0b;
+      animation: pinPulse 1.2s ease-in-out infinite;
+    }
+    @keyframes pinPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.7); }
+      50% { box-shadow: 0 0 0 10px rgba(245, 158, 11, 0); }
+    }
+    .pin-coord-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-family: var(--mono-font);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(239, 68, 68, 0.14);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.4);
+    }
+    .pin-draft-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 10px;
+      border-radius: var(--radius-sm);
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.42);
+      font-size: 12px;
+    }
+
     .sheet-img {
       width: 100%;
       border-radius: var(--radius-md);
@@ -1105,6 +1176,267 @@
       border-color: transparent;
     }
 
+    /* ===== v4.0 Task-First Quick Bar & UnifiedStatusBar ===== */
+    .unified-status-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 14px;
+      margin-bottom: 14px;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      box-shadow: var(--shadow-xs);
+    }
+    .usb-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; flex: 1; }
+    .usb-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .usb-track {
+      width: 120px;
+      height: 6px;
+      border-radius: var(--radius-full);
+      background: var(--muted-bg);
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    .usb-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--primary);
+      border-radius: var(--radius-full);
+      transition: width 220ms ease;
+    }
+    .env-fix-card {
+      margin-bottom: 14px;
+      padding: 14px 16px;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--warning);
+      background: var(--warning-soft);
+      color: var(--warning-soft-fg);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .env-fix-card[hidden] { display: none; }
+    .env-fix-card code {
+      background: var(--surface);
+      color: var(--foreground);
+      padding: 2px 6px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+    }
+    .v4-quickbar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-xl);
+      padding: 18px 20px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .v4-mode-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .v4-mode-card {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 15px 16px;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--foreground);
+      text-align: left;
+      cursor: pointer;
+      transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+    }
+    .v4-mode-card:hover {
+      border-color: var(--primary);
+      box-shadow: var(--shadow-sm);
+    }
+    .v4-mode-card.is-active {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+      box-shadow: 0 0 0 2px var(--ring);
+    }
+    .v4-mode-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      gap: 8px;
+    }
+    .v4-mode-title { font-size: 14px; font-weight: 600; color: var(--foreground); }
+    .v4-mode-desc { font-size: 12px; color: var(--muted); line-height: 1.45; }
+    .v4-mode-panel {
+      border-top: 1px solid var(--border);
+      padding-top: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .v4-mode-panel[hidden] { display: none; }
+    @media (max-width: 960px) {
+      .v4-mode-grid { grid-template-columns: 1fr; }
+    }
+
+    /* ===== v4.1 Quickstart Wizard & 1-Click Vietnamese Prompt Gallery ===== */
+    .quick-gallery-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-xl);
+      padding: 20px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .quick-steps-bar {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      padding: 12px 14px;
+      border-radius: var(--radius-lg);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+    }
+    .quick-step-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      min-width: 0;
+    }
+    .quick-step-num {
+      width: 24px;
+      height: 24px;
+      border-radius: var(--radius-full);
+      background: var(--primary);
+      color: var(--primary-foreground);
+      font-size: 12px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+    .quick-step-text {
+      font-size: 12.5px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+    .quick-step-text strong {
+      color: var(--foreground);
+      font-weight: 600;
+    }
+    .quick-topic-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      gap: 10px;
+      padding: 14px;
+      border-radius: var(--radius-lg);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+    }
+    .quick-filter-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .quick-filter-pill {
+      height: 30px;
+      padding: 0 12px;
+      border-radius: var(--radius-full);
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--muted);
+      font-family: var(--app-font);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+    }
+    .quick-filter-pill:hover {
+      background: var(--muted-hover);
+      color: var(--foreground);
+    }
+    .quick-filter-pill.is-active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: var(--primary-foreground);
+      font-weight: 600;
+    }
+    .quick-cards-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .quick-prompt-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 15px 16px;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      transition: border-color 140ms ease, box-shadow 140ms ease;
+    }
+    .quick-prompt-card[hidden] { display: none; }
+    .quick-prompt-card:hover {
+      border-color: var(--primary);
+      box-shadow: var(--shadow-sm);
+    }
+    .quick-card-top {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .quick-card-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .quick-card-title {
+      font-size: 13.8px;
+      font-weight: 600;
+      color: var(--foreground);
+      line-height: 1.38;
+    }
+    .quick-card-for {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+    .quick-card-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+    }
+    .quick-card-actions .btn {
+      flex: 1 1 auto;
+    }
+    @media (max-width: 1120px) {
+      .quick-cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .quick-steps-bar { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 720px) {
+      .quick-cards-grid { grid-template-columns: 1fr; }
+    }
+
     .mobile-menu-btn { display: none; }
 
     /* Responsive Breakpoints */
@@ -1150,7 +1482,7 @@
           </span>
           <div class="brand-text">
             <span class="brand-name">Reels Studio</span>
-            <span class="brand-sub">v3.0 · MIT Local</span>
+            <span class="brand-sub" data-compat="v3.0 · MIT Local">v4.0 · MIT Local</span>
           </div>
         </div>
         <button id="btn-collapse" type="button" class="btn btn-ghost btn-icon" aria-label="Thu gọn thanh bên" title="Thu gọn thanh bên">
@@ -1298,12 +1630,42 @@
       <main class="screen-host">
         <div id="status-banner" class="state-banner">Đang kết nối cục bộ tới Reels Studio Engine...</div>
 
+        <!-- ===== v4.0 Unified Status Bar (reels.db + Hardware + Cancel) ===== -->
+        <div id="unified-status-bar" class="unified-status-bar" data-testid="unified-status-bar" role="status" aria-live="polite">
+          <div class="usb-left">
+            <span id="usb-db-badge" class="badge badge-primary">reels.db · Đang nạp</span>
+            <span id="usb-hw-badge" class="badge">Phần cứng: ...</span>
+            <span id="usb-task-state" class="badge">Sẵn sàng</span>
+            <span id="usb-task-label" class="card-sub">Hàng đợi bền vững sẵn sàng nhận tác vụ.</span>
+          </div>
+          <div class="usb-right">
+            <div class="usb-track" aria-label="Tiến độ tác vụ">
+              <div id="usb-progress-fill" class="usb-fill"></div>
+            </div>
+            <span id="usb-progress-pct" class="card-sub" style="font-family:var(--mono-font); min-width:34px; text-align:right;">0%</span>
+            <button id="btn-cancel-active-task" type="button" class="btn btn-sm" hidden>Hủy tác vụ</button>
+          </div>
+        </div>
+
+        <!-- ===== v4.0 Environment / Error Quick-Fix Card ===== -->
+        <div id="env-fix-card" class="env-fix-card" data-testid="env-fix-card" hidden>
+          <div class="stack" style="gap:4px; flex:1; min-width:220px;">
+            <strong id="env-fix-title">Cần kiểm tra công cụ trên máy</strong>
+            <div id="env-fix-desc" style="font-size:12.5px;"></div>
+            <div id="env-fix-cmd" style="font-size:12px;"></div>
+          </div>
+          <div class="row">
+            <button id="btn-env-recheck" type="button" class="btn btn-sm">Kiểm tra lại (reels doctor)</button>
+            <button id="btn-env-dismiss" type="button" class="btn btn-ghost btn-sm">Ẩn</button>
+          </div>
+        </div>
+
         <!-- ==================== 1. TỔNG QUAN ==================== -->
         <section id="screen-overview" class="screen">
           <div class="page-head">
             <div>
               <h1 id="greeting-title" class="page-title">Chào Đạo diễn</h1>
-              <p class="page-sub">Bắt đầu ý tưởng mới, dựng nhanh theo 8 concept viral hoặc mở khung duyệt NLE có lưới Safe-Zone 9:16.</p>
+              <p class="page-sub">Chọn nhanh 1 trong 3 chế độ làm việc bên dưới hoặc mở trực tiếp xưởng dựng 9:16 tại chỗ.</p>
             </div>
             <div class="page-actions">
               <button type="button" class="btn" data-jump="library">Mở thư viện tệp</button>
@@ -1311,7 +1673,335 @@
             </div>
           </div>
 
-          <!-- Hero Idea Composer (inspired by modern AI Video Studios) -->
+          <!-- ===== v4.0 Task-First Quick Bar (3 Chế Độ Chính) ===== -->
+          <section id="v4-task-quickbar" class="v4-quickbar" data-testid="v4-task-quickbar" aria-label="Chọn nhanh 3 chế độ làm việc">
+            <div class="row" style="justify-content:space-between;">
+              <div>
+                <h2 class="card-title" style="font-size:15.5px;">Chọn nhanh chế độ làm việc (Task-First)</h2>
+                <div class="card-sub">Bắt đầu ngay trong 1 chạm — lưu tiến độ bền vững trên reels.db cục bộ</div>
+              </div>
+              <span class="badge badge-success">v4.0 · 0 Watermark · Local-First</span>
+            </div>
+
+            <div class="v4-mode-grid">
+              <button id="btn-mode-autoclip" type="button" class="v4-mode-card is-active" data-task-mode="autoclip">
+                <div class="v4-mode-head">
+                  <span class="badge badge-primary">Chế độ 1</span>
+                  <span class="card-sub">OpusClip Local</span>
+                </div>
+                <span class="v4-mode-title">Cắt Clip Ngắn + CapCut Draft</span>
+                <span class="v4-mode-desc">Cắt khoảng lặng, chấm điểm hook từ phụ đề có sẵn, xuất hàng loạt Reels 9:16 karaoke Việt kèm CapCut Desktop Draft.</span>
+              </button>
+
+              <button id="btn-mode-vidub" type="button" class="v4-mode-card" data-task-mode="vidub">
+                <div class="v4-mode-head">
+                  <span class="badge badge-success">Chế độ 2</span>
+                  <span class="card-sub">VieNeu 48kHz</span>
+                </div>
+                <span class="v4-mode-title">Thuyết Minh Tiếng Việt (VieNeu 48kHz)</span>
+                <span class="v4-mode-desc">Lọc giọng phòng thu, tách thoại, lồng tiếng Việt 48kHz sạch 0 rè và cân âm lượng chuẩn phát sóng -14 LUFS.</span>
+              </button>
+
+              <button id="btn-mode-prostudio" type="button" class="v4-mode-card" data-task-mode="prostudio">
+                <div class="v4-mode-head">
+                  <span class="badge badge-info">Chế độ 3</span>
+                  <span class="card-sub">13 Templates · 3D</span>
+                </div>
+                <span class="v4-mode-title">Xưởng Motion &amp; 3D (Pro Studio)</span>
+                <span class="v4-mode-desc">Mở toàn bộ 13 template MIT, Zero-Token Editor, Pin-on-Frame (x,y,t) và Director 3D cho builder &amp; designer.</span>
+              </button>
+            </div>
+
+            <div id="v4-autoclip-panel" class="v4-mode-panel">
+              <div class="grid-4">
+                <div class="field">
+                  <label class="field-label" for="v4-ac-file">Video dài trong dự án</label>
+                  <select id="v4-ac-file" class="select"></select>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="v4-ac-top">Số clip cần cắt</label>
+                  <input id="v4-ac-top" class="input" type="number" min="1" max="8" value="3" />
+                </div>
+                <div class="field">
+                  <label class="field-label" for="v4-ac-caption">Kiểu phụ đề Việt</label>
+                  <select id="v4-ac-caption" class="select">
+                    <option value="karaoke" selected>Karaoke nổi chữ vàng</option>
+                    <option value="hormozi">Hormozi chữ đậm</option>
+                    <option value="editorial">Editorial sắc nét</option>
+                    <option value="clean">Clean tối giản</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="v4-ac-fit">Khung hình 9:16</label>
+                  <select id="v4-ac-fit" class="select">
+                    <option value="crop" selected>Crop phủ kín 9:16</option>
+                    <option value="blur">Nền mờ (Pad-Blur)</option>
+                    <option value="split">Chia đôi trên/dưới</option>
+                  </select>
+                </div>
+              </div>
+              <div class="row" style="justify-content:space-between;">
+                <label class="row" style="font-size:12.5px; color:var(--muted); cursor:pointer;">
+                  <input id="v4-ac-capcut" type="checkbox" checked />
+                  <span>Xuất kèm thư mục CapCut Desktop Draft (draft_content.json)</span>
+                </label>
+                <div class="row">
+                  <button id="btn-v4-autoclip-dry" type="button" class="btn btn-sm">Lập kế hoạch (Dry-run)</button>
+                  <button id="btn-v4-autoclip-run" type="button" class="btn btn-primary btn-sm">Cắt Clip Ngắn Ngay</button>
+                </div>
+              </div>
+              <div id="v4-ac-result" class="state-banner" hidden></div>
+            </div>
+          </section>
+
+          <!-- ===== v4.1 Bắt Đầu Nhanh: Chọn Mẫu Video & Kho Prompt Tiếng Việt (1-Chạm) ===== -->
+          <section id="quickPromptGallery" class="quick-gallery-card" data-testid="quick-prompt-gallery" aria-label="Bắt Đầu Nhanh: Chọn Mẫu Video và Kho Prompt Tiếng Việt 1-Chạm">
+            <div class="row" style="justify-content:space-between;">
+              <div>
+                <h2 class="card-title" style="font-size:15.5px;">Bắt Đầu Nhanh: Chọn Mẫu Video &amp; Kho Prompt Tiếng Việt (1-Chạm)</h2>
+                <div class="card-sub">Dành cho người mới — không cần thuộc cú pháp CLI, chỉ cần nhập chủ đề rồi bấm 1 chạm để giao việc cho AI hoặc chạy ngay.</div>
+              </div>
+              <span class="badge badge-primary">30 Prompt Đạo Diễn · 1-Chạm</span>
+            </div>
+
+            <!-- Thanh hướng dẫn mini 3 bước cho người mới -->
+            <div class="quick-steps-bar" aria-label="Hướng dẫn 3 bước cho người mới">
+              <div class="quick-step-item">
+                <span class="quick-step-num">1</span>
+                <div class="quick-step-text"><strong>Bước 1: Chọn mục tiêu/mẫu</strong><br />Lọc nhanh theo ngành bán hàng, BĐS, F&amp;B, chuyên gia hoặc 3D.</div>
+              </div>
+              <div class="quick-step-item">
+                <span class="quick-step-num">2</span>
+                <div class="quick-step-text"><strong>Bước 2: Nhập chủ đề hoặc bấm Copy Prompt</strong><br />Gõ ý tưởng vào ô bên dưới để tự điền vào mẫu prompt &amp; lệnh chạy.</div>
+              </div>
+              <div class="quick-step-item">
+                <span class="quick-step-num">3</span>
+                <div class="quick-step-text"><strong>Bước 3: Xem thử &amp; Ghim sửa trực tiếp trên khung hình</strong><br />Mở Duyệt NLE kiểm Safe-Zone 9:16 và bấm ghim tọa độ (x,y,t).</div>
+              </div>
+            </div>
+
+            <!-- Ô nhập nhanh Chủ đề của bạn -->
+            <div class="quick-topic-bar">
+              <div class="field" style="flex:1; min-width:240px;">
+                <label class="field-label" for="quickTopicInput">Chủ đề của bạn</label>
+                <input id="quickTopicInput" class="input" type="text" placeholder="Ví dụ: Quán cà phê sân vườn Quận 3 ưu đãi mua 1 tặng 1, hoặc Căn hộ gần vành đai 3..." />
+              </div>
+              <div class="row">
+                <span id="quickDetectedGoalBadge" class="badge badge-info">Tự nhận diện: Chia sẻ giá trị</span>
+                <button id="btn-copy-quick-oneline" type="button" class="btn btn-primary btn-sm">Copy lệnh reels quick (1 dòng)</button>
+              </div>
+            </div>
+
+            <!-- Bộ nút lọc nhanh theo nhu cầu -->
+            <div id="quickFilterBar" class="quick-filter-row" role="group" aria-label="Lọc mẫu theo nhu cầu">
+              <button type="button" class="quick-filter-pill is-active" data-qfilter="all">Tất cả</button>
+              <button type="button" class="quick-filter-pill" data-qfilter="ban-hang">Bán hàng &amp; Ads</button>
+              <button type="button" class="quick-filter-pill" data-qfilter="bat-dong-san">BĐS &amp; Bản đồ 3D</button>
+              <button type="button" class="quick-filter-pill" data-qfilter="fnb-local">F&amp;B &amp; Cửa hàng</button>
+              <button type="button" class="quick-filter-pill" data-qfilter="xay-kenh">Xây kênh Chuyên gia</button>
+              <button type="button" class="quick-filter-pill" data-qfilter="cat-clip-podcast">Cắt Clip Dài &amp; CapCut</button>
+              <button type="button" class="quick-filter-pill" data-qfilter="3d-ban-do">Hoạt hình 3D &amp; Cắt giấy</button>
+            </div>
+
+            <div id="quickCopyFeedback" class="state-banner" hidden></div>
+
+            <!-- Lưới 12 thẻ Mẫu & Công thức Viral tiêu biểu -->
+            <div id="quickPromptGrid" class="quick-cards-grid">
+              <!-- 1. Bán hàng PAS -->
+              <article class="quick-prompt-card" data-qcat="ban-hang" data-qid="bh-01-pas-3s" data-qdefault="Bình giữ nhiệt titan gọn nhẹ giữ lạnh 24 giờ" data-qtpl="comic-hype" data-qdur="15">
+                <div class="quick-card-top">
+                  <div class="quick-card-meta">
+                    <span class="badge badge-primary">Bán hàng &amp; Ads</span>
+                    <span class="badge">Gợi ý: 15 giây</span>
+                  </div>
+                  <h3 class="quick-card-title">Quảng cáo Nỗi đau → Giải pháp 3 Giây (PAS)</h3>
+                  <p class="quick-card-for"><strong>Phù hợp cho:</strong> Chủ shop online, thương hiệu D2C cần video chuyển đổi chốt đơn nhanh.</p>
+                </div>
+                <div class="quick-card-actions">
+                  <button type="button" class="btn btn-primary btn-sm btn-copy-ai-prompt" data-qaction="copy-prompt">Copy Prompt cho AI</button>
+                  <button type="button" class="btn btn-soft btn-sm btn-copy-cli-cmd" data-qaction="copy-cmd">Copy Lệnh Chạy Ngay</button>
+                </div>
+              </article>
+
+              <!-- 2. Bán hàng So sánh 4 lựa chọn -->
+              <article class="quick-prompt-card" data-qcat="ban-hang" data-qid="bh-02-so-sanh-4-lua-chon" data-qdefault="Gói phần mềm quản lý đơn hàng tự động cho shop" data-qtpl="option-compare" data-qdur="15">
+                <div class="quick-card-top">
+                  <div class="quick-card-meta">
+                    <span class="badge badge-primary">Bán hàng &amp; Ads</span>
+                    <span class="badge">Gợi ý: 15 giây</span>
+                  </div>
+                  <h3 class="quick-card-title">Bảng So sánh 4 Phương án Chốt Ưu thế</h3>
+                  <p class="quick-card-for"><strong>Phù hợp cho:</strong> Sản phẩm/dịch vụ có ưu thế rõ về chi phí, tốc độ hoặc độ bền.</p>
+                </div>
+                <div class="quick-card-actions">
+                  <button type="button" class="btn btn-primary btn-sm btn-copy-ai-prompt" data-qaction="copy-prompt">Copy Prompt cho AI</button>
+                  <button type="button" class="btn btn-soft btn-sm btn-copy-cli-cmd" data-qaction="copy-cmd">Copy Lệnh Chạy Ngay</button>
+                </div>
+              </article>
+
+              <!-- 3. BĐS Bản đồ 3D -->
+              <article class="quick-prompt-card" data-qcat="bat-dong-san" data-qid="bds-01-ban-do-ket-noi-3d" data-qdefault="Căn hộ gần vành đai 3 kết nối trung tâm 10 phút" data-qtpl="bds-map-3d" data-qdur="14">
+                <div class="quick-card-top">
+                  <div class="quick-card-meta">
+                    <span class="badge badge-warning">BĐS &amp; Bản đồ 3D</span>
+                    <span class="badge">Gợi ý: 14 giây</span>
+                  </div>
+                  <h3 class="quick-card-title">Bản đồ 3D Tuyến Hạ tầng Kết nối Trung tâm</h3>
+                  <p class="quick-card-for"><strong>Phù hợp cho:</strong> Chuyên viên tư vấn BĐS, sàn phân phối dự án khu đô thị &amp; căn hộ.</p>
+                </div>
+                <div class="quick-card-actions">
+                  <button type="button" class="btn btn-primary btn-sm btn-copy-ai-prompt" data-qaction="copy-prompt">Copy Prompt cho AI</button>
+                  <button type="button" class="btn btn-soft btn-sm btn-copy-cli-cmd" data-qaction="copy-cmd">Copy Lệnh Chạy Ngay</button>
+                </div>
+              </article>
+
+              <!-- 4. BĐS Review căn hộ -->
+              <article class="quick-prompt-card" data-qcat="bat-dong-san" data-qid="bds-04-review-can-ho-thuc-te" data-qdefault="Thiết kế căn hộ 2 phòng ngủ thoáng gió tự nhiên" data-qtpl="elevated-editorial" data-qdur="15">
+                <div class="quick-card-top">
+                  <div class="quick-card-meta">
+                    <span class="badge badge-warning">BĐS &amp; Bản đồ 3D</span>
+                    <span class="badge">Gợi ý: 15 giây</span>
+                  </div>
+                  <h3 class="quick-card-title">Tour Căn hộ Mẫu &amp; 3 Điểm Cộng Công năng</h3>
+                  <p class="quick-card-for"><strong>Phù hợp cho:</strong> Kiến trúc sư nội thất, tư vấn chung cư ở thực, chủ homestay.</p>
+                </div>
+                <div class="quick-card-actions">
+                  <button type="button" class="btn btn-primary btn-sm btn-copy-ai-prompt" data-qaction="copy-prompt">Copy Prompt cho AI</button>
+                  <button type="button" class="btn btn-soft btn-sm btn-copy-cli-cmd" data-qaction="copy-cmd">Copy Lệnh Chạy Ngay</button>
+                </div>
+              </article>
+
+              <!-- 5. F&B Khai trương quán mới -->
+              <article class="quick-prompt-card" data-qcat="fnb-local" data-qid="fnb-01-khai-truong-quan-moi" data-qdefault="Quán cà phê sân vườn mới mở ưu đãi mua 1 tặng 1" data-qtpl="comic-hype" data-qdur="12">
+                <div class="quick-card-top">
+                  <div class="quick-card-meta">
+                    <span class="badge badge-success">F&amp;B &amp; Cửa hàng</span>
+                    <span class="badge">Gợi ý: 12 giây</span>
+                  </div>
+                  <h3 class="quick-card-title">Khai trương Quán Mới Hút Khách Quanh 3km</h3>
+                  <p class="quick-card-for"><strong>Phù hợp cho:</strong> Chủ quán cà phê, trà sữa, tiệm bánh, quán ăn địa phương mới mở.</p>
+                </div>
+                <div class="quick-card-actions">
+                  <button type="button" class="btn btn-primary btn-sm btn-copy-ai-prompt" data-qaction="copy-prompt">Copy Prompt cho AI</button>
+                  <button type="button" class="btn btn-soft btn-sm btn-copy-cli-cmd" data-qaction="copy-cmd">Copy Lệnh Chạy Ngay</button>
+                </div>
+              </article>
+
+              <!-- 6. F&B Combo trưa văn phòng -->
+              <article class="quick-prompt-card" data-qcat="fnb-local" data-qid="fnb-02-combo-trua-van-phong" data-qdefault="Combo cơm trưa văn phòng giao nóng trong 15 phút" data-qtpl="viral-skits" data-qdur="12">
+                <div class="quick-card-top">
+                  <div class="quick-card-meta">
+                    <span class="badge badge-success">F&amp;B &amp; Cửa hàng</span>
+                    <span class="badge">Gợi ý: 12 giây</span>
+                  </div>
+                  <h3 class="quick-card-title">Tin nhắn Rủ Đặt Combo Trưa Dân Văn phòng</h3>
+                  <p class="quick-card-for"><strong>Phù hợp cho:</strong> Bếp ăn công sở, tiệm salad healthy, cửa hàng đồ uống giao tận nơi.</p>
+                </div>
+                <div class="quick-card-actions">
+                  <button type="button" class="btn btn-primary btn-sm btn-copy-ai-prompt" data-qaction="copy-prompt">Copy Prompt cho AI</button>
+                  <button type="button" class="btn btn-soft btn-sm btn-copy-cli-cmd" data-qaction="copy-cmd">Copy Lệnh Chạy Ngay</button>
+                </div>
+              </article>
+
+              <!-- 7. Xây kênh Editorial Sáng Tối -->
+              <article class="quick-prompt-card" data-qcat="xay-kenh" data-qid="xk-01-editorial-sang-toi" data-qdefault="3 nguyên tắc giữ sự tập trung sâu cho người làm tự do" data-qtpl="elevated-editorial" data-qdur="15">
+                <div class="quick-card-top">
+                  <div class="quick-card-meta">
+                    <span class="badge badge-info">Xây kênh Chuyên gia</span>
+                    <span class="badge">Gợi ý: 15 giây</span>
+                  </div>
+                  <h3 class="quick-card-title">Video Chuyên gia Sáng ↔ Tối Chấm bi (Editorial)</h3>
+                  <p class="quick-card-for"><strong>Phù hợp cho:</strong> Founder, cố vấn kinh doanh, creator chia sẻ tư duy &amp; bài học nghề.</p>
+                </div>
+                <div class="quick-card-actions">
+                  <button type="button" class="btn btn-primary btn-sm btn-copy-ai-prompt" data-qaction="copy-prompt">Copy Prompt cho AI</button>
+                  <button type="button" class="btn btn-soft btn-sm btn-copy-cli-cmd" data-qaction="copy-cmd">Copy Lệnh Chạy Ngay</button>
+                </div>
+              </article>
+
+              <!-- 8. Xây kênh Bảng trắng vẽ tay -->
+              <article class="quick-prompt-card" data-qcat="xay-kenh" data-qid="xk-02-bang-trang-ve-tay" data-qdefault="3 bước học từ vựng tiếng Anh giao tiếp nhớ lâu" data-qtpl="rough-whiteboard" data-qdur="15">
+                <div class="quick-card-top">
+                  <div class="quick-card-meta">
+                    <span class="badge badge-info">Xây kênh Chuyên gia</span>
+                    <span class="badge">Gợi ý: 15 giây</span>
+                  </div>
+                  <h3 class="quick-card-title">Quy trình 3 Bước Trên Bảng trắng Vẽ tay</h3>
+                  <p class="quick-card-for"><strong>Phù hợp cho:</strong> Giảng viên, coach, kênh giáo dục giải thích quy trình từng bước.</p>
+                </div>
+                <div class="quick-card-actions">
+                  <button type="button" class="btn btn-primary btn-sm btn-copy-ai-prompt" data-qaction="copy-prompt">Copy Prompt cho AI</button>
+                  <button type="button" class="btn btn-soft btn-sm btn-copy-cli-cmd" data-qaction="copy-cmd">Copy Lệnh Chạy Ngay</button>
+                </div>
+              </article>
+
+              <!-- 9. Cắt clip AutoClip + CapCut Draft -->
+              <article class="quick-prompt-card" data-qcat="cat-clip-podcast" data-qid="ccp-01-autoclip-capcut-draft" data-qdefault="Bí quyết xây dựng đội ngũ bán hàng tinh gọn" data-qtpl="autoclip-vn" data-qdur="25">
+                <div class="quick-card-top">
+                  <div class="quick-card-meta">
+                    <span class="badge badge-primary">Cắt Clip Dài &amp; CapCut</span>
+                    <span class="badge">Gợi ý: 25 giây</span>
+                  </div>
+                  <h3 class="quick-card-title">Cắt Tự động Video Dài + Xuất CapCut Draft</h3>
+                  <p class="quick-card-for"><strong>Phù hợp cho:</strong> Creator có sẵn video YouTube, webinar, bài giảng dài cần băm nhỏ.</p>
+                </div>
+                <div class="quick-card-actions">
+                  <button type="button" class="btn btn-primary btn-sm btn-copy-ai-prompt" data-qaction="copy-prompt">Copy Prompt cho AI</button>
+                  <button type="button" class="btn btn-soft btn-sm btn-copy-cli-cmd" data-qaction="copy-cmd">Copy Lệnh Chạy Ngay</button>
+                </div>
+              </article>
+
+              <!-- 10. Cắt clip Podcast 2 mặt -->
+              <article class="quick-prompt-card" data-qcat="cat-clip-podcast" data-qid="ccp-02-podcast-2-mat-hormozi" data-qdefault="Góc nhìn chuyên gia về quản trị dòng tiền năm mới" data-qtpl="split-podcast" data-qdur="30">
+                <div class="quick-card-top">
+                  <div class="quick-card-meta">
+                    <span class="badge badge-primary">Cắt Clip Dài &amp; CapCut</span>
+                    <span class="badge">Gợi ý: 30 giây</span>
+                  </div>
+                  <h3 class="quick-card-title">Podcast 2 Mặt Trên/Dưới + Phụ đề Khe giữa</h3>
+                  <p class="quick-card-for"><strong>Phù hợp cho:</strong> Host talkshow, podcast phỏng vấn 2 người quay khung ngang 16:9.</p>
+                </div>
+                <div class="quick-card-actions">
+                  <button type="button" class="btn btn-primary btn-sm btn-copy-ai-prompt" data-qaction="copy-prompt">Copy Prompt cho AI</button>
+                  <button type="button" class="btn btn-soft btn-sm btn-copy-cli-cmd" data-qaction="copy-cmd">Copy Lệnh Chạy Ngay</button>
+                </div>
+              </article>
+
+              <!-- 11. 3D & Cắt giấy Papercut -->
+              <article class="quick-prompt-card" data-qcat="3d-ban-do" data-qid="td-01-hoat-hinh-cat-giay-3-lop" data-qdefault="Sức mạnh tích lũy 1 phần trăm tốt hơn mỗi ngày" data-qtpl="papercut-reel" data-qdur="12">
+                <div class="quick-card-top">
+                  <div class="quick-card-meta">
+                    <span class="badge badge-success">Hoạt hình 3D &amp; Cắt giấy</span>
+                    <span class="badge">Gợi ý: 12 giây</span>
+                  </div>
+                  <h3 class="quick-card-title">Hoạt hình Cắt giấy 3 Lớp Bóng đổ Sâu</h3>
+                  <p class="quick-card-for"><strong>Phù hợp cho:</strong> Kênh kể chuyện ngụ ngôn, giải thích tâm lý học, thương hiệu thủ công.</p>
+                </div>
+                <div class="quick-card-actions">
+                  <button type="button" class="btn btn-primary btn-sm btn-copy-ai-prompt" data-qaction="copy-prompt">Copy Prompt cho AI</button>
+                  <button type="button" class="btn btn-soft btn-sm btn-copy-cli-cmd" data-qaction="copy-cmd">Copy Lệnh Chạy Ngay</button>
+                </div>
+              </article>
+
+              <!-- 12. 3D Isometric Keynote -->
+              <article class="quick-prompt-card" data-qcat="3d-ban-do" data-qid="td-02-keynote-3d-isometric" data-qdefault="Ra mắt ứng dụng AI Agent tự động hóa quy trình" data-qtpl="isometric-keynote" data-qdur="12">
+                <div class="quick-card-top">
+                  <div class="quick-card-meta">
+                    <span class="badge badge-success">Hoạt hình 3D &amp; Cắt giấy</span>
+                    <span class="badge">Gợi ý: 12 giây</span>
+                  </div>
+                  <h3 class="quick-card-title">Ra mắt Sản phẩm 3D Isometric + Đếm số 0→100K</h3>
+                  <p class="quick-card-for"><strong>Phù hợp cho:</strong> Startup phần mềm SaaS, đội ngũ kỹ thuật công bố tính năng mới.</p>
+                </div>
+                <div class="quick-card-actions">
+                  <button type="button" class="btn btn-primary btn-sm btn-copy-ai-prompt" data-qaction="copy-prompt">Copy Prompt cho AI</button>
+                  <button type="button" class="btn btn-soft btn-sm btn-copy-cli-cmd" data-qaction="copy-cmd">Copy Lệnh Chạy Ngay</button>
+                </div>
+              </article>
+            </div>
+          </section>
+
+          <!-- Hero Idea Composer -->
           <div class="composer-card">
             <div class="card-head" style="margin-bottom:10px;">
               <div>
@@ -1493,8 +2183,9 @@
 
               <div id="stage-video-view" class="stack" style="gap:12px;">
                 <div class="stage-box">
-                  <div class="stage-frame">
+                  <div id="stage-frame" class="stage-frame">
                     <video id="player" controls playsinline preload="metadata" hidden></video>
+                    <div id="frame-pin-layer" class="frame-pin-layer" data-testid="studio-frame-pin-layer" aria-label="Lớp ghim tọa độ khung hình"></div>
                     <div id="safe-overlay" class="safe-overlay" aria-hidden="true">
                       <div id="sz-top" class="sz-zone sz-top">Thanh trên</div>
                       <div id="sz-right" class="sz-zone sz-right">Nút</div>
@@ -1515,7 +2206,10 @@
                     <button id="btn-speed" type="button" class="btn btn-sm">1.0x</button>
                     <span id="timecode" class="timecode">00:00.0 / 00:00.0</span>
                   </div>
-                  <button id="btn-pin-now" type="button" class="btn btn-soft btn-sm">Ghim mốc này (P)</button>
+                  <div class="row">
+                    <button id="btn-frame-pin-mode" type="button" class="btn btn-soft btn-sm" data-testid="btn-frame-pin-mode">Ghim lên khung hình</button>
+                    <button id="btn-pin-now" type="button" class="btn btn-soft btn-sm">Ghim mốc này (P)</button>
+                  </div>
                 </div>
 
                 <!-- Visual Multi-Track NLE Strip -->
@@ -1578,9 +2272,14 @@
                 </div>
               </div>
 
+              <div id="pin-draft-bar" class="pin-draft-bar" hidden>
+                <span id="pin-draft-label">Ghim khung hình: X 50.0% · Y 50.0%</span>
+                <button id="btn-clear-pin-draft" type="button" class="btn btn-sm">Bỏ tọa độ</button>
+              </div>
+
               <form id="comment-form" class="row" data-testid="studio-comment-form">
                 <input id="time-input" class="input" type="number" step="0.1" min="0" value="0.0" aria-label="Mốc giây" style="width:84px; font-family:var(--mono-font);" />
-                <input id="text-input" class="input" type="text" placeholder="Ví dụ: rút hook xuống 5 chữ..." aria-label="Nội dung nhận xét" style="flex:1; min-width:140px;" required />
+                <input id="text-input" class="input" type="text" placeholder="Ví dụ: đổi font to hơn ở đây..." aria-label="Nội dung nhận xét" style="flex:1; min-width:140px;" required />
                 <button type="submit" class="btn btn-primary">Ghim</button>
               </form>
 
@@ -2705,6 +3404,90 @@
       timeInput.value = (player.currentTime || 0).toFixed(1);
       textInput.focus();
     };
+
+    /* ===== Pin-on-Frame (x_pct, y_pct, time_sec) ===== */
+    let framePinMode = false;
+    let draftPinCoords = null;
+    const stageFrameEl = document.getElementById('stage-frame');
+    const framePinLayer = document.getElementById('frame-pin-layer');
+    const btnFramePinMode = document.getElementById('btn-frame-pin-mode');
+    const pinDraftBar = document.getElementById('pin-draft-bar');
+    const pinDraftLabel = document.getElementById('pin-draft-label');
+
+    function setFramePinMode(on) {
+      framePinMode = !!on;
+      stageFrameEl.classList.toggle('pin-mode', framePinMode);
+      btnFramePinMode.classList.toggle('btn-primary', framePinMode);
+      btnFramePinMode.classList.toggle('btn-soft', !framePinMode);
+      btnFramePinMode.textContent = framePinMode ? 'Đang bật ghim khung (bấm lên video)' : 'Ghim lên khung hình';
+    }
+    function setDraftPin(coords) {
+      draftPinCoords = coords;
+      if (coords) {
+        pinDraftBar.hidden = false;
+        pinDraftLabel.textContent = 'Ghim khung hình: X ' + coords.x_pct.toFixed(1) + '% · Y ' + coords.y_pct.toFixed(1) + '% · ' + fmtTime(Number(timeInput.value || 0));
+      } else {
+        pinDraftBar.hidden = true;
+      }
+      renderFramePins();
+    }
+    btnFramePinMode.onclick = () => {
+      setFramePinMode(!framePinMode);
+      if (framePinMode) {
+        player.pause();
+        showToast('Bấm trực tiếp lên điểm cần sửa trên khung hình video');
+      }
+    };
+    document.getElementById('btn-clear-pin-draft').onclick = () => setDraftPin(null);
+
+    framePinLayer.addEventListener('click', (e) => {
+      if (!framePinMode || e.target.classList.contains('frame-pin-dot')) return;
+      const rect = framePinLayer.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const xPct = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
+      const yPct = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
+      player.pause();
+      timeInput.value = (player.currentTime || 0).toFixed(1);
+      setDraftPin({ x_pct: Number(xPct.toFixed(2)), y_pct: Number(yPct.toFixed(2)) });
+      textInput.focus();
+    });
+
+    function renderFramePins() {
+      if (!framePinLayer) return;
+      framePinLayer.innerHTML = '';
+      const now = Number(player.currentTime || 0);
+      let pinIdx = 0;
+      for (const c of cachedComments) {
+        if (typeof c.x_pct !== 'number' || typeof c.y_pct !== 'number') continue;
+        pinIdx += 1;
+        const dot = document.createElement('button');
+        dot.type = 'button';
+        const near = Math.abs(now - Number(c.time_sec || 0)) <= 1.5;
+        dot.className = 'frame-pin-dot' + (c.resolved ? ' is-resolved' : '') + (!near ? ' is-dim' : '');
+        dot.style.left = c.x_pct + '%';
+        dot.style.top = c.y_pct + '%';
+        dot.textContent = String(pinIdx);
+        dot.title = fmtTime(Number(c.time_sec || 0)) + ' (' + c.x_pct + '%, ' + c.y_pct + '%) · ' + c.text;
+        dot.onclick = (ev) => {
+          ev.stopPropagation();
+          player.pause();
+          player.currentTime = Number(c.time_sec || 0);
+          renderFramePins();
+          showToast('Đã tua tới ghim #' + pinIdx + ' (' + fmtTime(Number(c.time_sec || 0)) + ')');
+        };
+        framePinLayer.appendChild(dot);
+      }
+      if (draftPinCoords) {
+        const dDot = document.createElement('div');
+        dDot.className = 'frame-pin-dot is-draft';
+        dDot.style.left = draftPinCoords.x_pct + '%';
+        dDot.style.top = draftPinCoords.y_pct + '%';
+        dDot.textContent = '+';
+        framePinLayer.appendChild(dDot);
+      }
+    }
+    player.addEventListener('timeupdate', () => { renderFramePins(); });
+    player.addEventListener('seeked', () => { renderFramePins(); });
     function seekLane(el, ev) {
       const rect = el.getBoundingClientRect();
       const ratio = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
@@ -2940,8 +3723,9 @@
         }
       }
 
-      // Fill file dropdowns for Podcast, Talking-Head, Livestream, Multi-Format, Zero-Token & Audio Lab
+      // Fill file dropdowns for AutoClip VN, Podcast, Talking-Head, Livestream, Multi-Format, Zero-Token & Audio Lab
       for (const [selId, list, allowEmpty] of [
+        ['v4-ac-file', videos, false],
         ['pod-file', videos, false],
         ['th-file', videos, false],
         ['live-file', videos, false],
@@ -2981,6 +3765,7 @@
       document.getElementById('kpi-open').textContent = String(openCount);
       document.getElementById('nav-open-count').textContent = String(openCount);
       renderPinMarkers();
+      renderFramePins();
 
       const list = document.getElementById('comments-list');
       list.innerHTML = '';
@@ -2988,7 +3773,7 @@
       if (!filtered.length) {
         const empty = document.createElement('div');
         empty.className = 'state-banner';
-        empty.textContent = comments.length ? 'Không có nhận xét trong bộ lọc này.' : 'Chưa có nhận xét nào. Bấm phím P khi xem video để ghim mốc đầu tiên.';
+        empty.textContent = comments.length ? 'Không có nhận xét trong bộ lọc này.' : 'Chưa có nhận xét nào. Bấm "Ghim lên khung hình" hoặc phím P khi xem video để ghim mốc đầu tiên.';
         list.appendChild(empty);
         return;
       }
@@ -2999,11 +3784,45 @@
         const top = document.createElement('div'); top.className = 'row';
         const chip = document.createElement('button');
         chip.type = 'button'; chip.className = 'time-chip'; chip.textContent = fmtTime(Number(c.time_sec || 0));
-        chip.onclick = () => { player.currentTime = Number(c.time_sec || 0); };
+        chip.onclick = () => { player.currentTime = Number(c.time_sec || 0); renderFramePins(); };
         const cid = document.createElement('span'); cid.className = 'card-sub'; cid.textContent = '#' + c.id;
         top.append(chip, cid);
+        if (typeof c.x_pct === 'number' && typeof c.y_pct === 'number') {
+          const coordChip = document.createElement('span');
+          coordChip.className = 'pin-coord-chip';
+          coordChip.textContent = 'X ' + c.x_pct.toFixed(1) + '% · Y ' + c.y_pct.toFixed(1) + '%';
+          top.append(coordChip);
+        }
         const txt = document.createElement('div'); txt.className = 'comment-txt'; txt.textContent = c.text;
         left.append(top, txt);
+
+        const actions = document.createElement('div');
+        actions.className = 'row';
+        actions.style.flexShrink = '0';
+
+        const fixBtn = document.createElement('button');
+        fixBtn.type = 'button'; fixBtn.className = 'btn btn-soft btn-sm'; fixBtn.textContent = 'Sửa ghim này';
+        fixBtn.onclick = async () => {
+          fixBtn.disabled = true;
+          try {
+            const coordDesc = (typeof c.x_pct === 'number' && typeof c.y_pct === 'number')
+              ? ' tại tọa độ khung hình (x=' + c.x_pct + '%, y=' + c.y_pct + '%)'
+              : '';
+            const fileDesc = c.file || activeVideoName ? ' trong tệp ' + (c.file || activeVideoName) : '';
+            const prompt = 'Sửa ghim #' + c.id + fileDesc + ' tại mốc ' + c.time_sec + 's' + coordDesc + ': "' + c.text + '". Render lại chuẩn -14 LUFS và chạy check QC.';
+            const res = await fetch('/api/agent-dispatch', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', ...authHeaders },
+              body: JSON.stringify({ agent: 'auto', comment_id: c.id, prompt }),
+            });
+            const data = await res.json();
+            if (!res.ok || !data.ok) throw new Error(data.error?.message || 'Dispatch thất bại');
+            showToast('Đã gửi ghim #' + c.id + ' sang AI Agent!');
+            loadState();
+          } catch (err) {
+            showToast('Lỗi gửi Agent: ' + err.message);
+          } finally { fixBtn.disabled = false; }
+        };
 
         const toggle = document.createElement('button');
         toggle.type = 'button'; toggle.className = 'btn btn-sm'; toggle.textContent = c.resolved ? 'Mở lại' : 'Xong';
@@ -3015,7 +3834,8 @@
           });
           loadState();
         };
-        row.append(left, toggle);
+        actions.append(fixBtn, toggle);
+        row.append(left, actions);
         list.appendChild(row);
       }
     }
@@ -3077,6 +3897,7 @@
         renderMedia(data.media || []);
         renderComments(data.comments || []);
         renderJobs(data.jobs || []);
+        renderUnifiedStatusBar(data.tasks || data.jobs || [], data.hardware_profile, data.db_backend);
         document.getElementById('qc-summary').textContent = (data.media?.length || 0) + ' tệp · 0 Watermark · Local 127.0.0.1';
       } catch {
         banner.className = 'state-banner is-err';
@@ -3102,8 +3923,10 @@
           ptb.appendChild(tr);
         }
 
-        // Doctor badges
+        // Doctor badges & v4.0 Env Fix Card
         renderDoctor(data.doctor);
+        renderUnifiedStatusBar(null, data.hardware_profile, data.db_backend);
+        renderEnvFixCard(data.doctor, null);
 
         // Concepts
         const concepts = data.concepts || [];
@@ -3209,13 +4032,22 @@
       const timeVal = Number(timeInput.value || player.currentTime || 0);
       const text = textInput.value.trim();
       if (!text) return;
+      const payload = { time_sec: timeVal, text };
+      if (draftPinCoords) {
+        payload.x_pct = draftPinCoords.x_pct;
+        payload.y_pct = draftPinCoords.y_pct;
+      }
+      if (activeVideoName) payload.file = activeVideoName;
       await fetch('/api/comments', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...authHeaders },
-        body: JSON.stringify({ time_sec: timeVal, text }),
+        body: JSON.stringify(payload),
       });
       textInput.value = '';
-      showToast('Đã ghim nhận xét tại ' + fmtTime(timeVal));
+      const hadPin = !!draftPinCoords;
+      setDraftPin(null);
+      if (framePinMode) setFramePinMode(false);
+      showToast(hadPin ? 'Đã ghim tọa độ khung hình tại ' + fmtTime(timeVal) : 'Đã ghim nhận xét tại ' + fmtTime(timeVal));
       loadState();
     });
 
@@ -3848,6 +4680,352 @@
     }
     document.getElementById('btn-tn-dry').onclick = (e) => runTonalAutoUi(true, e.currentTarget);
     document.getElementById('btn-tn-run').onclick = (e) => runTonalAutoUi(false, e.currentTarget);
+
+    /* ===== v4.0 Task-First Quick Bar & UnifiedStatusBar Logic ===== */
+    let activeTaskIdForCancel = null;
+    let lastDoctorSnapshot = null;
+
+    function renderUnifiedStatusBar(tasks, hw, dbBackend) {
+      const dbBadge = document.getElementById('usb-db-badge');
+      const hwBadge = document.getElementById('usb-hw-badge');
+      const stateBadge = document.getElementById('usb-task-state');
+      const labelEl = document.getElementById('usb-task-label');
+      const fillEl = document.getElementById('usb-progress-fill');
+      const pctEl = document.getElementById('usb-progress-pct');
+      const cancelBtn = document.getElementById('btn-cancel-active-task');
+
+      if (dbBadge && dbBackend) {
+        dbBadge.textContent = dbBackend === 'sqlite' ? 'reels.db · SQLite WAL' : 'reels.db · JSON nguyên tử';
+      }
+      if (hwBadge && hw) {
+        const chip = hw.appleSilicon ? 'Apple Silicon' : (hw.platform + '/' + hw.arch);
+        hwBadge.textContent = chip + ' · ' + hw.videoCodec + ' · ' + hw.recommendedConcurrency + ' luồng';
+      }
+      if (!Array.isArray(tasks) || !stateBadge || !labelEl) return;
+
+      const active = tasks.find((t) => (t.state || t.status) === 'running' || (t.state || t.status) === 'queued') || tasks[0] || null;
+      if (!active) {
+        activeTaskIdForCancel = null;
+        stateBadge.className = 'badge badge-success';
+        stateBadge.textContent = 'Sẵn sàng';
+        labelEl.textContent = 'Hàng đợi bền vững reels.db sẵn sàng nhận tác vụ.';
+        if (fillEl) fillEl.style.width = '0%';
+        if (pctEl) pctEl.textContent = '0%';
+        if (cancelBtn) cancelBtn.hidden = true;
+        return;
+      }
+
+      const st = active.state || active.status || 'queued';
+      const pct = Math.max(0, Math.min(100, Number(active.progress_pct ?? (st === 'done' ? 100 : (st === 'running' ? 35 : 0)))));
+      const badgeCls = st === 'done'
+        ? 'badge-success'
+        : (st === 'failed' || st === 'error' || st === 'interrupted')
+          ? 'badge-danger'
+          : st === 'canceled'
+            ? 'badge-warning'
+            : 'badge-info';
+      const stateVi = {
+        queued: 'Đang chờ',
+        running: 'Đang chạy',
+        done: 'Hoàn tất',
+        failed: 'Lỗi',
+        error: 'Lỗi',
+        canceled: 'Đã hủy',
+        interrupted: 'Gián đoạn',
+      }[st] || st;
+
+      stateBadge.className = 'badge ' + badgeCls;
+      stateBadge.textContent = stateVi;
+      const summary = active.error_user || active.payload?.summary || active.summary || active.job_type || active.action || active.id;
+      labelEl.textContent = (active.job_type || active.action || 'task') + ': ' + summary;
+      if (fillEl) fillEl.style.width = pct + '%';
+      if (pctEl) pctEl.textContent = pct + '%';
+
+      const canCancel = st === 'running' || st === 'queued';
+      activeTaskIdForCancel = canCancel ? active.id : null;
+      if (cancelBtn) cancelBtn.hidden = !canCancel;
+
+      if ((st === 'failed' || st === 'error' || st === 'interrupted') && active.error_user) {
+        renderEnvFixCard(lastDoctorSnapshot, active);
+      }
+    }
+
+    function renderEnvFixCard(doc, failedTask) {
+      if (doc) lastDoctorSnapshot = doc;
+      const card = document.getElementById('env-fix-card');
+      const titleEl = document.getElementById('env-fix-title');
+      const descEl = document.getElementById('env-fix-desc');
+      const cmdEl = document.getElementById('env-fix-cmd');
+      if (!card || !titleEl || !descEl || !cmdEl) return;
+
+      const missing = [];
+      if (doc && doc.tools) {
+        if (doc.tools.ffmpeg && !doc.tools.ffmpeg.available) missing.push('FFmpeg');
+        if (doc.tools.ffprobe && !doc.tools.ffprobe.available) missing.push('FFprobe');
+        if (doc.tools.python && !doc.tools.python.available) missing.push('Python 3');
+      }
+
+      if (missing.length > 0) {
+        card.hidden = false;
+        titleEl.textContent = 'Thiếu công cụ trên máy: ' + missing.join(', ');
+        descEl.textContent = 'Một số tính năng dựng video hoặc thuyết minh cần công cụ gốc trên máy trước khi chạy.';
+        cmdEl.innerHTML = 'Khắc phục nhanh 1 bước: <code>brew install ffmpeg</code> (macOS) hoặc chạy <code>./scripts/install.sh</code>';
+        return;
+      }
+
+      if (failedTask && failedTask.error_user) {
+        card.hidden = false;
+        titleEl.textContent = 'Tác vụ cần xử lý: ' + (failedTask.job_type || failedTask.action || failedTask.id);
+        descEl.textContent = failedTask.error_user;
+        const fixText = failedTask.fix_step || failedTask.payload?.fix_step || 'Chạy lại tác vụ hoặc kiểm tra reels doctor --pretty.';
+        cmdEl.textContent = 'Hướng dẫn 1 bước: ' + fixText;
+        return;
+      }
+
+      card.hidden = true;
+    }
+
+    document.getElementById('btn-env-recheck')?.addEventListener('click', () => runDoctor());
+    document.getElementById('btn-env-dismiss')?.addEventListener('click', () => {
+      const card = document.getElementById('env-fix-card');
+      if (card) card.hidden = true;
+    });
+
+    document.getElementById('btn-cancel-active-task')?.addEventListener('click', async (e) => {
+      if (!activeTaskIdForCancel) return;
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/tasks/' + encodeURIComponent(activeTaskIdForCancel) + '/cancel', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...authHeaders },
+          body: JSON.stringify({ reason: 'Người dùng đã bấm Hủy trên thanh trạng thái' }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error?.message || 'Hủy thất bại');
+        showToast('Đã hủy tác vụ ' + activeTaskIdForCancel);
+        await loadState();
+      } catch (err) {
+        showToast('Không hủy được tác vụ: ' + err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    const modeButtons = document.querySelectorAll('#v4-task-quickbar [data-task-mode]');
+    const acPanel = document.getElementById('v4-autoclip-panel');
+    modeButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.getAttribute('data-task-mode');
+        modeButtons.forEach((b) => b.classList.toggle('is-active', b === btn));
+        if (acPanel) acPanel.hidden = mode !== 'autoclip';
+        if (mode === 'vidub') {
+          switchScreen('audiolab');
+          showToast('Đã mở xưởng Thuyết Minh & Audio Lab (-14 LUFS)');
+        } else if (mode === 'prostudio') {
+          switchScreen('zerotoken');
+          showToast('Đã mở Xưởng Motion & 3D (Pro Studio)');
+        }
+      });
+    });
+
+    async function runV4Autoclip(dryRun, btn) {
+      const file = document.getElementById('v4-ac-file')?.value || '';
+      if (!file) {
+        showToast('Hãy đặt ít nhất 1 video MP4 vào thư mục dự án trước khi cắt clip.');
+        return;
+      }
+      btn.disabled = true;
+      const box = document.getElementById('v4-ac-result');
+      if (box) {
+        box.hidden = false;
+        box.textContent = dryRun ? 'Đang chấm điểm hook và lập kế hoạch cắt clip...' : 'Đang cắt clip 9:16 và lưu tiến độ vào reels.db...';
+      }
+      try {
+        const res = await fetch('/api/jobs', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...authHeaders },
+          body: JSON.stringify({
+            action: 'autoclip-vn',
+            params: {
+              file,
+              top: Number(document.getElementById('v4-ac-top')?.value || 3),
+              caption_style: document.getElementById('v4-ac-caption')?.value || 'karaoke',
+              fit_mode: document.getElementById('v4-ac-fit')?.value || 'crop',
+              capcut: Boolean(document.getElementById('v4-ac-capcut')?.checked),
+              dry_run: dryRun,
+            },
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error?.error_user || data.error?.message || ('HTTP ' + res.status));
+        if (box) box.textContent = 'Đã đưa tác vụ ' + data.job_id + ' vào hàng đợi reels.db. Đang theo dõi tiến độ...';
+        showToast('Đã gửi AutoClip VN vào hàng đợi bền vững');
+        await loadState();
+      } catch (err) {
+        if (box) box.textContent = 'Lỗi: ' + err.message;
+        showToast('Lỗi AutoClip VN: ' + err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+    document.getElementById('btn-v4-autoclip-dry')?.addEventListener('click', (e) => runV4Autoclip(true, e.currentTarget));
+    document.getElementById('btn-v4-autoclip-run')?.addEventListener('click', (e) => runV4Autoclip(false, e.currentTarget));
+
+    /* ===== v4.1 Quickstart Wizard & 1-Click Vietnamese Prompt Gallery Logic ===== */
+    (function initQuickPromptGallery() {
+      const gallery = document.getElementById('quickPromptGallery');
+      const topicInput = document.getElementById('quickTopicInput');
+      const goalBadge = document.getElementById('quickDetectedGoalBadge');
+      const feedbackBox = document.getElementById('quickCopyFeedback');
+      const oneLineBtn = document.getElementById('btn-copy-quick-oneline');
+      if (!gallery) return;
+
+      const GOAL_LABELS = {
+        bds: 'BĐS & Hạ tầng 3D',
+        fnb: 'F&B & Cửa hàng',
+        'ban-hang': 'Bán hàng & Ads',
+        'cong-nghe': 'Công nghệ & AI',
+        podcast: 'Podcast & Chuyên gia',
+        'hoc-thuat': 'Học thuật & Bài giảng',
+        'chia-se': 'Chia sẻ giá trị',
+      };
+
+      function detectGoalClient(rawText) {
+        const s = String(rawText || '').trim().toLowerCase();
+        if (!s) return 'chia-se';
+        if (/(bất động sản|bđs|bds|căn hộ|can ho|chung cư|vành đai|vanh dai|đất nền|nhà phố|biệt thự|quy hoạch|sổ hồng|\bđất\b)/.test(s)) return 'bds';
+        if (/(cà phê|ca phe|cafe|trà sữa|tra sua|quán|nhà hàng|món|combo|thực đơn|menu|tiệm bánh|\băn\b)/.test(s)) return 'fnb';
+        if (/(giảm giá|giam gia|chốt đơn|chot don|khuyến mãi|bán hàng|sản phẩm|shop|flash sale|xả kho|giỏ hàng)/.test(s)) return 'ban-hang';
+        if (/(phần mềm|phan mem|ứng dụng|\bapp\b|ai agent|\bagent\b|\bsaas\b|\bcode\b|lập trình|tự động hóa)/.test(s)) return 'cong-nghe';
+        if (/(podcast|tâm sự|tam su|chuyên gia|talkshow|phỏng vấn|đối thoại|livestream)/.test(s)) return 'podcast';
+        if (/(nghiên cứu|bài giảng|tiếng anh|tieng anh|ngoại ngữ|ielts|toeic|từ vựng|toán|khoa học|học thuật)/.test(s)) return 'hoc-thuat';
+        return 'chia-se';
+      }
+
+      async function copyTextSafe(text) {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          try {
+            await navigator.clipboard.writeText(text);
+            return true;
+          } catch {}
+        }
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        let ok = false;
+        try { ok = document.execCommand('copy'); } catch {}
+        document.body.removeChild(ta);
+        return ok;
+      }
+
+      function sanitizeCliQuote(str) {
+        return String(str || '').replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/`/g, "'").replace(/\$/g, '').trim();
+      }
+
+      function buildCardPayloads(card) {
+        const qid = card.getAttribute('data-qid') || 'quick-item';
+        const tpl = card.getAttribute('data-qtpl') || 'elevated-editorial';
+        const dur = card.getAttribute('data-qdur') || '15';
+        const defTopic = card.getAttribute('data-qdefault') || 'Video ngắn chuyên nghiệp 9:16';
+        const titleVi = card.querySelector('.quick-card-title')?.textContent?.trim() || qid;
+        const userTopic = (topicInput?.value || '').trim() || defTopic;
+        const safeCliTopic = sanitizeCliQuote(userTopic);
+
+        let cliCmd = 'reels quick "' + safeCliTopic + '" --template ' + tpl + ' --duration ' + dur + ' --out-dir ./video-nhanh';
+        if (tpl === 'autoclip-vn') {
+          cliCmd = 'reels autoclip-vn ./input.mp4 --out-dir ./out-clips --top 3 --caption-style karaoke --title "' + safeCliTopic + '" --capcut';
+        } else if (tpl === 'split-podcast') {
+          cliCmd = 'reels split-podcast ./podcast.mp4 --out ./out-podcast-9x16.mp4 --layout split-2face --style hormozi --title "' + safeCliTopic + '"';
+        }
+
+        const aiPrompt = [
+          'Hãy đóng vai Đạo diễn Reels Studio dựng video dọc 9:16 (1080x1920) theo công thức "' + titleVi + '" cho chủ đề: "' + userTopic + '".',
+          '- [1. Nguồn & Mục tiêu]: Bám sát chủ đề "' + userTopic + '", câu mở đầu tối đa 8 chữ đánh trúng vấn đề người xem quan tâm ngay 2 giây đầu.',
+          '- [2. Phong cách dựng]: Sử dụng mẫu "' + tpl + '" của Reels Studio (thời lượng khoảng ' + dur + ' giây), bố cục thoáng, chữ nằm trọn trong vùng an toàn TikTok/Reels.',
+          '- [3. Cảm xúc & Âm thanh]: Kịch bản 35-45 từ kiểm qua vi-script, lồng giọng tiếng Việt VieNeu 48kHz tự nhiên, chuẩn hóa âm lượng -14 LUFS sạch không rè.',
+          '- [4. Đầu ra bàn giao]: Chạy lệnh `' + cliCmd + '` để xuất bản xem trước, hướng dẫn kiểm thử trên Local Studio và không gắn watermark.',
+        ].join('\n');
+
+        return { userTopic, titleVi, cliCmd, aiPrompt, qid };
+      }
+
+      function announceCopy(kindLabel, previewText, dispatchPayload) {
+        const agInput = document.getElementById('ag-prompt');
+        if (agInput && dispatchPayload) {
+          agInput.value = dispatchPayload;
+        }
+        if (feedbackBox) {
+          feedbackBox.hidden = false;
+          feedbackBox.innerHTML = '';
+          const row = document.createElement('div');
+          row.className = 'row';
+          row.style.justifyContent = 'space-between';
+          const left = document.createElement('span');
+          left.textContent = 'Đã copy ' + kindLabel + ' vào bộ nhớ tạm (và điền sẵn vào ô Agent Bridge): ' + previewText;
+          const jumpBtn = document.createElement('button');
+          jumpBtn.type = 'button';
+          jumpBtn.className = 'btn btn-soft btn-sm';
+          jumpBtn.textContent = 'Mở Agent Bridge chạy ngay';
+          jumpBtn.onclick = () => {
+            switchScreen('vaultops');
+            document.getElementById('ag-prompt')?.focus();
+          };
+          row.append(left, jumpBtn);
+          feedbackBox.appendChild(row);
+        }
+      }
+
+      topicInput?.addEventListener('input', () => {
+        const goal = detectGoalClient(topicInput.value);
+        if (goalBadge) {
+          goalBadge.textContent = 'Tự nhận diện: ' + (GOAL_LABELS[goal] || GOAL_LABELS['chia-se']);
+        }
+      });
+
+      oneLineBtn?.addEventListener('click', async () => {
+        const topic = (topicInput?.value || '').trim() || 'Quán cà phê sân vườn mới mở ưu đãi mua 1 tặng 1';
+        const goal = detectGoalClient(topic);
+        const cmd = 'reels quick "' + sanitizeCliQuote(topic) + '" --goal ' + goal + ' --out-dir ./video-nhanh';
+        await copyTextSafe(cmd);
+        announceCopy('lệnh 1 dòng reels quick', cmd, 'Hãy chạy lệnh sau trong dự án Reels Studio và báo cáo kết quả: ' + cmd);
+        showToast('Đã copy lệnh reels quick cho chủ đề của bạn!');
+      });
+
+      gallery.querySelectorAll('[data-qfilter]').forEach((pill) => {
+        pill.addEventListener('click', () => {
+          const cat = pill.getAttribute('data-qfilter') || 'all';
+          gallery.querySelectorAll('[data-qfilter]').forEach((p) => p.classList.toggle('is-active', p === pill));
+          gallery.querySelectorAll('.quick-prompt-card').forEach((card) => {
+            const cardCat = card.getAttribute('data-qcat');
+            card.hidden = cat !== 'all' && cardCat !== cat;
+          });
+        });
+      });
+
+      gallery.querySelectorAll('.quick-prompt-card').forEach((card) => {
+        const promptBtn = card.querySelector('[data-qaction="copy-prompt"]');
+        const cmdBtn = card.querySelector('[data-qaction="copy-cmd"]');
+
+        promptBtn?.addEventListener('click', async () => {
+          const { aiPrompt, titleVi, userTopic } = buildCardPayloads(card);
+          await copyTextSafe(aiPrompt);
+          announceCopy('Prompt cho AI (' + titleVi + ')', 'Chủ đề "' + userTopic + '"', aiPrompt);
+          showToast('Đã copy Prompt tiếng Việt cho AI: ' + titleVi);
+        });
+
+        cmdBtn?.addEventListener('click', async () => {
+          const { cliCmd, titleVi, aiPrompt } = buildCardPayloads(card);
+          await copyTextSafe(cliCmd);
+          announceCopy('Lệnh Chạy Ngay (' + titleVi + ')', cliCmd, aiPrompt);
+          showToast('Đã copy lệnh chạy ngay vào clipboard!');
+        });
+      });
+    })();
 
     /* ===== Boot ===== */
     loadState();

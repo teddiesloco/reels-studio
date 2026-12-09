@@ -1,0 +1,78 @@
+{
+  "id": "standoff_motion_9x16",
+  "ratio": "9:16",
+  "shortSide": 480,
+  "fps": 24,
+  "duration": 9,
+  "scene": {
+    "background": "#232730",
+    "lighting": "studio",
+    "ground": {"enabled": true, "size": [18, 18], "color": "#5f646e", "grid": true},
+    "objects": [
+      {"id": "back_wall", "type": "box", "size": [7.0, 3.0, 0.2], "position": [0, 0, -2.8], "color": "#7b808a"},
+      {"id": "left_wall", "type": "box", "size": [0.2, 3.0, 6.0], "position": [-3.4, 0, 0], "color": "#6f747e"},
+      {"id": "right_wall", "type": "box", "size": [0.2, 3.0, 6.0], "position": [3.4, 0, 0], "color": "#6f747e"},
+      {"id": "door", "type": "box", "size": [1.0, 2.1, 0.06], "position": [3.26, 0, -1.0], "rotY": 90, "color": "#543927"},
+      {"id": "desk", "type": "box", "size": [1.2, 0.78, 0.9], "position": [0, 0, -1.7], "color": "#764c2e", "label": "Desk"},
+      {"id": "floor_lamp", "type": "cylinder", "size": [0.28, 1.65], "position": [-2.3, 0, -2.2], "color": "#e2d1a0"}
+    ]
+  },
+  "characters": [
+    {
+      "id": "hero",
+      "name": "Hero",
+      "rig": "mannequin",
+      "color": "#d9564a",
+      "height": 1.66,
+      "keys": [
+        {"t": 0, "pos": [-0.65, 0, 0], "face": "rival"}
+      ]
+    },
+    {
+      "id": "rival",
+      "name": "Rival",
+      "rig": "mannequin",
+      "color": "#3d7fe8",
+      "height": 1.80,
+      "keys": [
+        {"t": 0, "pos": [0.65, 0, 0], "face": "hero"},
+        {"t": 3.5, "pos": [0.65, 0, 0], "face": "hero"},
+        {"t": 5.0, "pos": [0.42, 0, 0], "face": "hero"}
+      ]
+    }
+  ],
+  "shots": [
+    {
+      "id": "Shot01",
+      "t": [0, 3],
+      "label": "50mm OTS on Hero",
+      "camera": {
+        "keys": [
+          {"pos": [0.85, 1.52, 0.34], "follow": "rival", "lookAt": "hero:head", "lookOffset": [0, -0.05, 0], "focal": 50}
+        ]
+      }
+    },
+    {
+      "id": "Shot02",
+      "t": [3, 6],
+      "label": "50mm Reverse OTS (Rival Steps Forward)",
+      "camera": {
+        "keys": [
+          {"pos": [-0.85, 1.44, 0.34], "follow": "hero", "lookAt": "rival:head", "lookOffset": [0, -0.05, 0], "focal": 50}
+        ]
+      }
+    },
+    {
+      "id": "Shot03",
+      "t": [6, 9],
+      "label": "Smooth Orbit & Push-In Close-Up (50mm -> 75mm)",
+      "camera": {
+        "ease": "inOut",
+        "keys": [
+          {"u": 0, "lookAt": "hero:neck", "sph": {"dist": 1.35, "azim": -45, "elev": 0, "ref": "target"}, "focal": 45},
+          {"u": 1, "lookAt": "hero:head", "sph": {"dist": 0.95, "azim": -22, "elev": 2, "ref": "target"}, "focal": 65}
+        ]
+      }
+    }
+  ]
+}

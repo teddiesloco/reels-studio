@@ -1,5 +1,5 @@
 // Reels Studio v3.0 — Agent Bridge Module: agent status, bind, dispatch
-// Pure Node.js >= 20 ESM, zero external deps, MIT Clean-Room (@zero-paywall = true, @zero-watermark = true)
+// Pure Node.js >= 20 ESM, zero external deps, MIT License (@zero-paywall = true, @zero-watermark = true)
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -79,9 +79,10 @@ function parseBoolFlag(val, defaultVal = false) {
 }
 
 export function detectAgentClis() {
+  const userLocalAgy = path.join(os.homedir(), '.local', 'bin', 'agy');
   const antigravityBin = whichBin(
     ['agy', 'antigravity'],
-    ['/Users/macbook/.local/bin/agy', '/usr/local/bin/agy', '/opt/homebrew/bin/agy'],
+    [userLocalAgy, '/usr/local/bin/agy', '/opt/homebrew/bin/agy'],
   );
   const codexBin = whichBin(
     ['codex'],

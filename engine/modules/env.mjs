@@ -6,6 +6,7 @@ import { ReelsStudioError, ERROR_CODES } from '../core/errors.mjs';
 import { runCmd, whichBin } from '../core/exec.mjs';
 import { ZERO_PAYWALL } from '../core/kernel.mjs';
 import { validateSshHost } from '../core/paths.mjs';
+import { detectLocalMlRuntimes } from '../core/python-runtime.mjs';
 
 const KEY_NAME_RE = /^[A-Z][A-Z0-9_]{1,63}$/;
 
@@ -15,12 +16,20 @@ const CHROME_MAC_PATHS = [
   '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
 ];
 
+function detectOsKey(platform = process.platform) {
+  if (platform === 'darwin') return 'macos';
+  if (platform === 'win32') return 'windows';
+  return 'linux';
+}
+
 export function detectTools() {
   const nodeMajor = Number.parseInt(process.versions.node.split('.')[0], 10);
+  const mlRuntimes = detectLocalMlRuntimes();
   const tools = {
     node: { available: nodeMajor >= 20, version: process.versions.node, path: process.execPath },
     ffmpeg: probeBin(['ffmpeg']),
     ffprobe: probeBin(['ffprobe']),
+    python3: probeBin(['python3', 'python']),
     'yt-dlp': probeBin(['yt-dlp']),
     'whisper-cli': probeBin(['whisper-cli', 'whisper']),
     'edge-tts': probeBin(['edge-tts']),
@@ -31,8 +40,132 @@ export function detectTools() {
       CHROME_MAC_PATHS,
     ),
     ssh: probeBin(['ssh']),
+    ...mlRuntimes,
   };
   return tools;
+}
+
+export function buildDoctorChecks(tools, platform = process.platform) {
+  const osKey = detectOsKey(platform);
+  const whisperInstalled = Boolean(
+    tools['faster-whisper']?.available ||
+    tools['whisper-cli']?.available ||
+    tools['parakeet-mlx']?.available,
+  );
+  const whisperPath =
+    tools['faster-whisper']?.path ||
+    tools['whisper-cli']?.path ||
+    tools['parakeet-mlx']?.path ||
+    null;
+
+  const rawChecks = [
+    {
+      id: 'node',
+      name: 'Node.js (>= 20)',
+      required: true,
+      installed: Boolean(tools.node?.available),
+      version: tools.node?.version ? `v${tools.node.version}` : null,
+      path: tools.node?.path || null,
+      purpose_vi: 'Chạy toàn bộ nhân Reels Studio v4.2.0, 115 lệnh CLI, 105 công cụ MCP và cơ sở dữ liệu reels.db.',
+      estimated_size_vi: '~40 MB (miễn phí 100%)',
+      install_commands: {
+        macos: 'brew install node',
+        windows: 'winget install OpenJS.NodeJS.LTS',
+        linux: 'sudo apt-get update && sudo apt-get install -y nodejs npm',
+      },
+    },
+    {
+      id: 'ffmpeg',
+      name: 'FFmpeg',
+      required: true,
+      installed: Boolean(tools.ffmpeg?.available),
+      version: null,
+      path: tools.ffmpeg?.path || null,
+      purpose_vi: 'Cắt ghép video, loại khoảng lặng, chuẩn hóa âm thanh 48kHz 0 rè (-14 LUFS) và xuất MP4.',
+      estimated_size_vi: '~80 MB (miễn phí 100%)',
+      install_commands: {
+        macos: 'brew install ffmpeg',
+        windows: 'winget install Gyan.FFmpeg',
+        linux: 'sudo apt-get update && sudo apt-get install -y ffmpeg',
+      },
+    },
+    {
+      id: 'ffprobe',
+      name: 'FFprobe (đi kèm FFmpeg)',
+      required: true,
+      installed: Boolean(tools.ffprobe?.available),
+      version: null,
+      path: tools.ffprobe?.path || null,
+      purpose_vi: 'Đọc độ dài, độ phân giải, FPS và luồng âm thanh/phụ đề của video trước khi xử lý.',
+      estimated_size_vi: 'Đi kèm gói FFmpeg (miễn phí 100%)',
+      install_commands: {
+        macos: 'brew install ffmpeg',
+        windows: 'winget install Gyan.FFmpeg',
+        linux: 'sudo apt-get update && sudo apt-get install -y ffmpeg',
+      },
+    },
+    {
+      id: 'python3',
+      name: 'Python 3',
+      required: false,
+      installed: Boolean(tools.python3?.available),
+      version: null,
+      path: tools.python3?.path || null,
+      purpose_vi: 'Chạy các mô-đun AI cục bộ: nhận dạng giọng nói Whisper, đọc tiếng Việt VieNeu-TTS, tách nền và render motion.',
+      estimated_size_vi: '~60 MB (miễn phí 100%)',
+      install_commands: {
+        macos: 'brew install python',
+        windows: 'winget install Python.Python.3.12',
+        linux: 'sudo apt-get update && sudo apt-get install -y python3 python3-venv python3-pip',
+      },
+    },
+    {
+      id: 'whisper',
+      name: 'Whisper / ASR cục bộ',
+      required: false,
+      installed: whisperInstalled,
+      version: null,
+      path: whisperPath,
+      purpose_vi: 'Chuyển giọng nói trong video thành phụ đề tiếng Việt/Anh có mốc từng từ để tạo phụ đề karaoke tự động.',
+      estimated_size_vi: '~150 MB thư viện + model gọn (miễn phí 100%)',
+      install_commands: {
+        macos: 'python3 -m venv ~/.reels-studio/venv && ~/.reels-studio/venv/bin/pip install -U faster-whisper',
+        windows: 'python -m venv %USERPROFILE%\\.reels-studio\\venv && %USERPROFILE%\\.reels-studio\\venv\\Scripts\\pip install -U faster-whisper',
+        linux: 'python3 -m venv ~/.reels-studio/venv && ~/.reels-studio/venv/bin/pip install -U faster-whisper',
+      },
+    },
+    {
+      id: 'vieneu',
+      name: 'VieNeu-TTS v3 Turbo (48kHz)',
+      required: false,
+      installed: Boolean(tools['vieneu-tts']?.available),
+      version: tools['vieneu-tts']?.model_cached ? '48kHz (model đã tải sẵn)' : null,
+      path: tools['vieneu-tts']?.path || null,
+      purpose_vi: 'Đọc thuyết minh tiếng Việt tự nhiên 48kHz ngay trên máy (0đ, không cần API key trả phí).',
+      estimated_size_vi: '~250 MB thư viện + model cục bộ (miễn phí 100%)',
+      install_commands: {
+        macos: 'python3 -m venv ~/.reels-studio/venv && ~/.reels-studio/venv/bin/pip install -U vieneu',
+        windows: 'python -m venv %USERPROFILE%\\.reels-studio\\venv && %USERPROFILE%\\.reels-studio\\venv\\Scripts\\pip install -U vieneu',
+        linux: 'python3 -m venv ~/.reels-studio/venv && ~/.reels-studio/venv/bin/pip install -U vieneu',
+      },
+    },
+  ];
+
+  const checks = rawChecks.map((item) => ({
+    ...item,
+    status_vi: item.installed ? 'Đã cài sẵn' : (item.required ? 'Thiếu (Bắt buộc)' : 'Thiếu (Tùy chọn)'),
+    recommended_install: item.installed ? null : item.install_commands[osKey],
+  }));
+
+  const missingRequired = checks.filter((c) => c.required && !c.installed).map((c) => c.id);
+  const missingOptional = checks.filter((c) => !c.required && !c.installed).map((c) => c.id);
+  const summaryVi = missingRequired.length > 0
+    ? `Máy đang thiếu công cụ bắt buộc (${missingRequired.join(', ')}). Hãy xin phép người dùng 1 câu rồi chạy lệnh cài theo đúng hệ điều hành (${osKey}).`
+    : missingOptional.length > 0
+      ? `Công cụ lõi (Node.js + FFmpeg/FFprobe) đã sẵn sàng XANH. Còn thiếu thành phần tùy chọn (${missingOptional.join(', ')}) — chỉ cần cài khi dùng ASR/TTS cục bộ.`
+      : 'Toàn bộ công cụ lõi và AI cục bộ (Node, FFmpeg, FFprobe, Python 3, Whisper, VieNeu-TTS) đều đã sẵn sàng XANH 100%.';
+
+  return { osKey, checks, missingRequired, missingOptional, summaryVi };
 }
 
 function probeBin(names, extraPaths = []) {
@@ -51,6 +184,7 @@ async function readStdinText() {
 
 async function runDoctor({ flags }) {
   const tools = detectTools();
+  const report = buildDoctorChecks(tools);
   const missingCore = [];
   if (!tools.ffmpeg.available) missingCore.push('ffmpeg');
   if (!tools.ffprobe.available) missingCore.push('ffprobe');
@@ -61,8 +195,17 @@ async function runDoctor({ flags }) {
       `Required media tools missing: ${missingCore.join(', ')}`,
       {
         exitCode: 2,
-        hint: 'Install FFmpeg (macOS: brew install ffmpeg; Ubuntu/Debian: sudo apt-get install -y ffmpeg)',
-        detail: { missing: missingCore, tools },
+        hint: 'Cài FFmpeg: macOS (brew install ffmpeg) | Windows (winget install Gyan.FFmpeg) | Linux (sudo apt-get install -y ffmpeg)',
+        detail: {
+          missing: missingCore,
+          platform: process.platform,
+          os_key: report.osKey,
+          checks: report.checks,
+          missing_required: report.missingRequired,
+          missing_optional: report.missingOptional,
+          summary_vi: report.summaryVi,
+          tools,
+        },
       },
     );
   }
@@ -94,8 +237,14 @@ async function runDoctor({ flags }) {
 
   return {
     zero_paywall: ZERO_PAYWALL,
+    platform: process.platform,
+    os_key: report.osKey,
     node: tools.node,
     tools,
+    checks: report.checks,
+    missing_required: report.missingRequired,
+    missing_optional: report.missingOptional,
+    summary_vi: report.summaryVi,
     remote,
     ready: true,
   };

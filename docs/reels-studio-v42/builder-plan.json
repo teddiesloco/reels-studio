@@ -1,0 +1,108 @@
+{
+  "feature": "reels-studio-v42",
+  "ba_audit_status": "PASS",
+  "phases": [
+    {
+      "phase": 1,
+      "name": "Architecture & Plan Lock",
+      "agents": [
+        "planner",
+        "ags-advisor",
+        "advisor"
+      ],
+      "skills": [
+        "ags-plan",
+        "ags-advise",
+        "ags-fable-thinking",
+        "ags-vibe",
+        "ags-context-engineering"
+      ],
+      "tasks": [
+        "Lock scope from docs/reels-studio-v42/srs/spec.md: 4 BR, 4 error codes",
+        "Confirm 1 screen(s), 3 endpoint(s), 1 user story file(s) before coding"
+      ]
+    },
+    {
+      "phase": 2,
+      "name": "Frontend UX/UI",
+      "agents": [
+        "ui-ux-designer"
+      ],
+      "skills": [
+        "ags-frontend-design",
+        "ags-ui-ux-pro-max",
+        "ags-ui-styling",
+        "ags-frontend-development",
+        "ags-page-builder",
+        "ags-remotion",
+        "ags-hyperframes",
+        "ags-preview"
+      ],
+      "tasks": [
+        "Build screen main (docs/reels-studio-v42/ascii-screen/main.md) with Loading/Empty/Error/Populated states; data-testid: reels-v42-assemble-btn, reels-v42-brief-btn, reels-v42-compress-btn, reels-v42-filmstrip-btn, reels-v42-plan-btn, reels-v42-variants-btn"
+      ]
+    },
+    {
+      "phase": 3,
+      "name": "Backend API & DB",
+      "agents": [
+        "fullstack-developer"
+      ],
+      "skills": [
+        "ags-backend-development",
+        "ags-databases",
+        "ags-mcp-builder",
+        "ags-security"
+      ],
+      "tasks": [
+        "Implement endpoint: 1 `reels-v42-brief-btn` `POST /api/action` (`reels edit-flow start-brief\\ submit-brief` / `reels_edit_flow`) `{\"action\":\"edit-flow\",\"sub\":\"submit-brief\"}` `projects.id`, `projects.meta_json` (`edit-flow-state.json`) `BR-reels-studio-v42-001`, `BR-reels-studio-v42-002`, `E-reels-studio-v42-002` ; `reels-v42-plan-btn`, approve\\, checkpoint\\, undo\\, redo` / `reels_edit_flow`), `{\"action\":\"edit-flow\",\"sub\":\"submit-plan\"}`, `projects.status`, `projects.updated_at` (`checkpoints[]`), `BR-reels-studio-v42-001`, `E-reels-studio-v42-001`, `reels-v42-filmstrip-btn`, `{\"action\":\"filmstrip\",\"input\":\"raw.mp4\"}`, `artifacts.kind`, `artifacts.sha256` (PNG & JSON RMS), `BR-reels-studio-v42-003`, `E-reels-studio-v42-003`, 6, `reels-v42-variants-btn`, `{\"action\":\"ad-variants\",\"brand\":\"Reels Studio\"}`, `projects.brand_json`, `artifacts.path` (`variants-board.html`), `BR-reels-studio-v42-002`, `BR-reels-studio-v42-004`, `E-reels-studio-v42-002`, `E-reels-studio-v42-004`",
+        "Implement endpoint: 3 `reels-v42-assemble-btn` `POST /api/jobs` (`reels edit-flow assemble`, `keep-windows`, `speed-ramp`, `review-join`) `{\"action\":\"assemble\",\"out\":\"out.mp4\"}` `render_tasks.id`, `render_tasks.status`, `artifacts.path` `BR-reels-studio-v42-001`, `BR-reels-studio-v42-003`, `E-reels-studio-v42-001`, `E-reels-studio-v42-003`",
+        "Implement endpoint: 5 `reels-v42-compress-btn` `GET /api/projects` & `POST /api/action` (`reels platform-limits`, `reels compress-target`) `{\"action\":\"compress-target\",\"platform\":\"github\"}` `render_tasks.output_path`, `artifacts.bytes` `BR-reels-studio-v42-004`, `E-reels-studio-v42-004`",
+        "Enforce business rules: BR-reels-studio-v42-001, BR-reels-studio-v42-002, BR-reels-studio-v42-003, BR-reels-studio-v42-004",
+        "Return error codes: E-reels-studio-v42-001, E-reels-studio-v42-002, E-reels-studio-v42-003, E-reels-studio-v42-004"
+      ]
+    },
+    {
+      "phase": 4,
+      "name": "BDD Verification & Review",
+      "agents": [
+        "tester",
+        "code-reviewer",
+        "code-simplifier"
+      ],
+      "skills": [
+        "ags-test",
+        "ags-verify",
+        "ags-web-testing",
+        "ags-agent-browser",
+        "ags-code-review",
+        "ags-review-pr",
+        "ags-skill-creator",
+        "ags-ship"
+      ],
+      "tasks": [
+        "Automate docs/reels-studio-v42/userstories/us-001.md: 8 Given/When/Then scenario(s) via E2E",
+        "Run 7-layer deterministic gate (`ai-sdlc verify --target . --deep --review-brief`, plus `ai-sdlc mutate --strict` for critical logic) before independent review",
+        "Review diff against srs/spec.md, api-map.md and the prototype before merge"
+      ]
+    }
+  ],
+  "generated_from": [
+    "docs/reels-studio-v42/api/api-map.md",
+    "docs/reels-studio-v42/ascii-screen/_index.md",
+    "docs/reels-studio-v42/ascii-screen/main.md",
+    "docs/reels-studio-v42/html-design/prototype.html",
+    "docs/reels-studio-v42/srs/spec.md",
+    "docs/reels-studio-v42/srs/user-flow.md",
+    "docs/reels-studio-v42/userstories/us-001.md"
+  ],
+  "sha256": {
+    "docs/reels-studio-v42/srs/spec.md": "sha256:580fa26271f63a913f5b79f28393068b9f239f691bdba378556b77c84c4662fd",
+    "docs/reels-studio-v42/srs/user-flow.md": "sha256:c525d77dd7e0d5d3e39bda9d0d54fac210adcd731ab2f0bee860a4dc19c52f2a",
+    "docs/reels-studio-v42/ascii-screen/_index.md": "sha256:a12454b4a2844a7f7e0a9c6d8dbcb952623d245bc2d6947fb492967067ef492e",
+    "docs/reels-studio-v42/ascii-screen/main.md": "sha256:0ae33315100ba6ff90c2612e70bf925837fede385a35d72c85585db03fefd217",
+    "docs/reels-studio-v42/api/api-map.md": "sha256:8ef5073f6153cd62ae5c63534da129b47169dcb6f4a34d1f3b84b74792ee1bdc",
+    "docs/reels-studio-v42/html-design/prototype.html": "sha256:45a166fabe98979db7baf89a925b371bd1f9131603fd5f01e27e40883cbb6aa2",
+    "docs/reels-studio-v42/userstories/us-001.md": "sha256:59446c600a710ae7762a0988ed967f979db8cb036cf5c6641bf5df778e538726"
+  }
+}

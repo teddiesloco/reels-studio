@@ -1,4 +1,4 @@
-// Reels Studio v3.0.0 — Comprehensive Clean-Room Upgrade Test Suite
+// Reels Studio v3.0.0 — Comprehensive Modular Upgrade Test Suite
 // Covers all 6 new plugins (24 total), FFmpeg E2E, Zero-Token Editor, Secret-Guard, Agent Dispatcher, 42 MCP Tools & 16 Studio Workspaces.
 
 import assert from 'node:assert/strict';
@@ -672,9 +672,9 @@ describe('v3.0.0 — Suite 6: Agent Bridge (Antigravity/Codex/Claude), 42 MCP To
       const infoRes = await fetch(`${base}/api/info`, { headers: auth });
       assert.equal(infoRes.status, 200);
       const info = await infoRes.json();
-      assert.equal(info.version, '3.0.0');
-      assert.equal(info.workspaces_count, 17);
-      assert.equal(info.plugins.length, 25);
+      assert.equal(info.version, '4.2.0');
+      assert.equal(info.workspaces_count, 18);
+      assert.equal(info.plugins.length, 40);
       assert.equal(info.fx_catalog.length, 132);
       assert.equal(info.explainer_styles.length, 50);
       assert.equal(info.color_themes.length, 6);
@@ -790,5 +790,96 @@ describe('v3.0.0 — Suite 7: Tonal Auto-SFX Engine (80% Waveform + 20% Visual �
     const hv = hp.streams.find((s) => s.codec_type === 'video');
     assert.equal(hv.width, 1080);
     assert.equal(hv.height, 1920);
+  });
+});
+
+describe('v3.1.0 — Suite 8: VieNeu-TTS v3 Turbo, Cinema/Voice Director & Real Footage Pro (Delogo, Caption Guard, Face-Track, Depth 2.5D, Footage-Edit)', () => {
+  test('tts --list-voices exposes 25 VieNeu voices + 7 emotion presets; director brief & voice-direct produce structured artifacts', () => {
+    const lv = runCli(['tts', '--list-voices']);
+    assert.equal(lv.status, 0, lv.stdout);
+    assert.equal(lv.json.provider, 'vieneu');
+    assert.equal(lv.json.default_voice, 'Thanh Bình');
+    assert.equal(lv.json.sample_rate, 48000);
+    assert.equal(lv.json.voices_count, 25);
+    assert.equal(lv.json.emotion_presets.length, 7);
+
+    const st = runCli(['director', 'styles']);
+    assert.equal(st.status, 0, st.stdout);
+    assert.equal(st.json.styles_count, 12);
+
+    const briefDir = path.join(WORK_DIR, 'v31-director-brief');
+    const br = runCli(['director', 'brief', '--topic', 'Hệ thống dựng video tự động', '--style', 'paper-blueprint', '--duration', '24', '--out', briefDir]);
+    assert.equal(br.status, 0, br.stdout);
+    assert.ok(br.json.shots_count >= 3);
+    assert.ok(br.json.shots[0].prompt_5part.assembled_prompt.includes('[SUBJECT]'));
+    assert.equal(br.json.shots[0].continuity_lock.lock_still_before_animate, true);
+    assert.equal(br.json.shots[1].continuity_lock.anchor_from_prev_last_frame, true);
+    assert.ok(fs.existsSync(path.join(briefDir, 'director-brief.json')));
+    assert.ok(fs.existsSync(path.join(briefDir, 'DIRECTOR-BRIEF.md')));
+
+    const vd = runCli(['voice-direct', '--text', 'Đừng tốn cả buổi dựng video thủ công. Hãy để hệ thống tự chạy 48kHz.', '--emotion', 'energetic']);
+    assert.equal(vd.status, 0, vd.stdout);
+    assert.equal(vd.json.emotion.id, 'energetic');
+    assert.equal(vd.json.recommended_voice, 'Hải Đăng');
+    assert.equal(vd.json.cues.length, 2);
+    assert.ok(vd.json.directors_notes_summary.length > 10);
+  });
+
+  test('delogo (between(t) & blur), caption-guard, footage-edit end-to-end & v3.1 MCP tools work cleanly', () => {
+    const delogoOut = path.join(WORK_DIR, 'delogo-clean.mp4');
+    const dl = runCli(['delogo', SAMPLE_VID, '--box', '460,20,140,50@0-1.5', '--out', delogoOut]);
+    assert.equal(dl.status, 0, dl.stdout);
+    assert.equal(dl.json.boxes_applied, 1);
+    assert.ok(dl.json.filter.includes("enable='between(t,0.000,1.500)'"));
+    assert.ok(fs.existsSync(delogoOut));
+
+    // Source overwrite protection for delogo
+    const dlOw = runCli(['delogo', SAMPLE_VID, '--box', '40,40,60,30', '--out', SAMPLE_VID]);
+    assert.equal(dlOw.status, 2);
+    assert.equal(dlOw.json?.error?.code, 'E-reels-studio-005');
+
+    const guardSheet = path.join(WORK_DIR, 'capguard-sheet.jpg');
+    const cg = runCli(['caption-guard', SAMPLE_VID, '--platform', 'universal', '--subs', SAMPLE_SRT, '--out-sheet', guardSheet]);
+    assert.equal(cg.status, 0, cg.stdout);
+    assert.equal(typeof cg.json.score, 'number');
+    assert.equal(cg.json.subtitle_audit.cues_count, 2);
+    assert.ok(fs.existsSync(guardSheet));
+
+    const feOut = path.join(WORK_DIR, 'footage-edited-v31.mp4');
+    const fe = runCli([
+      'footage-edit', SAMPLE_SILENT_VID,
+      '--aspect', '9:16',
+      '--punch-zoom', '1.12',
+      '--lut', 'crisp',
+      '--subs', SAMPLE_SRT,
+      '--hook', 'REELS STUDIO V3.1',
+      '--tonal-preset', 'podcast',
+      '--caption-guard',
+      '--out', feOut,
+    ]);
+    assert.equal(fe.status, 0, fe.stdout);
+    assert.equal(fe.json.ok, true);
+    assert.equal(fe.json.resolution.width, 1080);
+    assert.equal(fe.json.resolution.height, 1920);
+    assert.ok(fe.json.silences_removed >= 1);
+    assert.ok(fe.json.caption_guard && typeof fe.json.caption_guard.score === 'number');
+    assert.ok(fs.existsSync(feOut));
+
+    // Verify new v3.1 MCP tools are exposed and callable over stdio JSON-RPC
+    const mcpReqs = [
+      { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', clientInfo: { name: 'v31-test', version: '1.0' } } },
+      { jsonrpc: '2.0', id: 2, method: 'tools/list' },
+      { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'reels_director_styles', arguments: {} } },
+      { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'reels_tts', arguments: { 'list-voices': true } } },
+    ];
+    const mcp = runCli(['mcp', 'serve'], { input: `${mcpReqs.map((r) => JSON.stringify(r)).join('\n')}\n` });
+    assert.equal(mcp.status, 0, mcp.stderr);
+    const lines = mcp.stdout.trim().split('\n').map((l) => JSON.parse(l));
+    const names = new Set(lines[1].result.tools.map((t) => t.name));
+    for (const needed of ['reels_tts', 'reels_transcribe', 'reels_director_styles', 'reels_director_brief', 'reels_voice_direct', 'reels_delogo', 'reels_caption_guard', 'reels_face_track', 'reels_depth_25d', 'reels_footage_edit']) {
+      assert.ok(names.has(needed), `Missing v3.1 MCP tool ${needed}`);
+    }
+    assert.equal(JSON.parse(lines[2].result.content[0].text).styles_count, 12);
+    assert.equal(JSON.parse(lines[3].result.content[0].text).voices_count, 25);
   });
 });
