@@ -14,6 +14,7 @@ import { ERROR_CODES } from '../engine/core/errors.mjs';
 import { createKernel, VERSION } from '../engine/core/kernel.mjs';
 import { handleJsonRpcMessage } from '../engine/core/mcp-server.mjs';
 import { publishTransaction } from '../engine/core/paths.mjs';
+import { createStudioServer } from '../engine/modules/workbench.mjs';
 import {
   BUILDER_ROLES,
   CRAFT_GUIDES,
@@ -117,12 +118,25 @@ describe('Reels Studio v4.2.0 — Agentic Edit-Flow, Craft Guides, Style Profile
     const skillBytes = fs.statSync(skillPath).size;
     assert.ok(skillBytes <= 4096, `SKILL.md must stay <= 4096 bytes, got ${skillBytes}`);
 
-    // Zero Han/CJK characters across new modules & SKILL.md
-    const hanRe = /[\u4E00-\u9FFF]/;
-    for (const rel of ['engine/modules/edit-flow.mjs', 'engine/modules/delivery-tools.mjs', 'skills/reels-studio/SKILL.md']) {
-      const txt = fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8');
-      assert.equal(hanRe.test(txt), false, `Found Han character in ${rel}`);
-    }
+    // Zero Han/CJK characters across ALL shipped text files in the entire repository
+    const hanRe = /[\u4E00-\u9FFF\u3400-\u4DBF]/;
+    const cjkViolations = [];
+    const cjkSkipDirs = new Set(['.git', 'node_modules', 'demo-out', '__pycache__', '.pytest_cache', 'vendor']);
+    const cjkExts = new Set(['.mjs', '.js', '.cjs', '.ts', '.tsx', '.py', '.md', '.json', '.html', '.css', '.txt', '.sh', '.bat', '.command', '.mdc', '.yml', '.yaml']);
+    (function scanCjk(dir) {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (cjkSkipDirs.has(e.name)) continue;
+        const full = path.join(dir, e.name);
+        if (e.isDirectory()) scanCjk(full);
+        else {
+          const ext = path.extname(e.name).toLowerCase();
+          if (!cjkExts.has(ext) && e.name !== 'NOTICE' && e.name !== 'LICENSE') continue;
+          const txt = fs.readFileSync(full, 'utf8');
+          if (hanRe.test(txt)) cjkViolations.push(path.relative(REPO_ROOT, full));
+        }
+      }
+    })(REPO_ROOT);
+    assert.deepEqual(cjkViolations, [], `Found Han/CJK characters in: ${cjkViolations.join(', ')}`);
   });
 
   test('2. Hard-gated edit-flow enforces brief -> plan coherence lint -> script/rough checkpoints -> real FFmpeg assemble + undo/redo/checkpoint', async () => {
@@ -459,15 +473,31 @@ describe('Reels Studio v4.2.0 — Agentic Edit-Flow, Craft Guides, Style Profile
     walk(REPO_ROOT);
     assert.deepEqual(violations, [], `Ship-readiness leak(s) found:\n${violations.join('\n')}`);
 
-    // 6b. P1-2: Symlinked media input is rejected (never traversed)
+    // 6b. P1-2: Symlinked media input is rejected in filmstrip AND split-podcast (never traversed)
     const symIn = path.join(WORK_DIR, 'sym-input.mp4');
     fs.symlinkSync(SAMPLE_VID, symIn);
     await assert.rejects(
       () => KERNEL.runCommand('filmstrip', [symIn], { out: path.join(WORK_DIR, 'sym-strip.jpg') }),
       (err) => err.code === ERROR_CODES.PATH_FORBIDDEN,
     );
+    await assert.rejects(
+      () => KERNEL.runCommand('split-podcast', [symIn], { out: path.join(WORK_DIR, 'sym-pod.mp4') }),
+      (err) => err.code === ERROR_CODES.PATH_FORBIDDEN,
+    );
 
-    // 6c. P1-3: Resubmitting a brief invalidates stale plan & blocks assemble; export transitions cleanly from polish
+    // 6b2. P1-1: keep-windows protects auxiliary --transcript and --windows JSON inputs from overwrite
+    const winJsonPath = path.join(WORK_DIR, 'aux-windows.json');
+    fs.writeFileSync(winJsonPath, JSON.stringify([{ start: 0, end: 1.5 }]), 'utf8');
+    await assert.rejects(
+      () => KERNEL.runCommand('keep-windows', [SAMPLE_VID], { windows: winJsonPath, transcript: SAMPLE_SRT, out: SAMPLE_SRT }),
+      (err) => err.code === ERROR_CODES.PATH_FORBIDDEN,
+    );
+    await assert.rejects(
+      () => KERNEL.runCommand('keep-windows', [SAMPLE_VID], { windows: winJsonPath, out: winJsonPath }),
+      (err) => err.code === ERROR_CODES.PATH_FORBIDDEN,
+    );
+
+    // 6c. P1-3: Resubmitting a brief invalidates stale plan; undo/restore invalidates approval after MP4 overwrite; export verifies SHA & path + MCP schema includes export
     const pDir = path.join(WORK_DIR, 'stale-plan-proj');
     fs.mkdirSync(pDir, { recursive: true });
     await KERNEL.runCommand('edit-flow', ['submit-brief'], { 'project-dir': pDir, goal: 'Brief 1', platform: 'reels', approvals: 'script,rough' });
@@ -477,7 +507,7 @@ describe('Reels Studio v4.2.0 — Agentic Edit-Flow, Craft Guides, Style Profile
       beats: JSON.stringify([{ media_id: 'm1', start: 0, end: 1.2, kind: 'speech', text: 'Câu hoàn chỉnh đầu tiên.' }]),
     });
     await KERNEL.runCommand('edit-flow', ['approve'], { 'project-dir': pDir, stage: 'script' });
-    await KERNEL.runCommand('edit-flow', ['submit-brief'], { 'project-dir': pDir, goal: 'Brief 2 changed', platform: 'reels', approvals: 'script' });
+    await KERNEL.runCommand('edit-flow', ['submit-brief'], { 'project-dir': pDir, goal: 'Brief 2 changed', platform: 'reels', approvals: 'script,rough' });
     await assert.rejects(
       () => KERNEL.runCommand('edit-flow', ['assemble'], { 'project-dir': pDir, source: SAMPLE_VID, out: path.join(pDir, 'bypass.mp4') }),
       (err) => err.code === ERROR_CODES.INPUT_INVALID,
@@ -490,15 +520,58 @@ describe('Reels Studio v4.2.0 — Agentic Edit-Flow, Craft Guides, Style Profile
     await KERNEL.runCommand('edit-flow', ['approve'], { 'project-dir': pDir, stage: 'script' });
     const asmOut = path.join(pDir, 'final.mp4');
     const asmOk = await KERNEL.runCommand('edit-flow', ['assemble'], { 'project-dir': pDir, source: SAMPLE_VID, out: asmOut, width: 320, height: 180 });
-    assert.equal(asmOk.stage, 'polish');
-    const expOk = await KERNEL.runCommand('edit-flow', ['export'], { 'project-dir': pDir, out: asmOut });
-    assert.equal(expOk.stage, 'export');
+    assert.equal(asmOk.stage, 'rough_checkpoint');
+    await KERNEL.runCommand('edit-flow', ['approve'], { 'project-dir': pDir, stage: 'rough' });
+    const cpApproved = await KERNEL.runCommand('edit-flow', ['checkpoint'], { 'project-dir': pDir, label: 'approved-cut' });
+    // Re-assemble overwrites the same MP4 path with different content; restoring earlier checkpoint must invalidate stale approval
+    await KERNEL.runCommand('edit-flow', ['submit-plan'], {
+      'project-dir': pDir,
+      summary: 'Plan 3 changed',
+      beats: JSON.stringify([{ media_id: 'm1', start: 0.4, end: 2.0, kind: 'speech', text: 'Câu thứ ba làm thay đổi tệp xuất.' }]),
+    });
+    await KERNEL.runCommand('edit-flow', ['approve'], { 'project-dir': pDir, stage: 'script' });
+    await KERNEL.runCommand('edit-flow', ['assemble'], { 'project-dir': pDir, source: SAMPLE_VID, out: asmOut, width: 320, height: 180 });
+    const restored = await KERNEL.runCommand('edit-flow', ['restore'], { 'project-dir': pDir, id: cpApproved.id });
+    assert.equal(restored.artifact_integrity.intact, false, 'Restoring stale checkpoint after MP4 replacement must flag mismatch');
+    assert.equal(restored.stage, 'structure', 'Stale approval must not remain polish after MP4 changed on disk');
+    await assert.rejects(
+      () => KERNEL.runCommand('edit-flow', ['export'], { 'project-dir': pDir, out: asmOut }),
+      (err) => err.code === ERROR_CODES.INPUT_INVALID,
+    );
+    // Clean assemble -> approve rough -> export rejects unrelated --out path, passes via MCP on verified artifact
+    await KERNEL.runCommand('edit-flow', ['assemble'], { 'project-dir': pDir, source: SAMPLE_VID, out: asmOut, width: 320, height: 180 });
+    await KERNEL.runCommand('edit-flow', ['approve'], { 'project-dir': pDir, stage: 'rough' });
+    const unrelatedFile = path.join(pDir, 'other.mp4');
+    fs.copyFileSync(SAMPLE_VID, unrelatedFile);
+    await assert.rejects(
+      () => KERNEL.runCommand('edit-flow', ['export'], { 'project-dir': pDir, out: unrelatedFile }),
+      (err) => err.code === ERROR_CODES.INPUT_INVALID,
+    );
+    const mcpExport = await handleJsonRpcMessage(
+      {
+        jsonrpc: '2.0',
+        id: 421,
+        method: 'tools/call',
+        params: { name: 'reels_edit_flow', arguments: { action: 'export', project_dir: pDir, out: asmOut } },
+      },
+      { tools: KERNEL.mcpTools },
+    );
+    assert.equal(Boolean(mcpExport.result?.isError), false, JSON.stringify(mcpExport));
+    const mcpExportPayload = JSON.parse(mcpExport.result.content[0].text);
+    assert.equal(mcpExportPayload.stage, 'export');
+    assert.ok(mcpExportPayload.verified_sha256);
 
-    // 6d. P1-4: compress-target rejects target-mb > platform max and fails closed when oversized
+    // 6d. P1-4 & P2: compress-target enforces platform cap, fails closed, uses true 2-pass, and YouTube 262144 MB bitrate calc works
+    const ytCalc = computeTargetBitrateKbps({ durationSec: 3600, targetMb: PLATFORM_UPLOAD_LIMITS.youtube.max_mb, audioKbps: 192 });
+    assert.ok(ytCalc.video_kbps > 0);
     await assert.rejects(
       () => KERNEL.runCommand('compress-target', [SAMPLE_VID], { platform: 'github', 'target-mb': 25, out: path.join(WORK_DIR, 'over-cap.mp4') }),
       (err) => err.code === ERROR_CODES.INPUT_INVALID,
     );
+    const okTwoPassOut = path.join(WORK_DIR, 'two-pass-ok.mp4');
+    const okTwoPass = await KERNEL.runCommand('compress-target', [SAMPLE_VID], { platform: 'github', out: okTwoPassOut });
+    assert.equal(okTwoPass.two_pass, true);
+    assert.ok(okTwoPass.passes >= 2);
     const tinyOut = path.join(WORK_DIR, 'impossible-tiny.mp4');
     await assert.rejects(
       () => KERNEL.runCommand('compress-target', [SAMPLE_VID], { 'target-mb': 0.11, 'audio-kbps': 256, out: tinyOut }),
@@ -506,11 +579,21 @@ describe('Reels Studio v4.2.0 — Agentic Edit-Flow, Craft Guides, Style Profile
     );
     assert.equal(fs.existsSync(tinyOut), false, 'Oversized output must not be published');
 
-    // 6e. P1-5: ad-variants rejects count != 5 and catches safe-zone copy overflow
+    // 6e. P1-5: ad-variants rejects count != 5, audits per-structure geometry, keeps hero visible on preview, and has zero fabricated proof stats
     await assert.rejects(
       () => KERNEL.runCommand('ad-variants', [], { brand: 'Reels Studio', offer: 'Short offer', count: 3, 'out-dir': path.join(WORK_DIR, 'bad-cnt') }),
       (err) => err.code === ERROR_CODES.INPUT_INVALID,
     );
+    const perAudit = auditAdVariantSafeZone({ brand: 'Reels Studio', offer: 'Dựng video sạch nhanh', audience: 'Đội sản xuất', cta: 'Thử ngay', width: 1080, height: 1920 });
+    const uniqueHeights = new Set(perAudit.per_structure.map((s) => s.estimated_content_height_px));
+    assert.ok(uniqueHeights.size >= 4, `Expected distinct per-structure height estimates, got ${uniqueHeights.size}`);
+    const adCleanDir = path.join(WORK_DIR, 'ads-truthful');
+    const adClean = await KERNEL.runCommand('ad-variants', [], { brand: 'Reels Studio', offer: 'Dựng video sạch nhanh', 'out-dir': adCleanDir });
+    const proofHtml = fs.readFileSync(path.join(adCleanDir, '03-stat-hero-proof.html'), 'utf8');
+    assert.equal(proofHtml.includes('4.9/5'), false, 'Must not fabricate unverified 4.9/5 rating');
+    assert.equal(proofHtml.includes('10×'), false, 'Must not fabricate unverified 10x stat');
+    const boardHtml = fs.readFileSync(adClean.board_html, 'utf8');
+    assert.ok(boardHtml.includes('?t=1.2'), 'Board preview must open variants at visible frame t > 0');
     const longOffer = 'Ưu đãi cực lớn '.repeat(120);
     const auditFail = auditAdVariantSafeZone({ brand: 'Reels Studio', offer: longOffer, audience: 'All', cta: 'Now', width: 1080, height: 1920 });
     assert.equal(auditFail.passed, false);
@@ -562,5 +645,77 @@ describe('Reels Studio v4.2.0 — Agentic Edit-Flow, Craft Guides, Style Profile
       (err) => err.code === ERROR_CODES.PATH_FORBIDDEN,
     );
     assert.equal(fs.readFileSync(txSrc, 'utf8'), 'SRC_BYTES', 'Protected source must remain untouched');
+
+    // 6h. Workbench live HTTP v4.2 actions & all 6 documented data-testid controls in studio.html
+    const studioHtml = fs.readFileSync(path.join(REPO_ROOT, 'engine', 'web', 'studio.html'), 'utf8');
+    for (const testId of [
+      'reels-v42-brief-btn',
+      'reels-v42-plan-btn',
+      'reels-v42-assemble-btn',
+      'reels-v42-filmstrip-btn',
+      'reels-v42-compress-btn',
+      'reels-v42-variants-btn',
+    ]) {
+      assert.ok(studioHtml.includes(`data-testid="${testId}"`), `studio.html missing data-testid="${testId}"`);
+    }
+    const wbProj = path.join(WORK_DIR, 'wb-v42-proj');
+    fs.mkdirSync(wbProj, { recursive: true });
+    fs.copyFileSync(SAMPLE_VID, path.join(wbProj, 'raw.mp4'));
+    const srv = await createStudioServer({ projectDir: wbProj, port: 0, kernel: KERNEL });
+    const base = `http://127.0.0.1:${srv.port}`;
+    const hdrs = { 'Content-Type': 'application/json', Authorization: `Bearer ${srv.token}` };
+    try {
+      const r1 = await fetch(`${base}/api/action`, {
+        method: 'POST',
+        headers: hdrs,
+        body: JSON.stringify({ action: 'edit-flow', sub: 'submit-brief', goal: 'Demo WB v4.2', platform: 'reels' }),
+      });
+      const j1 = await r1.json();
+      assert.equal(r1.status, 200, JSON.stringify(j1));
+      assert.equal(j1.result.stage, 'plan');
+
+      const r2 = await fetch(`${base}/api/action`, {
+        method: 'POST',
+        headers: hdrs,
+        body: JSON.stringify({
+          action: 'edit-flow',
+          sub: 'submit-plan',
+          summary: 'WB Plan',
+          beats: [{ media_id: 'm1', start: 0, end: 1.2, kind: 'speech', text: 'Câu dựng chuẩn từ Workbench.' }],
+        }),
+      });
+      const j2 = await r2.json();
+      assert.equal(r2.status, 200, JSON.stringify(j2));
+      assert.equal(j2.result.stage, 'structure');
+
+      const r3 = await fetch(`${base}/api/action`, {
+        method: 'POST',
+        headers: hdrs,
+        body: JSON.stringify({ action: 'platform-limits', platform: 'github' }),
+      });
+      const j3 = await r3.json();
+      assert.equal(r3.status, 200, JSON.stringify(j3));
+      assert.equal(j3.result.platform.max_mb, 10);
+
+      const r4 = await fetch(`${base}/api/jobs`, {
+        method: 'POST',
+        headers: hdrs,
+        body: JSON.stringify({ action: 'assemble', source: 'raw.mp4', out: 'out.mp4', width: 320, height: 180 }),
+      });
+      const j4 = await r4.json();
+      assert.equal(r4.status, 202, JSON.stringify(j4));
+      assert.ok(j4.job_id);
+      // Poll until job finishes
+      let jobState = j4.job;
+      for (let k = 0; k < 40 && jobState.status !== 'done' && jobState.status !== 'error'; k++) {
+        await new Promise((r) => setTimeout(r, 150));
+        const jr = await fetch(`${base}/api/jobs/${j4.job_id}`, { headers: { Authorization: `Bearer ${srv.token}` } });
+        jobState = (await jr.json()).job;
+      }
+      assert.equal(jobState.status, 'done', JSON.stringify(jobState));
+      assert.ok(fs.existsSync(path.join(wbProj, 'out.mp4')));
+    } finally {
+      await srv.close();
+    }
   });
 });

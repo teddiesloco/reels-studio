@@ -6,6 +6,7 @@ import { ReelsStudioError, ERROR_CODES } from '../core/errors.mjs';
 import { runCmd } from '../core/exec.mjs';
 import { VERSION, ZERO_PAYWALL, ZERO_WATERMARK } from '../core/kernel.mjs';
 import {
+  assertSafeLocalFile,
   guardNotOverwriteSource,
   publishStagedFile,
   redactText,
@@ -902,10 +903,7 @@ export default {
         if (!videoArg) throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'Input podcast video is required');
         if (!outArg) throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--out <file.mp4> is required');
 
-        const absVideo = path.resolve(videoArg);
-        if (!fs.existsSync(absVideo) || !fs.statSync(absVideo).isFile()) {
-          throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Podcast video not found: ${videoArg}`);
-        }
+        const absVideo = assertSafeLocalFile(videoArg, 'Podcast video');
 
         const layout = String(flags.layout || 'split-2face');
         if (!PODCAST_LAYOUTS.has(layout)) {
@@ -934,10 +932,7 @@ export default {
         const sources = [absVideo];
         let subsPath = null;
         if (flags.subs) {
-          subsPath = path.resolve(String(flags.subs));
-          if (!fs.existsSync(subsPath)) {
-            throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Subtitle file not found: ${flags.subs}`);
-          }
+          subsPath = assertSafeLocalFile(String(flags.subs), 'Subtitle file');
           sources.push(subsPath);
         }
 
@@ -960,7 +955,7 @@ export default {
 
         await withSafeTempDir('reels-studio-podcast', async (tmpDir) => {
           const clipMp4 = path.join(tmpDir, 'slice.mp4');
-          const sliceArgs = ['-y', '-hide_banner', '-loglevel', 'error'];
+          const sliceArgs = ['-y', '-hide_banner', '-loglevel', 'error', '-protocol_whitelist', 'file,pipe'];
           if (start > 0) sliceArgs.push('-ss', start.toFixed(3));
           if (end !== null) sliceArgs.push('-t', (end - start).toFixed(3));
           sliceArgs.push('-i', absVideo);
@@ -987,6 +982,7 @@ export default {
             'ffmpeg',
             [
               '-y', '-hide_banner', '-loglevel', 'error',
+              '-protocol_whitelist', 'file,pipe',
               '-i', clipMp4,
               '-af', `aformat=sample_rates=48000:channel_layouts=stereo,apad=whole_dur=${finalDur.toFixed(3)},atrim=0:${finalDur.toFixed(3)},asetpts=PTS-STARTPTS`,
               '-vn', '-c:a', 'pcm_s16le', rawWav,

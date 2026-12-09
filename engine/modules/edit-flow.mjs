@@ -505,9 +505,10 @@ function parseJsonInput(raw, label) {
   if (!s) return null;
   if (!s.startsWith('{') && !s.startsWith('[')) {
     const abs = path.resolve(s);
-    if (fs.existsSync(abs) && fs.statSync(abs).isFile()) {
+    if (fs.existsSync(abs)) {
+      const safeFile = assertSafeLocalFile(abs, `${label} JSON file`);
       try {
-        return JSON.parse(fs.readFileSync(abs, 'utf8'));
+        return JSON.parse(fs.readFileSync(safeFile, 'utf8'));
       } catch (err) {
         throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Invalid JSON file for ${label}: ${err.message}`);
       }
@@ -608,6 +609,8 @@ function snapshotCoreState(state) {
     approvals_granted: { ...(state.approvals_granted || { script: false, rough: false }) },
     guides_read: [...(state.guides_read || [])],
     last_assemble: deepClone(state.last_assemble),
+    exported_at: state.exported_at || null,
+    exported_out: state.exported_out || null,
   };
 }
 
@@ -619,6 +622,32 @@ function applyCoreSnapshot(state, snap) {
   state.approvals_granted = { ...(snap.approvals_granted || { script: false, rough: false }) };
   state.guides_read = [...(snap.guides_read || [])];
   state.last_assemble = deepClone(snap.last_assemble);
+  state.exported_at = snap.exported_at || null;
+  state.exported_out = snap.exported_out || null;
+}
+
+function reconcileAssembledArtifactIntegrity(state) {
+  if (!state.last_assemble?.out || !state.last_assemble?.sha256) {
+    return { intact: true, invalidated: false };
+  }
+  const expectedOut = path.resolve(String(state.last_assemble.out));
+  let actualSha = null;
+  try {
+    const verified = assertSafeLocalFile(expectedOut, 'Assembled video');
+    actualSha = sha256File(verified);
+  } catch {
+    actualSha = null;
+  }
+  if (actualSha !== state.last_assemble.sha256) {
+    state.approvals_granted = { ...(state.approvals_granted || { script: false, rough: false }), rough: false };
+    state.exported_at = null;
+    state.exported_out = null;
+    if (['rough_checkpoint', 'polish', 'export'].includes(state.stage)) {
+      state.stage = 'structure';
+    }
+    return { intact: false, invalidated: true, expected_sha256: state.last_assemble.sha256, actual_sha256: actualSha };
+  }
+  return { intact: true, invalidated: false, actual_sha256: actualSha };
 }
 
 function pushUndoSnapshot(state, label) {
@@ -1323,6 +1352,7 @@ async function handleEditFlow(args, flags) {
     }
     pushUndoSnapshot(state, `restore:${id}`);
     applyCoreSnapshot(state, found.snapshot);
+    const integrity = reconcileAssembledArtifactIntegrity(state);
     saveFlowState(root, file, state);
     return {
       action: 'restore',
@@ -1330,6 +1360,7 @@ async function handleEditFlow(args, flags) {
       restored_id: id,
       label: found.label,
       stage: state.stage,
+      artifact_integrity: integrity,
       next_required_step: computeNextRequiredStep(state),
     };
   }
@@ -1343,12 +1374,14 @@ async function handleEditFlow(args, flags) {
     state.redo_stack = Array.isArray(state.redo_stack) ? state.redo_stack : [];
     state.redo_stack.push({ label: prev.label, at: new Date().toISOString(), snapshot: snapshotCoreState(state) });
     applyCoreSnapshot(state, prev.snapshot);
+    const integrity = reconcileAssembledArtifactIntegrity(state);
     saveFlowState(root, file, state);
     return {
       action: 'undo',
       changed: true,
       reverted_step: prev.label,
       stage: state.stage,
+      artifact_integrity: integrity,
       undo_depth: state.undo_stack.length,
       redo_depth: state.redo_stack.length,
     };
@@ -1363,12 +1396,14 @@ async function handleEditFlow(args, flags) {
     state.undo_stack = Array.isArray(state.undo_stack) ? state.undo_stack : [];
     state.undo_stack.push({ label: next.label, at: new Date().toISOString(), snapshot: snapshotCoreState(state) });
     applyCoreSnapshot(state, next.snapshot);
+    const integrity = reconcileAssembledArtifactIntegrity(state);
     saveFlowState(root, file, state);
     return {
       action: 'redo',
       changed: true,
       reapplied_step: next.label,
       stage: state.stage,
+      artifact_integrity: integrity,
       undo_depth: state.undo_stack.length,
       redo_depth: state.redo_stack.length,
     };
@@ -1380,20 +1415,47 @@ async function handleEditFlow(args, flags) {
       throw new ReelsStudioError(
         ERROR_CODES.INPUT_INVALID,
         `Refused export: edit flow is at stage "${state.stage}". Complete "${computeNextRequiredStep(state)}" first.`,
-        { detail: { stage: state.stage, next_required_step: computeNextRequiredStep(state) } },
+        { detail: { spec_error_code: 'E-reels-studio-v42-001', stage: state.stage, next_required_step: computeNextRequiredStep(state) } },
       );
     }
     if ((state.approvals_required || []).includes('rough') && !state.approvals_granted?.rough) {
       throw new ReelsStudioError(
         ERROR_CODES.INPUT_INVALID,
         'Refused export: waiting for rough checkpoint approval (`reels edit-flow approve --stage rough`).',
-        { detail: { stage: state.stage, next_required_step: 'approve --stage rough' } },
+        { detail: { spec_error_code: 'E-reels-studio-v42-001', stage: state.stage, next_required_step: 'approve --stage rough' } },
+      );
+    }
+    if (!state.last_assemble?.out || !state.last_assemble?.sha256) {
+      throw new ReelsStudioError(
+        ERROR_CODES.INPUT_INVALID,
+        'Refused export: no verified assembled artifact digest recorded. Run `reels edit-flow assemble` first.',
+        { detail: { spec_error_code: 'E-reels-studio-v42-001', stage: state.stage } },
+      );
+    }
+    const expectedOut = path.resolve(String(state.last_assemble.out));
+    const verifiedOut = assertSafeLocalFile(expectedOut, 'Assembled video');
+    if (flags.out) {
+      const requestedOut = assertSafeLocalFile(String(flags.out), 'Export video');
+      if (requestedOut !== verifiedOut) {
+        throw new ReelsStudioError(
+          ERROR_CODES.INPUT_INVALID,
+          `Refused export: --out "${requestedOut}" does not match the approved assembled artifact "${verifiedOut}".`,
+          { detail: { spec_error_code: 'E-reels-studio-v42-001', expected_out: verifiedOut, requested_out: requestedOut } },
+        );
+      }
+    }
+    const actualSha = sha256File(verifiedOut);
+    if (actualSha !== state.last_assemble.sha256) {
+      throw new ReelsStudioError(
+        ERROR_CODES.INPUT_INVALID,
+        `Refused export: assembled artifact digest changed on disk (expected ${state.last_assemble.sha256.slice(0, 12)}, got ${actualSha.slice(0, 12)}). Re-assemble and re-approve before export.`,
+        { detail: { spec_error_code: 'E-reels-studio-v42-001', expected_sha256: state.last_assemble.sha256, actual_sha256: actualSha } },
       );
     }
     pushUndoSnapshot(state, 'export');
     state.stage = 'export';
     state.exported_at = new Date().toISOString();
-    if (flags.out) state.exported_out = path.resolve(String(flags.out));
+    state.exported_out = verifiedOut;
     saveFlowState(root, file, state);
     return {
       action: 'export',
@@ -1401,7 +1463,8 @@ async function handleEditFlow(args, flags) {
       stage: state.stage,
       next_required_step: computeNextRequiredStep(state),
       exported_at: state.exported_at,
-      exported_out: state.exported_out || state.last_assemble?.out || null,
+      exported_out: verifiedOut,
+      verified_sha256: actualSha,
     };
   }
 
@@ -1623,11 +1686,11 @@ export default {
 
     api.registerMcpTool({
       name: 'reels_edit_flow',
-      description: 'Drive the hard-gated edit workflow (start-brief, submit-brief, submit-plan with coherence lint, approve, status, assemble with FFmpeg, checkpoint, restore, undo, redo).',
+      description: 'Drive the hard-gated edit workflow (start-brief, submit-brief, submit-plan with coherence lint, approve, status, assemble with FFmpeg, export with SHA-256 verification, checkpoint, restore, undo, redo).',
       inputSchema: {
         type: 'object',
         properties: {
-          action: { type: 'string', enum: ['start-brief', 'submit-brief', 'submit-plan', 'approve', 'status', 'assemble', 'checkpoint', 'restore', 'undo', 'redo'] },
+          action: { type: 'string', enum: ['start-brief', 'submit-brief', 'submit-plan', 'approve', 'status', 'assemble', 'export', 'checkpoint', 'restore', 'undo', 'redo'] },
           project_dir: { type: 'string' },
           kind: { type: 'string', enum: ['edit', 'ad'] },
           goal: { type: 'string' },

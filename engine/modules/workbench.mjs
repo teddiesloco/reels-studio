@@ -931,6 +931,194 @@ export async function createStudioServer({
           job.summary = `AutoClip VN: ${(result.clips || []).length} clip${p.capcut ? ' + CapCut Draft' : ''}`;
           return result;
         }
+        if (action === 'edit-flow' || action === 'assemble') {
+          const sub = action === 'assemble'
+            ? 'assemble'
+            : String(p.sub || p.subcommand || 'status').trim().toLowerCase();
+          const allowedSubs = new Set([
+            'start-brief', 'submit-brief', 'submit-plan', 'approve', 'status',
+            'assemble', 'export', 'checkpoint', 'restore', 'undo', 'redo',
+          ]);
+          if (!allowedSubs.has(sub)) {
+            throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Unsupported edit-flow subcommand: "${sub}"`);
+          }
+          const flagsObj = { 'project-dir': absProj };
+          if (p.kind) flagsObj.kind = String(p.kind);
+          if (p.goal) flagsObj.goal = String(p.goal);
+          if (p.platform) flagsObj.platform = String(p.platform);
+          if (p.target_sec !== undefined) flagsObj['target-sec'] = String(Number(p.target_sec));
+          if (p.tone) flagsObj.tone = String(p.tone);
+          if (p.brand_name) flagsObj['brand-name'] = String(p.brand_name);
+          if (p.offer) flagsObj.offer = String(p.offer);
+          if (p.audience) flagsObj.audience = String(p.audience);
+          if (p.approvals !== undefined) {
+            flagsObj.approvals = Array.isArray(p.approvals) ? p.approvals.join(',') : String(p.approvals);
+          }
+          if (p.summary) flagsObj.summary = String(p.summary);
+          if (p.dropping) flagsObj.dropping = String(p.dropping);
+          if (p.beats !== undefined) {
+            flagsObj.beats = typeof p.beats === 'string' ? p.beats : JSON.stringify(p.beats);
+          }
+          if (p.stage) flagsObj.stage = String(p.stage);
+          if (p.label) flagsObj.label = String(p.label);
+          if (p.id) flagsObj.id = String(p.id);
+          if (p.save_default) flagsObj['save-default'] = true;
+          if (p.ad_guides_read) flagsObj['ad-guides-read'] = true;
+          if (sub === 'assemble') {
+            const srcFile = p.source || p.file || p.input;
+            if (srcFile) {
+              flagsObj.source = resolveProjectFile(absProj, String(srcFile)).full;
+            }
+            const outRel = typeof p.out === 'string' && p.out.trim()
+              ? p.out.trim()
+              : path.join('studio-out', `assembled-${stamp}.mp4`);
+            flagsObj.out = ensureContainedNonSymlink(outRel, absProj);
+            if (p.width !== undefined) flagsObj.width = String(Number(p.width));
+            if (p.height !== undefined) flagsObj.height = String(Number(p.height));
+            if (p.fps !== undefined) flagsObj.fps = String(Number(p.fps));
+            job.output_file = path.relative(absProj, flagsObj.out);
+          } else if (sub === 'export' && typeof p.out === 'string' && p.out.trim()) {
+            flagsObj.out = ensureContainedNonSymlink(p.out.trim(), absProj);
+          }
+          result = await kernel.runCommand('edit-flow', [sub], flagsObj);
+          job.summary = `Edit-Flow ${sub} -> stage ${result.stage || 'ok'}`;
+          return result;
+        }
+        if (action === 'filmstrip') {
+          const src = resolveProjectFile(absProj, p.input || p.file);
+          const outRel = typeof p.out === 'string' && p.out.trim()
+            ? p.out.trim()
+            : path.join('studio-out', `filmstrip-${sanitizeSlug(path.parse(src.name).name, 'clip')}-${stamp}.jpg`);
+          const outPath = ensureContainedNonSymlink(outRel, absProj);
+          const flagsObj = { out: outPath };
+          if (p.cols !== undefined) flagsObj.cols = String(Number(p.cols));
+          if (p.rows !== undefined) flagsObj.rows = String(Number(p.rows));
+          if (p.start !== undefined) flagsObj.start = String(Number(p.start));
+          if (p.end !== undefined) flagsObj.end = String(Number(p.end));
+          result = await kernel.runCommand('filmstrip', [src.full], flagsObj);
+          job.output_file = path.relative(absProj, outPath);
+          job.summary = `Filmstrip ${result.grid || ''} -> ${job.output_file}`;
+          return result;
+        }
+        if (action === 'audio-levels') {
+          const src = resolveProjectFile(absProj, p.input || p.file);
+          const flagsObj = {};
+          if (p.step !== undefined) flagsObj.step = String(Number(p.step));
+          if (p.silence_db !== undefined) flagsObj['silence-db'] = String(Number(p.silence_db));
+          result = await kernel.runCommand('audio-levels', [src.full], flagsObj);
+          job.summary = `Audio levels (${(result.frames || []).length} samples)`;
+          return result;
+        }
+        if (action === 'review-join') {
+          const src = resolveProjectFile(absProj, p.input || p.file);
+          const outDir = ensureContainedNonSymlink(
+            typeof p.out_dir === 'string' && p.out_dir.trim() ? p.out_dir.trim() : path.join('studio-out', `review-join-${stamp}`),
+            absProj,
+          );
+          const flagsObj = { at: String(Number(p.at ?? 1)), 'out-dir': outDir };
+          if (p.window !== undefined) flagsObj.window = String(Number(p.window));
+          result = await kernel.runCommand('review-join', [src.full], flagsObj);
+          job.summary = `Review join @ ${result.at_sec}s`;
+          return result;
+        }
+        if (action === 'keep-windows') {
+          const src = resolveProjectFile(absProj, p.input || p.file);
+          const outRel = typeof p.out === 'string' && p.out.trim()
+            ? p.out.trim()
+            : path.join('studio-out', `kept-${sanitizeSlug(path.parse(src.name).name, 'clip')}-${stamp}.mp4`);
+          const outPath = ensureContainedNonSymlink(outRel, absProj);
+          const flagsObj = {
+            windows: typeof p.windows === 'string' ? p.windows : JSON.stringify(p.windows || []),
+            policy: p.policy === 'cut' ? 'cut' : 'keep',
+            out: outPath,
+          };
+          if (typeof p.transcript === 'string' && p.transcript.trim()) {
+            flagsObj.transcript = resolveProjectFile(absProj, p.transcript.trim()).full;
+          }
+          result = await kernel.runCommand('keep-windows', [src.full], flagsObj);
+          job.output_file = path.relative(absProj, outPath);
+          job.summary = `Keep-Windows (${result.policy}) -> ${job.output_file}`;
+          return result;
+        }
+        if (action === 'speed-ramp') {
+          const src = resolveProjectFile(absProj, p.input || p.file);
+          const outRel = typeof p.out === 'string' && p.out.trim()
+            ? p.out.trim()
+            : path.join('studio-out', `speed-${sanitizeSlug(path.parse(src.name).name, 'clip')}-${stamp}.mp4`);
+          const outPath = ensureContainedNonSymlink(outRel, absProj);
+          result = await kernel.runCommand('speed-ramp', [src.full], {
+            segments: String(p.segments || '0-1:1'),
+            out: outPath,
+          });
+          job.output_file = path.relative(absProj, outPath);
+          job.summary = `Speed-Ramp -> ${job.output_file}`;
+          return result;
+        }
+        if (action === 'platform-limits') {
+          const pos = p.platform ? [String(p.platform)] : [];
+          result = await kernel.runCommand('platform-limits', pos, p.category ? { category: String(p.category) } : {});
+          job.summary = `Platform Limits (${result.total_platforms || 18} presets)`;
+          return result;
+        }
+        if (action === 'compress-target') {
+          const src = resolveProjectFile(absProj, p.input || p.file);
+          const outRel = typeof p.out === 'string' && p.out.trim()
+            ? p.out.trim()
+            : path.join('studio-out', `compressed-${sanitizeSlug(p.platform || 'target', 'target')}-${stamp}.mp4`);
+          const outPath = ensureContainedNonSymlink(outRel, absProj);
+          const flagsObj = { out: outPath };
+          if (p.platform) flagsObj.platform = String(p.platform);
+          if (p.target_mb !== undefined) flagsObj['target-mb'] = String(Number(p.target_mb));
+          if (p.container) flagsObj.container = String(p.container);
+          result = await kernel.runCommand('compress-target', [src.full], flagsObj);
+          job.output_file = path.relative(absProj, outPath);
+          job.summary = `Compress-Target (${result.platform || `${result.target_mb}MB`}) -> ${job.output_file}`;
+          return result;
+        }
+        if (action === 'ad-variants') {
+          const outDir = ensureContainedNonSymlink(
+            typeof p.out_dir === 'string' && p.out_dir.trim() ? p.out_dir.trim() : path.join('studio-out', `ad-variants-${stamp}`),
+            absProj,
+          );
+          const flagsObj = {
+            brand: String(p.brand || '').trim(),
+            offer: String(p.offer || '').trim(),
+            'out-dir': outDir,
+            ...(p.audience ? { audience: String(p.audience) } : {}),
+            ...(p.cta ? { cta: String(p.cta) } : {}),
+            ...(p.platform ? { platform: String(p.platform) } : {}),
+            ...(p.proof ? { proof: String(p.proof) } : {}),
+            ...(p.metric ? { metric: String(p.metric) } : {}),
+          };
+          result = await kernel.runCommand('ad-variants', [], flagsObj);
+          job.output_file = path.relative(absProj, result.board_html || outDir);
+          job.summary = `Ad Variants: ${result.distinct_structures} cấu trúc -> ${job.output_file}`;
+          return result;
+        }
+        if (action === 'guide') {
+          const sub = String(p.sub || 'ls').trim();
+          const pos = p.id ? [sub, String(p.id)] : (p.query ? [sub, String(p.query)] : [sub]);
+          result = await kernel.runCommand('guide', pos, { 'project-dir': absProj });
+          job.summary = `Craft Guide (${sub})`;
+          return result;
+        }
+        if (action === 'style-profile') {
+          const sub = String(p.sub || 'get').trim();
+          const flagsObj = { 'project-dir': absProj };
+          if (p.scope) flagsObj.scope = String(p.scope);
+          if (p.key) flagsObj.key = String(p.key);
+          if (p.value !== undefined) flagsObj.value = String(p.value);
+          result = await kernel.runCommand('style-profile', [sub], flagsObj);
+          job.summary = `Style Profile (${sub})`;
+          return result;
+        }
+        if (action === 'builder-kit') {
+          const sub = String(p.sub || 'ls').trim();
+          const pos = p.role ? [sub, String(p.role)] : [sub];
+          result = await kernel.runCommand('builder-kit', pos, p.topic ? { topic: String(p.topic) } : {});
+          job.summary = `Builder Kit (${sub})`;
+          return result;
+        }
         return null;
       };
 
@@ -1001,7 +1189,10 @@ export async function createStudioServer({
         if (!action) {
           return sendJson(res, 400, { ok: false, error: { code: ERROR_CODES.INPUT_INVALID, message: 'action is required' } });
         }
-        const p = body.params && typeof body.params === 'object' ? body.params : {};
+        const p = {
+          ...body,
+          ...(body.params && typeof body.params === 'object' ? body.params : {}),
+        };
         const jobId = `job-${Date.now().toString(36)}-${crypto.randomBytes(2).toString('hex')}`;
         const job = {
           id: jobId,
@@ -1105,7 +1296,10 @@ export async function createStudioServer({
         }
         const body = await readJsonBody(req);
         const action = typeof body.action === 'string' ? body.action.trim() : '';
-        const p = body.params && typeof body.params === 'object' ? body.params : {};
+        const p = {
+          ...body,
+          ...(body.params && typeof body.params === 'object' ? body.params : {}),
+        };
         const jobId = `job-${Date.now().toString(36)}-${crypto.randomBytes(2).toString('hex')}`;
         const job = {
           id: jobId,

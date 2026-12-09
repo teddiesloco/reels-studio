@@ -230,10 +230,10 @@ def evaluate_clip_lines(
 
 SEG_HEAD_RE = re.compile(r"^##\s+(S\d+)(?:[^\n]*)$", re.M)
 SHOT_LINE_RE = re.compile(
-    r"^\s*(?:Shot|Beat|分镜)\s*(\d+)\s*[:：]\s*(\d+(?:\.\d+)?)\s*(?:s|sec|秒)\s*[:：]?\s*(.*)$",
+    r"^\s*(?:Shot|Beat|Canh|Cảnh)\s*(\d+)\s*[:：]\s*(\d+(?:\.\d+)?)\s*(?:s|sec|giay|giây)\s*[:：]?\s*(.*)$",
     re.I | re.M,
 )
-DECLARED_SHOTS_RE = re.compile(r"(?:following|composed\s+of|以下)\s+(\d+)\s*(?:shots?|beats?|个分镜)", re.I)
+DECLARED_SHOTS_RE = re.compile(r"(?:following|composed\s+of|gom|gồm)\s+(\d+)\s*(?:shots?|beats?|canh|cảnh)", re.I)
 QUOTED_SPEECH_RE = re.compile(r'"([^"\n]{2,})"|“([^”\n]{2,})”')
 ALIAS_RE = re.compile(r"\{\{([^{}\n]+)\}\}")
 
@@ -249,7 +249,7 @@ def _extract_table_durations(top_text: str) -> Dict[str, int]:
 
 def _extract_ref_map(top_text: str) -> Dict[str, List[str]]:
     refs: Dict[str, List[str]] = {}
-    m = re.search(r"<!--\s*(?:Reference Map|生成参考)([\s\S]*?)-->", top_text, re.I)
+    m = re.search(r"<!--\s*(?:Reference Map|Tham chieu|Tham chiếu)([\s\S]*?)-->", top_text, re.I)
     if not m:
         return refs
     cur_seg: Optional[str] = None
@@ -278,7 +278,7 @@ def _extract_dialogue_from_text(text: str) -> List[Tuple[Optional[str], str]]:
         aliases = ALIAS_RE.findall(prefix)
         speaker: Optional[str] = aliases[-1].strip() if aliases else None
         if not speaker:
-            if re.search(r"\b(narrat\w*|voice[\s-]?over|vo)\b|旁白", prefix, re.I):
+            if re.search(r"\b(narrat\w*|voice[\s-]?over|vo)\b|thuyet\s*minh|thuyết\s*minh", prefix, re.I):
                 speaker = "Narrator"
         out.append((speaker, quote))
     return out
@@ -384,9 +384,9 @@ def audit_storyboard_file(
                 extra_errors.append(f"Unbound {{{{Alias}}}} missing from Reference Map for {seg_id}: {', '.join(missing)}")
 
         # Check style header & exclusion footer
-        if not re.search(r"^(?:Base Visual Style|基础视觉风格)\s*[:：]", body, re.M):
+        if not re.search(r"^(?:Base Visual Style|Phong cach goc|Phong cách gốc)\s*[:：]", body, re.M):
             extra_warnings.append("Missing opening 'Base Visual Style:' verbatim line.")
-        if not re.search(r"(?:no\s+background\s+music|不要生成\s*BGM)", body, re.I):
+        if not re.search(r"(?:no\s+background\s+music|khong\s+nhac\s+nen|không\s+nhạc\s+nền)", body, re.I):
             extra_warnings.append("Missing fixed BGM/subtitle exclusion footer.")
         if "<<" in body or ">>" in body:
             extra_errors.append("Unfilled '<<...>>' template placeholder remains inside prompt body.")
@@ -433,10 +433,10 @@ def audit_script_file(path: Path, target_seconds: Optional[float] = None, mode: 
         s = raw.strip()
         if not s:
             continue
-        if re.match(r"^##\s*(?:Scene|场)\s*\d+", s, re.I):
+        if re.match(r"^##\s*(?:Scene|Canh|Cảnh)\s*\d+", s, re.I):
             scenes += 1
             continue
-        if re.match(r"^(?:Cast|出场)\s*[:：]", s, re.I):
+        if re.match(r"^(?:Cast|Nhan vat|Nhân vật)\s*[:：]", s, re.I):
             continue
         m = SCRIPT_LINE_RE.match(s)
         if m:

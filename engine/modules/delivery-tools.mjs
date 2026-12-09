@@ -331,9 +331,10 @@ export function parseTimeWindowsSpec(raw, maxDuration = Infinity) {
       } catch (err) {
         throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Invalid JSON --windows: ${err.message}`);
       }
-    } else if (fs.existsSync(path.resolve(str)) && fs.statSync(path.resolve(str)).isFile()) {
+    } else if (fs.existsSync(path.resolve(str))) {
+      const safeWinFile = assertSafeLocalFile(str, 'Windows JSON file');
       try {
-        items = JSON.parse(fs.readFileSync(path.resolve(str), 'utf8'));
+        items = JSON.parse(fs.readFileSync(safeWinFile, 'utf8'));
       } catch (err) {
         throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Invalid JSON file for --windows: ${err.message}`);
       }
@@ -434,10 +435,7 @@ export function snapWindowsToTranscript(windows, transcriptUnits, totalDuration)
 
 function loadTranscriptUnits(transcriptPath) {
   if (!transcriptPath) return [];
-  const abs = path.resolve(String(transcriptPath));
-  if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) {
-    throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Transcript file not found: ${transcriptPath}`);
-  }
+  const abs = assertSafeLocalFile(transcriptPath, 'Transcript file');
   const raw = fs.readFileSync(abs, 'utf8');
   if (abs.toLowerCase().endsWith('.json')) {
     const parsed = JSON.parse(raw);
@@ -452,8 +450,10 @@ function loadTranscriptUnits(transcriptPath) {
 export function computeTargetBitrateKbps({ durationSec, targetMb, audioKbps = 96 }) {
   const dur = Math.max(0.5, Number(durationSec) || 1);
   const mb = Number(targetMb);
-  if (!Number.isFinite(mb) || mb <= 0.1 || mb > 50000) {
-    throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Invalid target_mb: "${targetMb}"`);
+  if (!Number.isFinite(mb) || mb <= 0.1 || mb > 300000) {
+    throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Invalid target_mb: "${targetMb}"`, {
+      detail: { spec_error_code: 'E-reels-studio-v42-004', target_mb: targetMb },
+    });
   }
   const safeAudio = Math.max(32, Math.min(256, Number(audioKbps) || 96));
   const totalBits = mb * 1024 * 1024 * 8 * 0.90; // 10% muxing/container overhead safety margin
@@ -749,11 +749,25 @@ async function handleKeepWindows(args, flags) {
   }
   const absIn = assertSafeLocalFile(input, 'Input video');
   const absOut = path.resolve(String(out));
-  guardNotOverwriteSource(absOut, [absIn]);
+  const allSources = [absIn];
+  if (typeof flags.windows === 'string') {
+    const winTrim = flags.windows.trim();
+    if (winTrim && !winTrim.startsWith('[') && fs.existsSync(path.resolve(winTrim))) {
+      allSources.push(assertSafeLocalFile(winTrim, 'Windows JSON file'));
+    }
+  }
+  if (flags.transcript) {
+    allSources.push(assertSafeLocalFile(flags.transcript, 'Transcript file'));
+  }
+  const provDestPre = `${absOut}.provenance.json`;
+  guardNotOverwriteSource(absOut, allSources);
+  guardNotOverwriteSource(provDestPre, allSources);
 
   const policy = String(flags.policy || 'keep').trim().toLowerCase();
   if (!['keep', 'cut'].includes(policy)) {
-    throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Invalid --policy "${policy}". Use "keep" or "cut".`);
+    throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Invalid --policy "${policy}". Use "keep" or "cut".`, {
+      detail: { spec_error_code: 'E-reels-studio-v42-003' },
+    });
   }
 
   const probe = await probeMedia(absIn);
@@ -817,8 +831,8 @@ async function handleKeepWindows(args, flags) {
     const digest = sha256File(tmpOut);
     const provTmp = path.join(tmpDir, 'provenance.json');
     const provDest = `${absOut}.provenance.json`;
-    guardNotOverwriteSource(absOut, [absIn]);
-    guardNotOverwriteSource(provDest, [absIn]);
+    guardNotOverwriteSource(absOut, allSources);
+    guardNotOverwriteSource(provDest, allSources);
     fs.writeFileSync(
       provTmp,
       `${JSON.stringify({
@@ -829,6 +843,7 @@ async function handleKeepWindows(args, flags) {
         policy,
         source: absIn,
         source_sha256: sha256File(absIn),
+        auxiliary_sources: allSources.slice(1),
         output: absOut,
         output_sha256: digest,
         windows_applied: keepWindows,
@@ -837,9 +852,9 @@ async function handleKeepWindows(args, flags) {
       'utf8',
     );
     publishTransaction([
-      { stagedPath: tmpOut, destPath: absOut, sources: [absIn] },
-      { stagedPath: provTmp, destPath: provDest, sources: [absIn] },
-    ], { sources: [absIn] });
+      { stagedPath: tmpOut, destPath: absOut, sources: allSources },
+      { stagedPath: provTmp, destPath: provDest, sources: allSources },
+    ], { sources: allSources });
 
     return {
       source: absIn,
@@ -1109,50 +1124,85 @@ async function handleCompressTarget(args, flags) {
       return filters.join(',');
     };
 
-    const encodeAttempt = async (videoKbps, audioKbps, capH) => {
-      const ffArgs = ['-y', '-hide_banner', '-loglevel', 'error', '-protocol_whitelist', 'file,pipe', '-i', absIn, '-vf', buildVf(capH)];
-      if (container === 'webm') {
-        ffArgs.push(
-          '-c:v', 'libvpx', '-b:v', `${videoKbps}k`, '-maxrate', `${videoKbps}k`, '-bufsize', `${videoKbps * 2}k`,
-          '-deadline', 'realtime', '-cpu-used', '6',
-        );
-        if (hasAudio) ffArgs.push('-c:a', 'libopus', '-b:a', `${Math.max(48, audioKbps)}k`);
-        else ffArgs.push('-an');
-      } else {
-        ffArgs.push(
-          '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast',
-          '-b:v', `${videoKbps}k`, '-maxrate', `${videoKbps}k`, '-bufsize', `${Math.max(240, videoKbps * 2)}k`,
-          '-movflags', '+faststart',
-        );
-        if (hasAudio) ffArgs.push('-c:a', 'aac', '-b:a', `${Math.max(48, audioKbps)}k`, '-ar', '48000', '-ac', '2');
-        else ffArgs.push('-an');
+    const nullSink = process.platform === 'win32' ? 'NUL' : '/dev/null';
+    const encodeTwoPassAttempt = async (videoKbps, audioKbps, capH, attemptIdx) => {
+      const passLog = path.join(tmpDir, `ffmpeg2pass-${attemptIdx}`);
+      const vfStr = buildVf(capH);
+      const videoArgs = container === 'webm'
+        ? [
+            '-c:v', 'libvpx', '-b:v', `${videoKbps}k`, '-maxrate', `${videoKbps}k`, '-bufsize', `${videoKbps * 2}k`,
+            '-deadline', 'good', '-cpu-used', '4',
+          ]
+        : [
+            '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast',
+            '-b:v', `${videoKbps}k`, '-maxrate', `${videoKbps}k`, '-bufsize', `${Math.max(240, videoKbps * 2)}k`,
+          ];
+
+      // Pass 1: collect true first-pass rate-control statistics (written to passLog in tmpDir)
+      const pass1Args = [
+        '-y', '-hide_banner', '-loglevel', 'error',
+        '-protocol_whitelist', 'file,pipe',
+        '-i', absIn,
+        '-vf', vfStr,
+        ...videoArgs,
+        '-pass', '1',
+        '-passlogfile', passLog,
+        '-an',
+        '-f', 'null',
+        nullSink,
+      ];
+      await runCmd('ffmpeg', pass1Args, { timeoutMs: 180_000, errorCode: ERROR_CODES.RENDER_FAILED });
+
+      // Pass 2: encode using first-pass statistics
+      const pass2Args = [
+        '-y', '-hide_banner', '-loglevel', 'error',
+        '-protocol_whitelist', 'file,pipe',
+        '-i', absIn,
+        '-vf', vfStr,
+        ...videoArgs,
+        '-pass', '2',
+        '-passlogfile', passLog,
+      ];
+      if (container !== 'webm') {
+        pass2Args.push('-movflags', '+faststart');
       }
-      ffArgs.push(tmpOut);
-      await runCmd('ffmpeg', ffArgs, { timeoutMs: 180_000, errorCode: ERROR_CODES.RENDER_FAILED });
+      if (hasAudio) {
+        if (container === 'webm') {
+          pass2Args.push('-c:a', 'libopus', '-b:a', `${Math.max(48, audioKbps)}k`);
+        } else {
+          pass2Args.push('-c:a', 'aac', '-b:a', `${Math.max(48, audioKbps)}k`, '-ar', '48000', '-ac', '2');
+        }
+      } else {
+        pass2Args.push('-an');
+      }
+      pass2Args.push(tmpOut);
+      await runCmd('ffmpeg', pass2Args, { timeoutMs: 180_000, errorCode: ERROR_CODES.RENDER_FAILED });
       return fs.statSync(tmpOut).size;
     };
 
     let usedVideoKbps = calc.video_kbps;
     let usedAudioKbps = calc.audio_kbps;
     let usedHeight = maxHeight;
-    let passes = 1;
-    let sizeAfter = await encodeAttempt(usedVideoKbps, usedAudioKbps, usedHeight);
+    let attempts = 1;
+    let passes = 2;
+    let sizeAfter = await encodeTwoPassAttempt(usedVideoKbps, usedAudioKbps, usedHeight, attempts);
 
     if (sizeAfter > calc.target_bytes) {
-      // Tighten bitrate proportionally and drop height cap if needed for pass 2
-      passes = 2;
+      // Tighten bitrate proportionally and drop height cap if needed for a second 2-pass cycle
+      attempts = 2;
+      passes = 4;
       const ratio = Math.max(0.25, (calc.target_bytes / sizeAfter) * 0.85);
       usedVideoKbps = Math.max(80, Math.floor(usedVideoKbps * ratio));
       usedAudioKbps = Math.max(48, Math.floor(usedAudioKbps * 0.75));
       if (!forceExactDims && usedHeight > 480) usedHeight = Math.min(usedHeight, 720);
-      sizeAfter = await encodeAttempt(usedVideoKbps, usedAudioKbps, usedHeight);
+      sizeAfter = await encodeTwoPassAttempt(usedVideoKbps, usedAudioKbps, usedHeight, attempts);
     }
 
     if (sizeAfter > calc.target_bytes) {
       throw new ReelsStudioError(
         ERROR_CODES.RENDER_FAILED,
-        `Compressed output (${(sizeAfter / (1024 * 1024)).toFixed(3)} MB) still exceeds target cap (${targetMb} MB / ${calc.target_bytes} bytes) after ${passes} passes; refusing to publish oversized file.`,
-        { detail: { size_after_bytes: sizeAfter, target_bytes: calc.target_bytes, target_mb: targetMb, passes } },
+        `Compressed output (${(sizeAfter / (1024 * 1024)).toFixed(3)} MB) still exceeds target cap (${targetMb} MB / ${calc.target_bytes} bytes) after ${attempts} two-pass cycle(s) (${passes} passes); refusing to publish oversized file.`,
+        { detail: { spec_error_code: 'E-reels-studio-v42-004', size_after_bytes: sizeAfter, target_bytes: calc.target_bytes, target_mb: targetMb, passes, attempts, two_pass: true } },
       );
     }
 
@@ -1173,6 +1223,8 @@ async function handleCompressTarget(args, flags) {
       size_after_bytes: sizeAfter,
       saved_pct: savedPct,
       fits_limit: sizeAfter <= calc.target_bytes,
+      two_pass: true,
+      attempts,
       passes,
       video_kbps: usedVideoKbps,
       audio_kbps: hasAudio ? usedAudioKbps : 0,
@@ -1217,10 +1269,12 @@ const AD_STRUCTURES = Object.freeze([
   },
 ]);
 
-function renderAdVariantHtml({ structure, index, brand, offer, audience, cta, palette, width, height, duration }) {
+function renderAdVariantHtml({ structure, index, brand, offer, audience, cta, proof, metric, palette, width, height, duration }) {
   const safeTopPx = Math.round(height * 0.145); // >= 14% top safe zone
   const safeBottomPx = Math.round(height * 0.255); // >= 25% bottom safe zone
   const safeHeight = height - safeTopPx - safeBottomPx;
+  const proofBadge = String(proof || '').trim() || 'KIỂM CHỨNG THỰC TẾ';
+  const metricText = String(metric || '').trim();
 
   let bodyInner = '';
   if (structure.id === 'brand-collage-card') {
@@ -1249,8 +1303,8 @@ function renderAdVariantHtml({ structure, index, brand, offer, audience, cta, pa
   } else if (structure.id === 'stat-hero-proof') {
     bodyInner = `
       <div class="stat-wrap" id="hero">
-        <div class="rating-pill">★ 4.9/5 · ${escHtml(brand)}</div>
-        <div class="big-stat">10×</div>
+        <div class="rating-pill">${escHtml(proofBadge)} · ${escHtml(brand)}</div>
+        ${metricText ? `<div class="big-stat">${escHtml(metricText)}</div>` : `<div class="kicker">${escHtml(structure.hookPrefix)}</div>`}
         <h2>${escHtml(offer)}</h2>
         <div class="glass-plate">
           <span>Dành riêng cho: ${escHtml(audience)}</span>
@@ -1344,10 +1398,10 @@ function renderAdVariantHtml({ structure, index, brand, offer, audience, cta, pa
     .tag { font-size: 24px; font-weight: 800; letter-spacing: 0.1em; opacity: 0.78; }
     .tag.accent { color: ${palette.accent}; opacity: 1; }
     .stat-wrap { display: flex; flex-direction: column; gap: 24px; align-items: flex-start; }
-    .big-stat { font-size: 160px; font-weight: 900; line-height: 0.95; color: ${palette.accent}; }
+    .big-stat { font-size: 132px; font-weight: 900; line-height: 1.0; color: ${palette.accent}; }
     .glass-plate { width: 100%; padding: 36px; border-radius: 28px; background: rgba(255,255,255,0.1); border: 2px solid rgba(255,255,255,0.25); display: flex; flex-direction: column; gap: 20px; font-size: 32px; }
     .ugc-wrap { display: flex; flex-direction: column; gap: 24px; height: 100%; }
-    .visual-stage { flex: 1; border-radius: 32px; border: 3px dashed rgba(255,255,255,0.35); background: rgba(0,0,0,0.22); display: flex; align-items: center; justify-content: center; padding: 32px; text-align: center; }
+    .visual-stage { flex: 1; min-height: 220px; border-radius: 32px; border: 3px dashed rgba(255,255,255,0.35); background: rgba(0,0,0,0.22); display: flex; align-items: center; justify-content: center; padding: 32px; text-align: center; }
     .stage-label { font-size: 28px; font-weight: 700; opacity: 0.85; }
     .brand-plate { background: ${palette.plate}; border-radius: 32px; padding: 40px; border: 3px solid ${palette.accent}; display: flex; flex-direction: column; gap: 20px; }
     .ticket-wrap { display: flex; flex-direction: column; gap: 28px; }
@@ -1377,7 +1431,11 @@ function renderAdVariantHtml({ structure, index, brand, offer, audience, cta, pa
         hero.style.transform = 'translateY(' + ((1 - ease) * 32).toFixed(1) + 'px)';
       }
     };
-    window.seek(0);
+    const qsT = new URLSearchParams(window.location.search).get('t');
+    const initT = qsT !== null && Number.isFinite(Number(qsT))
+      ? Number(qsT)
+      : Math.min(1.2, window.__duration * 0.25);
+    window.seek(initT);
     window.ready = true;
   </script>
 </body>
@@ -1385,35 +1443,99 @@ function renderAdVariantHtml({ structure, index, brand, offer, audience, cta, pa
 `;
 }
 
-export function auditAdVariantSafeZone({ brand, offer, audience, cta, width, height }) {
+function measureStructureSafeZone({ structureId, brand, offer, audience, cta, proof, metric, width, height }) {
   const topClearPct = 14.5;
   const bottomClearPct = 25.5;
   const safeTopPx = Math.round((height * topClearPct) / 100);
   const safeBottomPx = Math.round((height * bottomClearPct) / 100);
   const availableSafeHeightPx = Math.max(100, height - safeTopPx - safeBottomPx);
-  const availableWidthPx = Math.max(200, width - 112);
+  const stageWidthPx = Math.max(200, width - 112);
 
-  const estLines = (text, fontPx) => {
-    const charsPerLine = Math.max(6, Math.floor(availableWidthPx / (fontPx * 0.56)));
-    return Math.max(1, Math.ceil(String(text || '').length / charsPerLine));
+  const linesFor = (text, fontPx, innerWidthPx, glyphFactor = 0.60) => {
+    const clean = String(text || '').trim();
+    if (!clean) return 1;
+    const charsPerLine = Math.max(4, Math.floor(innerWidthPx / (fontPx * glyphFactor)));
+    return Math.max(1, Math.ceil(clean.length / charsPerLine));
   };
 
-  const brandPx = estLines(brand, 24) * 34;
-  const offerPx = estLines(offer, 56) * 68;
-  const audiencePx = estLines(audience, 30) * 44;
-  const ctaPx = estLines(cta, 34) * 48 + 44;
-  const chromePx = 220;
-  const estimatedContentHeightPx = brandPx + offerPx + audiencePx + ctaPx + chromePx;
-  const overflowPx = Math.max(0, estimatedContentHeightPx - availableSafeHeightPx);
+  let estimatedContentHeightPx = 0;
+  if (structureId === 'brand-collage-card') {
+    const innerW = Math.max(160, stageWidthPx - 118); // padding 56*2 + border 3*2
+    const pillH = linesFor(brand, 28, innerW - 48, 0.64) * 34 + 24;
+    const h1H = linesFor(offer, 66, innerW, 0.60) * Math.ceil(66 * 1.12);
+    const subH = linesFor(audience, 30, innerW, 0.58) * Math.ceil(30 * 1.35);
+    const ctaH = linesFor(`${cta} →`, 34, innerW - 76, 0.62) * 40 + 40;
+    estimatedContentHeightPx = 118 + pillH + h1H + subH + ctaH + 28 * 3;
+  } else if (structureId === 'split-before-after') {
+    const boxInnerW = Math.max(160, stageWidthPx - 84); // padding 40*2 + border 2*2
+    const beforeFixedText = 'Tốn nhiều giờ thao tác thủ công, thiếu đồng bộ giữa các kênh.';
+    const beforeBoxH = 84 + 30 + linesFor(beforeFixedText, 34, boxInnerW, 0.58) * 44 + 18;
+    const dividerH = linesFor(`CHUYỂN ĐỔI CÙNG ${brand}`, 26, stageWidthPx, 0.66) * 34;
+    const afterH2 = linesFor(offer, 52, boxInnerW, 0.60) * Math.ceil(52 * 1.16);
+    const ctaH = linesFor(`${cta} →`, 34, boxInnerW - 76, 0.62) * 40 + 40;
+    const afterBoxH = 84 + 30 + afterH2 + ctaH + 18 * 2;
+    estimatedContentHeightPx = beforeBoxH + dividerH + afterBoxH + 20 * 2;
+  } else if (structureId === 'stat-hero-proof') {
+    const plateInnerW = Math.max(160, stageWidthPx - 76); // padding 36*2 + border 2*2
+    const proofText = `${String(proof || '').trim() || 'KIỂM CHỨNG THỰC TẾ'} · ${brand}`;
+    const pillH = linesFor(proofText, 28, stageWidthPx - 48, 0.64) * 34 + 24;
+    const metricH = String(metric || '').trim()
+      ? linesFor(metric, 132, stageWidthPx, 0.65) * 132
+      : 42;
+    const h2H = linesFor(offer, 52, stageWidthPx, 0.60) * Math.ceil(52 * 1.16);
+    const audH = linesFor(`Dành riêng cho: ${audience}`, 32, plateInnerW, 0.58) * 42;
+    const ctaH = linesFor(`${cta} →`, 34, plateInnerW - 76, 0.62) * 40 + 40;
+    const plateH = 76 + audH + ctaH + 20;
+    estimatedContentHeightPx = pillH + metricH + h2H + plateH + 24 * 3;
+  } else if (structureId === 'ugc-framed-plate') {
+    const plateInnerW = Math.max(160, stageWidthPx - 86); // padding 40*2 + border 3*2
+    const minStageH = 220; // visual-stage min-height keeps face/product clear
+    const kickerH = linesFor(`${brand} · CÂU CHUYỆN NGƯỜI DÙNG`, 30, plateInnerW, 0.60) * Math.ceil(30 * 1.35);
+    const h2H = linesFor(offer, 52, plateInnerW, 0.60) * Math.ceil(52 * 1.16);
+    const ctaH = linesFor(`${cta} →`, 34, plateInnerW - 76, 0.62) * 40 + 40;
+    const plateH = 86 + kickerH + h2H + ctaH + 20 * 2;
+    estimatedContentHeightPx = minStageH + 24 + plateH;
+  } else {
+    // benefit-list-ticket
+    const ticketInnerW = Math.max(160, stageWidthPx - 86);
+    const kickerH = linesFor(`${brand} · 3 LÝ DO CHỌN NGAY HÔM NAY`, 30, stageWidthPx, 0.60) * Math.ceil(30 * 1.35);
+    const li1H = linesFor(`✓ Triển khai nhanh gọn cho ${audience}`, 34, stageWidthPx, 0.58) * 44;
+    const li2H = linesFor('✓ Thiết kế tối ưu đọc rõ ngay cả khi tắt tiếng', 34, stageWidthPx, 0.58) * 44;
+    const li3H = linesFor('✓ Không giới hạn phiên bản thử nghiệm, 0 watermark', 34, stageWidthPx, 0.58) * 44;
+    const listH = li1H + li2H + li3H + 18 * 2;
+    const offerH = linesFor(offer, 48, ticketInnerW, 0.60) * Math.ceil(48 * 1.15);
+    const ctaH = linesFor(`${cta} →`, 34, ticketInnerW - 76, 0.62) * 40 + 40;
+    const ticketH = 86 + offerH + ctaH + 24;
+    estimatedContentHeightPx = kickerH + listH + ticketH + 28 * 2;
+  }
 
+  const overflowPx = Math.max(0, Math.ceil(estimatedContentHeightPx - availableSafeHeightPx));
   return {
+    structure: structureId,
     top_clear_pct: topClearPct,
     bottom_clear_pct: bottomClearPct,
     available_safe_height_px: availableSafeHeightPx,
-    estimated_content_height_px: estimatedContentHeightPx,
+    estimated_content_height_px: Math.ceil(estimatedContentHeightPx),
     overflow_px: overflowPx,
     text_over_face: false,
     passed: overflowPx === 0,
+  };
+}
+
+export function auditAdVariantSafeZone({ brand, offer, audience, cta, proof, metric, width, height, structure }) {
+  if (structure) {
+    return measureStructureSafeZone({ structureId: structure, brand, offer, audience, cta, proof, metric, width, height });
+  }
+  const perStructure = AD_STRUCTURES.map((s) =>
+    measureStructureSafeZone({ structureId: s.id, brand, offer, audience, cta, proof, metric, width, height }),
+  );
+  const worst = perStructure.reduce((acc, cur) =>
+    cur.estimated_content_height_px > acc.estimated_content_height_px ? cur : acc,
+  );
+  return {
+    ...worst,
+    passed: perStructure.every((r) => r.passed),
+    per_structure: perStructure,
   };
 }
 
@@ -1425,16 +1547,20 @@ function handleAdVariants(args, flags) {
     throw new ReelsStudioError(
       ERROR_CODES.INPUT_INVALID,
       'ad-variants requires --brand <name>, --offer <text>, and --out-dir <dir>. Never invent a brand or offer.',
+      { detail: { spec_error_code: 'E-reels-studio-v42-004' } },
     );
   }
   const audience = String(flags.audience || 'Khách hàng mục tiêu cần kết quả nhanh').trim();
   const cta = String(flags.cta || 'Trải nghiệm ngay').trim();
+  const proof = flags.proof ? String(flags.proof).trim() : '';
+  const metric = flags.metric ? String(flags.metric).trim() : '';
   const platform = String(flags.platform || 'reels').trim().toLowerCase();
   const requestedCount = flags.count !== undefined ? Number.parseInt(String(flags.count), 10) : 5;
   if (!Number.isFinite(requestedCount) || requestedCount !== 5) {
     throw new ReelsStudioError(
       ERROR_CODES.INPUT_INVALID,
       `ad-variants requires exactly 5 distinct structural variants (got ${flags.count}).`,
+      { detail: { spec_error_code: 'E-reels-studio-v42-004' } },
     );
   }
   const count = 5;
@@ -1446,12 +1572,16 @@ function handleAdVariants(args, flags) {
       ? { width: 1080, height: 1350 }
       : { width: 1080, height: 1920 };
 
-  const safeZoneAudit = auditAdVariantSafeZone({ brand, offer, audience, cta, width: dims.width, height: dims.height });
-  if (!safeZoneAudit.passed) {
+  const perStructureAudits = AD_STRUCTURES.map((s) =>
+    auditAdVariantSafeZone({ brand, offer, audience, cta, proof, metric, width: dims.width, height: dims.height, structure: s.id }),
+  );
+  const failedAudits = perStructureAudits.filter((a) => !a.passed);
+  if (failedAudits.length > 0) {
+    const worst = failedAudits.reduce((acc, cur) => (cur.overflow_px > acc.overflow_px ? cur : acc));
     throw new ReelsStudioError(
       ERROR_CODES.INPUT_INVALID,
-      `Ad copy overflows safe-zone stage by ${safeZoneAudit.overflow_px}px (${safeZoneAudit.estimated_content_height_px}px > ${safeZoneAudit.available_safe_height_px}px). Shorten --offer or --audience to fit within top 14% / bottom 25% safe margins.`,
-      { detail: safeZoneAudit },
+      `Ad copy overflows safe-zone stage in ${failedAudits.length}/5 structure(s), worst "${worst.structure}" by ${worst.overflow_px}px (${worst.estimated_content_height_px}px > ${worst.available_safe_height_px}px). Shorten --offer or --audience to fit within top 14% / bottom 25% safe margins.`,
+      { detail: { spec_error_code: 'E-reels-studio-v42-004', worst, failed_structures: failedAudits } },
     );
   }
 
@@ -1480,6 +1610,8 @@ function handleAdVariants(args, flags) {
       offer,
       audience,
       cta,
+      proof,
+      metric,
       palette,
       width: dims.width,
       height: dims.height,
@@ -1493,7 +1625,7 @@ function handleAdVariants(args, flags) {
       html_file: htmlFile,
       rel_file: `${slug}.html`,
       palette,
-      safe_zone_audit: { ...safeZoneAudit },
+      safe_zone_audit: perStructureAudits[i],
     });
   }
 
@@ -1517,7 +1649,7 @@ function handleAdVariants(args, flags) {
   <h1>${escHtml(brand)} — ${variants.length} Biến Thể Quảng Cáo Khác Cấu Trúc</h1>
   <p>Lời đề nghị: ${escHtml(offer)} · Vùng an toàn đạt chuẩn (trên >= 14%, dưới >= 25%, 0 watermark).</p>
   <div class="grid">
-    ${variants.map((v) => `<div class="tile"><h3>${escHtml(v.id)} · ${escHtml(v.label)}</h3><div class="frame-wrap"><iframe src="./${escHtml(v.rel_file)}"></iframe></div></div>`).join('\n    ')}
+    ${variants.map((v) => `<div class="tile"><h3>${escHtml(v.id)} · ${escHtml(v.label)}</h3><div class="frame-wrap"><iframe src="./${escHtml(v.rel_file)}?t=1.2"></iframe></div></div>`).join('\n    ')}
   </div>
 </body>
 </html>

@@ -64,7 +64,7 @@ Clone repo một lần (`git clone https://github.com/teddiesloco/reels-studio.g
 
 - **Cẩm Nang Hướng Dẫn Sử Dụng Từ A–Z (Người mới & AI Agent):** [docs/HUONG-DAN-SU-DUNG-CHI-TIET.md](docs/HUONG-DAN-SU-DUNG-CHI-TIET.md)
 - **Thư Viện 42 Mẫu Prompt Tiếng Việt Copy-Dùng-Ngay (7 Ngành):** [docs/THU-VIEN-PROMPT-THUC-CHIEN.md](docs/THU-VIEN-PROMPT-THUC-CHIEN.md)
-- **Báo Cáo Deep Research Hệ Sinh Thái Video AI & Kho Cục Bộ:** [docs/DEEP-RESEARCH-VIDEO-ECOSYSTEM.md](docs/DEEP-RESEARCH-VIDEO-ECOSYSTEM.md)
+- **Đặc Tả Kỹ Thuật & Quy Trình v4.2 (`edit-flow`, `delivery-tools`, 3-Tier API Map):** [docs/reels-studio-v42/srs/spec.md](docs/reels-studio-v42/srs/spec.md) & [docs/reels-studio-v42/api/api-map.md](docs/reels-studio-v42/api/api-map.md)
 - **Sổ Tay Đạo Diễn AI-Native (mẫu prompt copy ngay):** [docs/DIRECTING.md](docs/DIRECTING.md)
 - **Trang Showcase & Workstation Mô Phỏng 9:16:** [docs/showcase.html](docs/showcase.html)
 - **Design System chuẩn `VibeDesign-Harness`:** [DESIGN.md](DESIGN.md) & [docs/design-thesis.html](docs/design-thesis.html)
