@@ -1,0 +1,49 @@
+name: Reels Studio CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Portable GitHub-hosted runner (ubuntu-latest) keeps the MIT repository
+  # fork-safe and free of private/self-hosted infrastructure coupling.
+  verify:
+    name: Node 22 + FFmpeg + Security Verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install FFmpeg and base fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ffmpeg \
+            fonts-dejavu-core
+          ffmpeg -version | head -n 1
+
+      - name: Doctor & Secret Scan
+        run: |
+          node bin/reels-studio.mjs doctor --json
+          node bin/reels-studio.mjs secret-scan . --fail-on-hit --json
+
+      - name: Run Node.js Test Suite
+        run: npm test
+
+      - name: Verify npm pack manifest
+        run: npm pack --dry-run
