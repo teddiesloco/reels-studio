@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { ERROR_CODES } from '../engine/core/errors.mjs';
 import { createKernel, VERSION } from '../engine/core/kernel.mjs';
 import { handleJsonRpcMessage } from '../engine/core/mcp-server.mjs';
+import { publishTransaction } from '../engine/core/paths.mjs';
 import {
   BUILDER_ROLES,
   CRAFT_GUIDES,
@@ -523,5 +524,43 @@ describe('Reels Studio v4.2.0 — Agentic Edit-Flow, Craft Guides, Style Profile
     const noticeTxt = fs.readFileSync(path.join(REPO_ROOT, 'NOTICE'), 'utf8');
     assert.ok(noticeTxt.includes('Preet Shihn'), 'NOTICE must include Rough.js copyright attribution');
     assert.ok(noticeTxt.includes('MapLibre contributors') && noticeTxt.includes('Redistribution and use in source and binary forms'), 'NOTICE must include MapLibre BSD-3-Clause terms');
+
+    // 6g. P1-1: publishTransaction supports sibling-dest guards without self-collision AND blocks source overwrite on omitted/batch sources
+    const txDir = path.join(WORK_DIR, 'tx-guard-regression');
+    fs.mkdirSync(txDir, { recursive: true });
+    const txSrc = path.join(txDir, 'input.mp4');
+    fs.writeFileSync(txSrc, 'SRC_BYTES');
+    const stA = path.join(txDir, 'stage-a.bin');
+    const stB = path.join(txDir, 'stage-b.bin');
+    fs.writeFileSync(stA, 'OUT_A');
+    fs.writeFileSync(stB, 'OUT_B');
+    const dstA = path.join(txDir, 'out.mp4');
+    const dstB = path.join(txDir, 'out.mp4.provenance.json');
+    publishTransaction([
+      { stagedPath: stA, destPath: dstA, sources: [txSrc, dstB] },
+      { stagedPath: stB, destPath: dstB, sources: [txSrc, dstA] },
+    ]);
+    assert.equal(fs.readFileSync(dstA, 'utf8'), 'OUT_A');
+    assert.equal(fs.readFileSync(dstB, 'utf8'), 'OUT_B');
+
+    const stC = path.join(txDir, 'stage-c.bin');
+    const stD = path.join(txDir, 'stage-d.bin');
+    fs.writeFileSync(stC, 'OUT_C');
+    fs.writeFileSync(stD, 'CLOBBER_SRC');
+    assert.throws(
+      () => publishTransaction([
+        { stagedPath: stC, destPath: path.join(txDir, 'other.mp4'), sources: [txSrc] },
+        { stagedPath: stD, destPath: txSrc },
+      ]),
+      (err) => err.code === ERROR_CODES.PATH_FORBIDDEN,
+    );
+    assert.throws(
+      () => publishTransaction([
+        { stagedPath: stC, destPath: path.join(txDir, 'other2.mp4'), sources: [path.join(txDir, 'unrelated.txt')] },
+        { stagedPath: stD, destPath: txSrc, sources: [path.join(txDir, 'unrelated.txt')] },
+      ], { sources: [txSrc] }),
+      (err) => err.code === ERROR_CODES.PATH_FORBIDDEN,
+    );
+    assert.equal(fs.readFileSync(txSrc, 'utf8'), 'SRC_BYTES', 'Protected source must remain untouched');
   });
 });

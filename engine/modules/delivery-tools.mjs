@@ -839,7 +839,7 @@ async function handleKeepWindows(args, flags) {
     publishTransaction([
       { stagedPath: tmpOut, destPath: absOut, sources: [absIn] },
       { stagedPath: provTmp, destPath: provDest, sources: [absIn] },
-    ]);
+    ], { sources: [absIn] });
 
     return {
       source: absIn,
@@ -920,7 +920,7 @@ async function handleReviewJoin(args, flags) {
       audioClip = joinWav;
     }
 
-    publishTransaction(tx);
+    publishTransaction(tx, { sources: [absIn] });
     return {
       source: absIn,
       at_sec: round3(atSec),

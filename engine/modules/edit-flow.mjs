@@ -981,7 +981,7 @@ async function assembleBeatsWithFfmpeg({ beats, mediaMap, fallbackSource, outPat
     publishTransaction([
       { stagedPath: tmpOut, destPath: absOut, sources: allSrcPaths },
       { stagedPath: provPath, destPath: destProv, sources: allSrcPaths },
-    ]);
+    ], { sources: allSrcPaths });
 
     return {
       out: absOut,
@@ -1199,6 +1199,9 @@ async function handleEditFlow(args, flags) {
       submitted_at: new Date().toISOString(),
     };
     state.approvals_granted.script = false;
+    state.approvals_granted.rough = false;
+    state.last_assemble = null;
+    state.exported_at = null;
     state.stage = (state.approvals_required || []).includes('script') ? 'script_checkpoint' : 'structure';
     saveFlowState(root, file, state);
 
@@ -1278,6 +1281,8 @@ async function handleEditFlow(args, flags) {
     });
 
     pushUndoSnapshot(state, 'assemble');
+    state.approvals_granted.rough = false;
+    state.exported_at = null;
     state.last_assemble = assembled;
     state.stage = (state.approvals_required || []).includes('rough') ? 'rough_checkpoint' : 'polish';
     saveFlowState(root, file, state);

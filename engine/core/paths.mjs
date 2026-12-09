@@ -389,7 +389,7 @@ export function publishStagedFile(srcTmpFile, destPath, opts = {}) {
   }
 }
 
-export function publishTransaction(entries = []) {
+export function publishTransaction(entries = [], opts = {}) {
   if (!Array.isArray(entries) || entries.length === 0) {
     return [];
   }
@@ -425,24 +425,37 @@ export function publishTransaction(entries = []) {
       }
     }
 
-    if (!Array.isArray(entry.sources)) {
-      // Preserve compatibility for callers without sources while propagating batch-wide sources below
-    }
+    const hasExplicitSources = Array.isArray(entry.sources);
     prepared.push({
       stagedPath: absStaged,
       absDest,
-      sources: Array.isArray(entry.sources) ? entry.sources : [],
+      sources: hasExplicitSources ? entry.sources : [],
+      hasExplicitSources,
       rootDir,
       mode: entry.mode,
     });
   }
 
-  // Propagate union of all declared sources across every destination in the transaction
-  // so provenance sidecars and secondary outputs can never overwrite any source file.
-  const allBatchSources = Array.from(new Set(prepared.flatMap((p) => p.sources)));
-  if (allBatchSources.length > 0) {
-    for (const item of prepared) {
-      item.sources = Array.from(new Set([...item.sources, ...allBatchSources]));
+  // Propagate batch-wide protected sources without causing sibling-destination guards
+  // (e.g. legacy callers listing sibling destPaths in entry.sources) to self-collide:
+  // - opts.sources are unconditional batch-wide sources enforced on every destination.
+  // - External sources (paths distinct from all batch destinations) propagate to every destination.
+  // - Entries that omitted sources (or passed []) inherit all sources declared across the batch.
+  const explicitBatchSources = opts && Array.isArray(opts.sources)
+    ? opts.sources.filter(Boolean).map((s) => path.resolve(String(s)))
+    : [];
+  const allEntrySources = Array.from(
+    new Set(prepared.flatMap((p) => p.sources).filter(Boolean).map((s) => path.resolve(String(s)))),
+  );
+  const externalEntrySources = allEntrySources.filter(
+    (absS) => !prepared.some((d) => d.absDest === absS || sameFileIdentity(d.absDest, absS)),
+  );
+  for (const item of prepared) {
+    const inherited = (!item.hasExplicitSources || item.sources.length === 0)
+      ? allEntrySources
+      : externalEntrySources;
+    if (inherited.length > 0 || explicitBatchSources.length > 0) {
+      item.sources = Array.from(new Set([...item.sources, ...inherited, ...explicitBatchSources]));
     }
   }
 
