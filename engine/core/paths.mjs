@@ -279,11 +279,88 @@ export function atomicWriteFile(targetPath, data, opts = {}) {
   }
 }
 
+function normalizeMacOsSystemPrefix(absPath) {
+  if (process.platform === 'darwin') {
+    for (const prefix of ['/var', '/tmp', '/etc']) {
+      if (absPath === prefix || absPath.startsWith(`${prefix}/`)) {
+        return `/private${absPath}`;
+      }
+    }
+  }
+  return absPath;
+}
+
+export function assertNoSymlinkAncestors(targetPath) {
+  const abs = path.resolve(String(targetPath));
+  try {
+    const leafSt = fs.lstatSync(abs);
+    if (leafSt.isSymbolicLink()) {
+      throw new ReelsStudioError(
+        ERROR_CODES.PATH_FORBIDDEN,
+        `Refusing to access or write through symlink: ${abs}`,
+        { hint: 'Use a real local path without symlinks.' },
+      );
+    }
+  } catch (err) {
+    if (err instanceof ReelsStudioError) throw err;
+  }
+
+  let anc = path.dirname(abs);
+  while (true) {
+    try {
+      const st = fs.lstatSync(anc);
+      if (st.isSymbolicLink()) {
+        throw new ReelsStudioError(
+          ERROR_CODES.PATH_FORBIDDEN,
+          `Refusing to traverse symlinked directory: ${anc}`,
+          { hint: 'Use a real directory path without symlinks.' },
+        );
+      }
+      const realAnc = fs.realpathSync(anc);
+      const expected = normalizeMacOsSystemPrefix(anc);
+      if (realAnc !== expected && realAnc !== anc) {
+        throw new ReelsStudioError(
+          ERROR_CODES.PATH_FORBIDDEN,
+          `Refusing to traverse symlinked ancestor directory: ${anc}`,
+          { hint: 'Use a real directory path without symlinks.' },
+        );
+      }
+      break;
+    } catch (err) {
+      if (err instanceof ReelsStudioError) throw err;
+      const parent = path.dirname(anc);
+      if (parent === anc) break;
+      anc = parent;
+    }
+  }
+  return abs;
+}
+
+export function assertSafeLocalFile(filePath, label = 'Input file') {
+  if (!filePath || typeof filePath !== 'string') {
+    throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `${label} path is required`);
+  }
+  const abs = assertNoSymlinkAncestors(filePath);
+  let st;
+  try {
+    st = fs.lstatSync(abs);
+  } catch {
+    throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `${label} not found: ${filePath}`);
+  }
+  if (st.isSymbolicLink()) {
+    throw new ReelsStudioError(ERROR_CODES.PATH_FORBIDDEN, `${label} must not be a symlink: ${filePath}`);
+  }
+  if (!st.isFile()) {
+    throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `${label} must be a regular file: ${filePath}`);
+  }
+  return abs;
+}
+
 export function publishStagedFile(srcTmpFile, destPath, opts = {}) {
   const { rootDir = null, sources = [], mode } = opts;
   const absDest = rootDir
     ? ensureContainedNonSymlink(destPath, rootDir)
-    : path.resolve(destPath);
+    : assertNoSymlinkAncestors(destPath);
 
   guardNotOverwriteSource(absDest, sources);
 
@@ -337,7 +414,7 @@ export function publishTransaction(entries = []) {
     const rootDir = entry.rootDir || null;
     const absDest = rootDir
       ? ensureContainedNonSymlink(entry.destPath, rootDir)
-      : path.resolve(entry.destPath);
+      : assertNoSymlinkAncestors(entry.destPath);
 
     for (const prev of prepared) {
       if (prev.absDest === absDest || sameFileIdentity(prev.absDest, absDest)) {
@@ -348,6 +425,9 @@ export function publishTransaction(entries = []) {
       }
     }
 
+    if (!Array.isArray(entry.sources)) {
+      // Preserve compatibility for callers without sources while propagating batch-wide sources below
+    }
     prepared.push({
       stagedPath: absStaged,
       absDest,
@@ -355,6 +435,15 @@ export function publishTransaction(entries = []) {
       rootDir,
       mode: entry.mode,
     });
+  }
+
+  // Propagate union of all declared sources across every destination in the transaction
+  // so provenance sidecars and secondary outputs can never overwrite any source file.
+  const allBatchSources = Array.from(new Set(prepared.flatMap((p) => p.sources)));
+  if (allBatchSources.length > 0) {
+    for (const item of prepared) {
+      item.sources = Array.from(new Set([...item.sources, ...allBatchSources]));
+    }
   }
 
   // 2. Validate EVERY destination up front (source protection, symlink/hardlink rejection, safe parent dirs)

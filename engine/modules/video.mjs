@@ -49,7 +49,7 @@ export async function probeMedia(filePath) {
   const abs = path.resolve(filePath);
   const res = await runCmd(
     'ffprobe',
-    ['-v', 'error', '-show_format', '-show_streams', '-of', 'json', abs],
+    ['-v', 'error', '-protocol_whitelist', 'file,pipe', '-show_format', '-show_streams', '-of', 'json', abs],
     { timeoutMs: 20_000, errorCode: ERROR_CODES.SOURCE_INVALID },
   );
   let parsed;

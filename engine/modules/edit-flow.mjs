@@ -10,6 +10,7 @@ import { ERROR_CODES, ReelsStudioError } from '../core/errors.mjs';
 import { runCmd } from '../core/exec.mjs';
 import { VERSION, ZERO_PAYWALL, ZERO_WATERMARK } from '../core/kernel.mjs';
 import {
+  assertSafeLocalFile,
   ensureContainedNonSymlink,
   ensureDirSafe,
   guardNotOverwriteSource,
@@ -882,11 +883,9 @@ async function assembleBeatsWithFfmpeg({ beats, mediaMap, fallbackSource, outPat
         `Beat #${beat.index} (media_id="${beat.media_id}") has no mapped video file. Pass --source <file> or --media-map '{"${beat.media_id}":"/path/to.mp4"}'.`,
       );
     }
-    const absSrc = path.resolve(srcCandidate);
-    if (!fs.existsSync(absSrc) || !fs.statSync(absSrc).isFile()) {
-      throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Beat #${beat.index} source file not found: ${srcCandidate}`);
-    }
+    const absSrc = assertSafeLocalFile(srcCandidate, `Beat #${beat.index} source file`);
     guardNotOverwriteSource(absOut, [absSrc]);
+    guardNotOverwriteSource(`${absOut}.provenance.json`, [absSrc]);
     if (!sourceIndexMap.has(absSrc)) {
       const probe = await probeMedia(absSrc);
       sourceIndexMap.set(absSrc, { idx: uniqueSources.length, abs: absSrc, probe });
@@ -905,7 +904,7 @@ async function assembleBeatsWithFfmpeg({ beats, mediaMap, fallbackSource, outPat
     const tmpOut = path.join(tmpDir, 'assembled.mp4');
     const args = ['-y', '-hide_banner', '-loglevel', 'error'];
     for (const s of uniqueSources) {
-      args.push('-i', s.abs);
+      args.push('-protocol_whitelist', 'file,pipe', '-i', s.abs);
     }
 
     const filterParts = [];
@@ -976,9 +975,12 @@ async function assembleBeatsWithFfmpeg({ beats, mediaMap, fallbackSource, outPat
     fs.writeFileSync(provPath, `${JSON.stringify(provPayload, null, 2)}\n`, 'utf8');
 
     const destProv = `${absOut}.provenance.json`;
+    const allSrcPaths = uniqueSources.map((s) => s.abs);
+    guardNotOverwriteSource(absOut, allSrcPaths);
+    guardNotOverwriteSource(destProv, allSrcPaths);
     publishTransaction([
-      { stagedPath: tmpOut, destPath: absOut },
-      { stagedPath: provPath, destPath: destProv },
+      { stagedPath: tmpOut, destPath: absOut, sources: allSrcPaths },
+      { stagedPath: provPath, destPath: destProv, sources: allSrcPaths },
     ]);
 
     return {
@@ -1129,6 +1131,9 @@ async function handleEditFlow(args, flags) {
 
     pushUndoSnapshot(state, `submit-brief:${kind}`);
     state.brief = brief;
+    state.plan = null;
+    state.last_assemble = null;
+    state.exported_at = null;
     state.approvals_required = approvalsList;
     state.approvals_granted = { script: false, rough: false };
     state.stage = 'plan';
@@ -1244,14 +1249,14 @@ async function handleEditFlow(args, flags) {
 
   if (action === 'assemble') {
     const { root, file, state } = loadFlowState(projectDir);
-    if (!state.brief || !state.plan) {
+    if (!state.brief || !state.plan || !['structure', 'rough_checkpoint', 'polish'].includes(state.stage)) {
       throw new ReelsStudioError(
         ERROR_CODES.INPUT_INVALID,
         `Refused assemble: edit flow is at stage "${state.stage}". Complete "${computeNextRequiredStep(state)}" first.`,
         { detail: { stage: state.stage, next_required_step: computeNextRequiredStep(state) } },
       );
     }
-    if (state.stage === 'script_checkpoint') {
+    if ((state.approvals_required || []).includes('script') && !state.approvals_granted?.script) {
       throw new ReelsStudioError(
         ERROR_CODES.INPUT_INVALID,
         'Refused assemble: waiting for script checkpoint approval (`reels edit-flow approve --stage script`).',
@@ -1364,9 +1369,40 @@ async function handleEditFlow(args, flags) {
     };
   }
 
+  if (action === 'export') {
+    const { root, file, state } = loadFlowState(projectDir);
+    if (state.stage !== 'polish' && state.stage !== 'export') {
+      throw new ReelsStudioError(
+        ERROR_CODES.INPUT_INVALID,
+        `Refused export: edit flow is at stage "${state.stage}". Complete "${computeNextRequiredStep(state)}" first.`,
+        { detail: { stage: state.stage, next_required_step: computeNextRequiredStep(state) } },
+      );
+    }
+    if ((state.approvals_required || []).includes('rough') && !state.approvals_granted?.rough) {
+      throw new ReelsStudioError(
+        ERROR_CODES.INPUT_INVALID,
+        'Refused export: waiting for rough checkpoint approval (`reels edit-flow approve --stage rough`).',
+        { detail: { stage: state.stage, next_required_step: 'approve --stage rough' } },
+      );
+    }
+    pushUndoSnapshot(state, 'export');
+    state.stage = 'export';
+    state.exported_at = new Date().toISOString();
+    if (flags.out) state.exported_out = path.resolve(String(flags.out));
+    saveFlowState(root, file, state);
+    return {
+      action: 'export',
+      changed: true,
+      stage: state.stage,
+      next_required_step: computeNextRequiredStep(state),
+      exported_at: state.exported_at,
+      exported_out: state.exported_out || state.last_assemble?.out || null,
+    };
+  }
+
   throw new ReelsStudioError(
     ERROR_CODES.INPUT_INVALID,
-    `Unknown edit-flow action "${action}". Use start-brief, submit-brief, submit-plan, approve, status, assemble, checkpoint, restore, undo, or redo.`,
+    `Unknown edit-flow action "${action}". Use start-brief, submit-brief, submit-plan, approve, status, assemble, export, checkpoint, restore, undo, or redo.`,
   );
 }
 

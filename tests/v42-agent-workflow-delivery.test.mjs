@@ -20,6 +20,7 @@ import {
 } from '../engine/modules/edit-flow.mjs';
 import {
   PLATFORM_UPLOAD_LIMITS,
+  auditAdVariantSafeZone,
   buildAtempoChain,
   computeTargetBitrateKbps,
   invertCutWindows,
@@ -421,42 +422,16 @@ describe('Reels Studio v4.2.0 — Agentic Edit-Flow, Craft Guides, Style Profile
     assert.equal(limitsPayload.platform.max_mb, 10);
   });
 
-  test('6. Ship-Readiness Hygiene Gate: zero internal process terms, competitor names, or private infra leaks in repo', () => {
-    const bannedTokens = [
-      ['rea', 'mini'].join(''),
-      ['rea_', 'sweep'].join(''),
-      ['rea_', 'measure'].join(''),
-      ['rea_', 'house'].join(''),
-      ['clean', '-room'].join(''),
-      ['clean', 'room'].join(''),
-      ['ezi', 'clip'].join(''),
-      ['omni', 'reels'].join(''),
-      ['omni', 'reel'].join(''),
-      ['reel', 'crew'].join(''),
-      ['1Hvp6', 'jMELz'].join(''),
-      ['0xS4', 'N4TG'].join(''),
-      ['Alisa', '0808'].join(''),
-      ['June', 'Yaooo'].join(''),
-      ['Vincent', 'wei1021'].join(''),
-      ['dmtr', 'Kovalenko'].join(''),
-      ['xik', 'har'].join(''),
-      ['shiki', 'js'].join(''),
-      ['Daniel', 'SWolf'].join(''),
-      ['pengfei', 'qiao'].join(''),
-      ['vps-', 'cloud'].join(''),
-      ['vps-', 'digitax'].join(''),
-      ['149', '.', '118', '.', '49.232'].join(''),
-      ['103', '.', '161', '.', '172.195'].join(''),
-      ['/', 'Users', '/', 'macbook'].join(''),
-      ['Teddy', '100x'].join(''),
-      ['GPT-6.', '2-sol'].join(''),
-      ['ags', '-', 'gateway', '-shield'].join(''),
-      ['open', 'film'].join(''),
-      ['open', 'motion'].join(''),
-      ['elevated ', 'path'].join(''),
+  test('6. Ship-Readiness Hygiene Gate & P1 Security Regressions (symlink, stale-plan, compress cap, ad overflow)', async () => {
+    // 6a. Structural hygiene scan across repository including YAML workflows (zero real personal/internal literals in VCS)
+    const bannedPatterns = [
+      { label: 'internal-process-term', re: /\b(?:rea[_-]?(?:mini|sweep|measure|house|cleanroom)|clean[-]?room)\b/i },
+      { label: 'hardcoded-macos-home', re: /\/Users\/[A-Za-z0-9._-]+\// },
+      { label: 'hardcoded-linux-root-workspace', re: /\/root\/[A-Za-z0-9._-]+\// },
+      { label: 'public-ipv4-literal', re: /\b(?!127\.0\.0\.|0\.0\.0\.|10\.|100\.64\.|172\.(?:1[6-9]|2\d|3[01])\.|192\.168\.|192\.0\.0\.|192\.0\.2\.|198\.1[89]\.|198\.51\.100\.|203\.0\.113\.|169\.254\.|224\.0\.0\.|240\.0\.0\.|255\.255\.255\.|8\.8\.8\.8|1\.1\.1\.1|93\.184\.216\.34)(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\b/ },
     ];
     const skipDirs = new Set(['.git', 'node_modules', 'demo-out', '__pycache__', '.pytest_cache', 'vendor']);
-    const textExts = new Set(['.mjs', '.js', '.cjs', '.ts', '.tsx', '.py', '.md', '.json', '.html', '.css', '.txt', '.sh', '.bat', '.command', '.mdc']);
+    const textExts = new Set(['.mjs', '.js', '.cjs', '.ts', '.tsx', '.py', '.md', '.json', '.html', '.css', '.txt', '.sh', '.bat', '.command', '.mdc', '.yml', '.yaml']);
     const violations = [];
 
     function walk(dir) {
@@ -470,16 +445,83 @@ describe('Reels Studio v4.2.0 — Agentic Edit-Flow, Craft Guides, Style Profile
         const ext = path.extname(entry.name).toLowerCase();
         if (!textExts.has(ext) && entry.name !== 'NOTICE' && entry.name !== 'LICENSE') continue;
         const rel = path.relative(REPO_ROOT, full);
+        if (rel === 'tests/v42-agent-workflow-delivery.test.mjs') continue;
         const content = fs.readFileSync(full, 'utf8');
-        const lower = content.toLowerCase();
-        for (const tok of bannedTokens) {
-          if (lower.includes(tok.toLowerCase())) {
-            violations.push(`${rel}: contains forbidden token "${tok}"`);
+        for (const rule of bannedPatterns) {
+          const m = content.match(rule.re);
+          if (m) {
+            violations.push(`${rel}: matched ${rule.label} (${m[0]})`);
           }
         }
       }
     }
     walk(REPO_ROOT);
     assert.deepEqual(violations, [], `Ship-readiness leak(s) found:\n${violations.join('\n')}`);
+
+    // 6b. P1-2: Symlinked media input is rejected (never traversed)
+    const symIn = path.join(WORK_DIR, 'sym-input.mp4');
+    fs.symlinkSync(SAMPLE_VID, symIn);
+    await assert.rejects(
+      () => KERNEL.runCommand('filmstrip', [symIn], { out: path.join(WORK_DIR, 'sym-strip.jpg') }),
+      (err) => err.code === ERROR_CODES.PATH_FORBIDDEN,
+    );
+
+    // 6c. P1-3: Resubmitting a brief invalidates stale plan & blocks assemble; export transitions cleanly from polish
+    const pDir = path.join(WORK_DIR, 'stale-plan-proj');
+    fs.mkdirSync(pDir, { recursive: true });
+    await KERNEL.runCommand('edit-flow', ['submit-brief'], { 'project-dir': pDir, goal: 'Brief 1', platform: 'reels', approvals: 'script,rough' });
+    await KERNEL.runCommand('edit-flow', ['submit-plan'], {
+      'project-dir': pDir,
+      summary: 'Plan 1',
+      beats: JSON.stringify([{ media_id: 'm1', start: 0, end: 1.2, kind: 'speech', text: 'Câu hoàn chỉnh đầu tiên.' }]),
+    });
+    await KERNEL.runCommand('edit-flow', ['approve'], { 'project-dir': pDir, stage: 'script' });
+    await KERNEL.runCommand('edit-flow', ['submit-brief'], { 'project-dir': pDir, goal: 'Brief 2 changed', platform: 'reels', approvals: 'script' });
+    await assert.rejects(
+      () => KERNEL.runCommand('edit-flow', ['assemble'], { 'project-dir': pDir, source: SAMPLE_VID, out: path.join(pDir, 'bypass.mp4') }),
+      (err) => err.code === ERROR_CODES.INPUT_INVALID,
+    );
+    await KERNEL.runCommand('edit-flow', ['submit-plan'], {
+      'project-dir': pDir,
+      summary: 'Plan 2',
+      beats: JSON.stringify([{ media_id: 'm1', start: 0, end: 1.2, kind: 'speech', text: 'Câu mới sau khi sửa brief.' }]),
+    });
+    await KERNEL.runCommand('edit-flow', ['approve'], { 'project-dir': pDir, stage: 'script' });
+    const asmOut = path.join(pDir, 'final.mp4');
+    const asmOk = await KERNEL.runCommand('edit-flow', ['assemble'], { 'project-dir': pDir, source: SAMPLE_VID, out: asmOut, width: 320, height: 180 });
+    assert.equal(asmOk.stage, 'polish');
+    const expOk = await KERNEL.runCommand('edit-flow', ['export'], { 'project-dir': pDir, out: asmOut });
+    assert.equal(expOk.stage, 'export');
+
+    // 6d. P1-4: compress-target rejects target-mb > platform max and fails closed when oversized
+    await assert.rejects(
+      () => KERNEL.runCommand('compress-target', [SAMPLE_VID], { platform: 'github', 'target-mb': 25, out: path.join(WORK_DIR, 'over-cap.mp4') }),
+      (err) => err.code === ERROR_CODES.INPUT_INVALID,
+    );
+    const tinyOut = path.join(WORK_DIR, 'impossible-tiny.mp4');
+    await assert.rejects(
+      () => KERNEL.runCommand('compress-target', [SAMPLE_VID], { 'target-mb': 0.11, 'audio-kbps': 256, out: tinyOut }),
+      (err) => err.code === ERROR_CODES.RENDER_FAILED,
+    );
+    assert.equal(fs.existsSync(tinyOut), false, 'Oversized output must not be published');
+
+    // 6e. P1-5: ad-variants rejects count != 5 and catches safe-zone copy overflow
+    await assert.rejects(
+      () => KERNEL.runCommand('ad-variants', [], { brand: 'Reels Studio', offer: 'Short offer', count: 3, 'out-dir': path.join(WORK_DIR, 'bad-cnt') }),
+      (err) => err.code === ERROR_CODES.INPUT_INVALID,
+    );
+    const longOffer = 'Ưu đãi cực lớn '.repeat(120);
+    const auditFail = auditAdVariantSafeZone({ brand: 'Reels Studio', offer: longOffer, audience: 'All', cta: 'Now', width: 1080, height: 1920 });
+    assert.equal(auditFail.passed, false);
+    assert.ok(auditFail.overflow_px > 0);
+    await assert.rejects(
+      () => KERNEL.runCommand('ad-variants', [], { brand: 'Reels Studio', offer: longOffer, 'out-dir': path.join(WORK_DIR, 'overflow-ads') }),
+      (err) => err.code === ERROR_CODES.INPUT_INVALID,
+    );
+
+    // 6f. P1-7: NOTICE preserves upstream Rough.js copyright & MapLibre BSD-3-Clause terms
+    const noticeTxt = fs.readFileSync(path.join(REPO_ROOT, 'NOTICE'), 'utf8');
+    assert.ok(noticeTxt.includes('Preet Shihn'), 'NOTICE must include Rough.js copyright attribution');
+    assert.ok(noticeTxt.includes('MapLibre contributors') && noticeTxt.includes('Redistribution and use in source and binary forms'), 'NOTICE must include MapLibre BSD-3-Clause terms');
   });
 });

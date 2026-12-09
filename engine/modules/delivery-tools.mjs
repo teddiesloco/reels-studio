@@ -8,6 +8,7 @@ import { ERROR_CODES, ReelsStudioError } from '../core/errors.mjs';
 import { runCmd } from '../core/exec.mjs';
 import { VERSION, ZERO_PAYWALL, ZERO_WATERMARK } from '../core/kernel.mjs';
 import {
+  assertSafeLocalFile,
   ensureContainedNonSymlink,
   ensureDirSafe,
   guardNotOverwriteSource,
@@ -498,11 +499,8 @@ async function handleFilmstrip(args, flags) {
   if (!input || !out) {
     throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'filmstrip requires <video> and --out <contact.jpg>.');
   }
-  const absIn = path.resolve(String(input));
+  const absIn = assertSafeLocalFile(input, 'Input video');
   const absOut = path.resolve(String(out));
-  if (!fs.existsSync(absIn) || !fs.statSync(absIn).isFile()) {
-    throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Input video not found: ${input}`);
-  }
   guardNotOverwriteSource(absOut, [absIn]);
 
   const probe = await probeMedia(absIn);
@@ -543,6 +541,7 @@ async function handleFilmstrip(args, flags) {
       'ffmpeg',
       [
         '-y', '-hide_banner', '-loglevel', 'error',
+        '-protocol_whitelist', 'file,pipe',
         '-ss', start.toFixed(3),
         '-t', span.toFixed(3),
         '-i', absIn,
@@ -560,6 +559,7 @@ async function handleFilmstrip(args, flags) {
         'ffmpeg',
         [
           '-y', '-hide_banner', '-loglevel', 'error',
+          '-protocol_whitelist', 'file,pipe',
           '-ss', start.toFixed(3),
           '-t', span.toFixed(3),
           '-i', absIn,
@@ -574,7 +574,7 @@ async function handleFilmstrip(args, flags) {
 
     const digest = sha256File(tmpOut);
     const sizeBytes = fs.statSync(tmpOut).size;
-    publishStagedFile(tmpOut, absOut);
+    publishStagedFile(tmpOut, absOut, { sources: [absIn] });
 
     return {
       source: absIn,
@@ -595,10 +595,7 @@ async function handleAudioLevels(args, flags) {
   if (!input) {
     throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'audio-levels requires <media> path.');
   }
-  const absIn = path.resolve(String(input));
-  if (!fs.existsSync(absIn) || !fs.statSync(absIn).isFile()) {
-    throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Media file not found: ${input}`);
-  }
+  const absIn = assertSafeLocalFile(input, 'Media file');
   const probe = await probeMedia(absIn);
   const totalDur = Math.max(0.05, Number(probe.duration) || 0.1);
   if (!probe.audioStream) {
@@ -633,6 +630,7 @@ async function handleAudioLevels(args, flags) {
       'ffmpeg',
       [
         '-y', '-hide_banner', '-loglevel', 'error',
+        '-protocol_whitelist', 'file,pipe',
         '-ss', start.toFixed(3),
         '-t', span.toFixed(3),
         '-i', absIn,
@@ -749,11 +747,8 @@ async function handleKeepWindows(args, flags) {
   if (!input || !out) {
     throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'keep-windows requires <video>, --windows <spec>, and --out <mp4>.');
   }
-  const absIn = path.resolve(String(input));
+  const absIn = assertSafeLocalFile(input, 'Input video');
   const absOut = path.resolve(String(out));
-  if (!fs.existsSync(absIn) || !fs.statSync(absIn).isFile()) {
-    throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Input video not found: ${input}`);
-  }
   guardNotOverwriteSource(absOut, [absIn]);
 
   const policy = String(flags.policy || 'keep').trim().toLowerCase();
@@ -806,6 +801,7 @@ async function handleKeepWindows(args, flags) {
 
     const ffArgs = [
       '-y', '-hide_banner', '-loglevel', 'error',
+      '-protocol_whitelist', 'file,pipe',
       '-i', absIn,
       '-filter_complex', filterParts.join(';'),
       '-map', '[vout]',
@@ -821,6 +817,8 @@ async function handleKeepWindows(args, flags) {
     const digest = sha256File(tmpOut);
     const provTmp = path.join(tmpDir, 'provenance.json');
     const provDest = `${absOut}.provenance.json`;
+    guardNotOverwriteSource(absOut, [absIn]);
+    guardNotOverwriteSource(provDest, [absIn]);
     fs.writeFileSync(
       provTmp,
       `${JSON.stringify({
@@ -839,8 +837,8 @@ async function handleKeepWindows(args, flags) {
       'utf8',
     );
     publishTransaction([
-      { stagedPath: tmpOut, destPath: absOut },
-      { stagedPath: provTmp, destPath: provDest },
+      { stagedPath: tmpOut, destPath: absOut, sources: [absIn] },
+      { stagedPath: provTmp, destPath: provDest, sources: [absIn] },
     ]);
 
     return {
@@ -867,10 +865,7 @@ async function handleReviewJoin(args, flags) {
   if (!input || atRaw === undefined || !outDir) {
     throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'review-join requires <video>, --at <sec>, and --out-dir <dir>.');
   }
-  const absIn = path.resolve(String(input));
-  if (!fs.existsSync(absIn) || !fs.statSync(absIn).isFile()) {
-    throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Input video not found: ${input}`);
-  }
+  const absIn = assertSafeLocalFile(input, 'Input video');
   const probe = await probeMedia(absIn);
   const totalDur = Math.max(0.1, Number(probe.duration) || 1);
   const atSec = Number(atRaw);
@@ -891,7 +886,9 @@ async function handleReviewJoin(args, flags) {
   const pairImg = ensureContainedNonSymlink('join-pair.jpg', absOutDir);
   const joinWav = ensureContainedNonSymlink('join-audio.wav', absOutDir);
   guardNotOverwriteSource(beforeImg, [absIn]);
+  guardNotOverwriteSource(afterImg, [absIn]);
   guardNotOverwriteSource(pairImg, [absIn]);
+  guardNotOverwriteSource(joinWav, [absIn]);
 
   return withSafeTempDir('reels-review-join-', async (tmpDir) => {
     const tmpBefore = path.join(tmpDir, 'before.jpg');
@@ -899,27 +896,27 @@ async function handleReviewJoin(args, flags) {
     const tmpPair = path.join(tmpDir, 'join-pair.jpg');
     const tmpWav = path.join(tmpDir, 'join-audio.wav');
 
-    await runCmd('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-ss', beforeSec.toFixed(3), '-i', absIn, '-frames:v', '1', '-q:v', '3', tmpBefore], { timeoutMs: 30_000, errorCode: ERROR_CODES.RENDER_FAILED });
-    await runCmd('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-ss', afterSec.toFixed(3), '-i', absIn, '-frames:v', '1', '-q:v', '3', tmpAfter], { timeoutMs: 30_000, errorCode: ERROR_CODES.RENDER_FAILED });
+    await runCmd('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-protocol_whitelist', 'file,pipe', '-ss', beforeSec.toFixed(3), '-i', absIn, '-frames:v', '1', '-q:v', '3', tmpBefore], { timeoutMs: 30_000, errorCode: ERROR_CODES.RENDER_FAILED });
+    await runCmd('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-protocol_whitelist', 'file,pipe', '-ss', afterSec.toFixed(3), '-i', absIn, '-frames:v', '1', '-q:v', '3', tmpAfter], { timeoutMs: 30_000, errorCode: ERROR_CODES.RENDER_FAILED });
     await runCmd(
       'ffmpeg',
-      ['-y', '-hide_banner', '-loglevel', 'error', '-i', tmpBefore, '-i', tmpAfter, '-filter_complex', '[0:v]scale=480:-2[a];[1:v]scale=480:-2[b];[a][b]hstack=inputs=2[out]', '-map', '[out]', '-frames:v', '1', '-q:v', '3', tmpPair],
+      ['-y', '-hide_banner', '-loglevel', 'error', '-protocol_whitelist', 'file,pipe', '-i', tmpBefore, '-protocol_whitelist', 'file,pipe', '-i', tmpAfter, '-filter_complex', '[0:v]scale=480:-2[a];[1:v]scale=480:-2[b];[a][b]hstack=inputs=2[out]', '-map', '[out]', '-frames:v', '1', '-q:v', '3', tmpPair],
       { timeoutMs: 30_000, errorCode: ERROR_CODES.RENDER_FAILED },
     );
 
     const tx = [
-      { stagedPath: tmpBefore, destPath: beforeImg },
-      { stagedPath: tmpAfter, destPath: afterImg },
-      { stagedPath: tmpPair, destPath: pairImg },
+      { stagedPath: tmpBefore, destPath: beforeImg, rootDir: absOutDir, sources: [absIn] },
+      { stagedPath: tmpAfter, destPath: afterImg, rootDir: absOutDir, sources: [absIn] },
+      { stagedPath: tmpPair, destPath: pairImg, rootDir: absOutDir, sources: [absIn] },
     ];
     let audioClip = null;
     if (probe.audioStream && audioDur > 0.05) {
       await runCmd(
         'ffmpeg',
-        ['-y', '-hide_banner', '-loglevel', 'error', '-ss', audioStart.toFixed(3), '-t', audioDur.toFixed(3), '-i', absIn, '-vn', '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le', tmpWav],
+        ['-y', '-hide_banner', '-loglevel', 'error', '-protocol_whitelist', 'file,pipe', '-ss', audioStart.toFixed(3), '-t', audioDur.toFixed(3), '-i', absIn, '-vn', '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le', tmpWav],
         { timeoutMs: 30_000, errorCode: ERROR_CODES.RENDER_FAILED },
       );
-      tx.push({ stagedPath: tmpWav, destPath: joinWav });
+      tx.push({ stagedPath: tmpWav, destPath: joinWav, rootDir: absOutDir, sources: [absIn] });
       audioClip = joinWav;
     }
 
@@ -944,11 +941,8 @@ async function handleSpeedRamp(args, flags) {
   if (!input || !out) {
     throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'speed-ramp requires <video>, --out <mp4>, and either --rate <0.25..4> or --segments "0-2:1,2-6:4".');
   }
-  const absIn = path.resolve(String(input));
+  const absIn = assertSafeLocalFile(input, 'Input video');
   const absOut = path.resolve(String(out));
-  if (!fs.existsSync(absIn) || !fs.statSync(absIn).isFile()) {
-    throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Input video not found: ${input}`);
-  }
   guardNotOverwriteSource(absOut, [absIn]);
 
   const probe = await probeMedia(absIn);
@@ -1001,6 +995,7 @@ async function handleSpeedRamp(args, flags) {
       'ffmpeg',
       [
         '-y', '-hide_banner', '-loglevel', 'error',
+        '-protocol_whitelist', 'file,pipe',
         '-i', absIn,
         '-filter_complex', filterParts.join(';'),
         '-map', '[vout]',
@@ -1013,7 +1008,7 @@ async function handleSpeedRamp(args, flags) {
 
     const outProbe = await probeMedia(tmpOut);
     const digest = sha256File(tmpOut);
-    publishStagedFile(tmpOut, absOut);
+    publishStagedFile(tmpOut, absOut, { sources: [absIn] });
 
     return {
       source: absIn,
@@ -1055,11 +1050,8 @@ async function handleCompressTarget(args, flags) {
   if (!input || !out) {
     throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'compress-target requires <video>, --out <file>, and --platform <id> or --target-mb <N>.');
   }
-  const absIn = path.resolve(String(input));
+  const absIn = assertSafeLocalFile(input, 'Input video');
   const absOut = path.resolve(String(out));
-  if (!fs.existsSync(absIn) || !fs.statSync(absIn).isFile()) {
-    throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Input video not found: ${input}`);
-  }
   guardNotOverwriteSource(absOut, [absIn]);
 
   const platformId = flags.platform ? String(flags.platform).trim().toLowerCase() : null;
@@ -1074,6 +1066,13 @@ async function handleCompressTarget(args, flags) {
   const targetMb = flags['target-mb'] !== undefined ? Number(flags['target-mb']) : preset?.max_mb;
   if (!Number.isFinite(targetMb) || targetMb <= 0) {
     throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, 'Specify --target-mb <MB> or a valid --platform preset.');
+  }
+  if (preset && preset.max_mb && targetMb > preset.max_mb) {
+    throw new ReelsStudioError(
+      ERROR_CODES.INPUT_INVALID,
+      `Explicit --target-mb (${targetMb} MB) exceeds platform "${platformId}" maximum (${preset.max_mb} MB).`,
+      { hint: `Use --target-mb <= ${preset.max_mb} or omit --target-mb to use the platform limit.` },
+    );
   }
 
   const extContainer = path.extname(absOut).slice(1).toLowerCase();
@@ -1111,7 +1110,7 @@ async function handleCompressTarget(args, flags) {
     };
 
     const encodeAttempt = async (videoKbps, audioKbps, capH) => {
-      const ffArgs = ['-y', '-hide_banner', '-loglevel', 'error', '-i', absIn, '-vf', buildVf(capH)];
+      const ffArgs = ['-y', '-hide_banner', '-loglevel', 'error', '-protocol_whitelist', 'file,pipe', '-i', absIn, '-vf', buildVf(capH)];
       if (container === 'webm') {
         ffArgs.push(
           '-c:v', 'libvpx', '-b:v', `${videoKbps}k`, '-maxrate', `${videoKbps}k`, '-bufsize', `${videoKbps * 2}k`,
@@ -1149,9 +1148,17 @@ async function handleCompressTarget(args, flags) {
       sizeAfter = await encodeAttempt(usedVideoKbps, usedAudioKbps, usedHeight);
     }
 
+    if (sizeAfter > calc.target_bytes) {
+      throw new ReelsStudioError(
+        ERROR_CODES.RENDER_FAILED,
+        `Compressed output (${(sizeAfter / (1024 * 1024)).toFixed(3)} MB) still exceeds target cap (${targetMb} MB / ${calc.target_bytes} bytes) after ${passes} passes; refusing to publish oversized file.`,
+        { detail: { size_after_bytes: sizeAfter, target_bytes: calc.target_bytes, target_mb: targetMb, passes } },
+      );
+    }
+
     const outProbe = await probeMedia(tmpOut);
     const digest = sha256File(tmpOut);
-    publishStagedFile(tmpOut, absOut);
+    publishStagedFile(tmpOut, absOut, { sources: [absIn] });
 
     const savedPct = sizeBefore > 0 ? Number((((sizeBefore - sizeAfter) / sizeBefore) * 100).toFixed(2)) : 0;
     return {
@@ -1378,6 +1385,38 @@ function renderAdVariantHtml({ structure, index, brand, offer, audience, cta, pa
 `;
 }
 
+export function auditAdVariantSafeZone({ brand, offer, audience, cta, width, height }) {
+  const topClearPct = 14.5;
+  const bottomClearPct = 25.5;
+  const safeTopPx = Math.round((height * topClearPct) / 100);
+  const safeBottomPx = Math.round((height * bottomClearPct) / 100);
+  const availableSafeHeightPx = Math.max(100, height - safeTopPx - safeBottomPx);
+  const availableWidthPx = Math.max(200, width - 112);
+
+  const estLines = (text, fontPx) => {
+    const charsPerLine = Math.max(6, Math.floor(availableWidthPx / (fontPx * 0.56)));
+    return Math.max(1, Math.ceil(String(text || '').length / charsPerLine));
+  };
+
+  const brandPx = estLines(brand, 24) * 34;
+  const offerPx = estLines(offer, 56) * 68;
+  const audiencePx = estLines(audience, 30) * 44;
+  const ctaPx = estLines(cta, 34) * 48 + 44;
+  const chromePx = 220;
+  const estimatedContentHeightPx = brandPx + offerPx + audiencePx + ctaPx + chromePx;
+  const overflowPx = Math.max(0, estimatedContentHeightPx - availableSafeHeightPx);
+
+  return {
+    top_clear_pct: topClearPct,
+    bottom_clear_pct: bottomClearPct,
+    available_safe_height_px: availableSafeHeightPx,
+    estimated_content_height_px: estimatedContentHeightPx,
+    overflow_px: overflowPx,
+    text_over_face: false,
+    passed: overflowPx === 0,
+  };
+}
+
 function handleAdVariants(args, flags) {
   const brand = String(flags.brand || args[0] || '').trim();
   const offer = String(flags.offer || args[1] || '').trim();
@@ -1391,7 +1430,14 @@ function handleAdVariants(args, flags) {
   const audience = String(flags.audience || 'Khách hàng mục tiêu cần kết quả nhanh').trim();
   const cta = String(flags.cta || 'Trải nghiệm ngay').trim();
   const platform = String(flags.platform || 'reels').trim().toLowerCase();
-  const count = Math.max(1, Math.min(5, Number.parseInt(String(flags.count || 5), 10) || 5));
+  const requestedCount = flags.count !== undefined ? Number.parseInt(String(flags.count), 10) : 5;
+  if (!Number.isFinite(requestedCount) || requestedCount !== 5) {
+    throw new ReelsStudioError(
+      ERROR_CODES.INPUT_INVALID,
+      `ad-variants requires exactly 5 distinct structural variants (got ${flags.count}).`,
+    );
+  }
+  const count = 5;
   const duration = Math.max(5, Math.min(60, Number(flags.duration) || 12));
 
   const dims = platform === 'feed-1x1'
@@ -1399,6 +1445,15 @@ function handleAdVariants(args, flags) {
     : platform === 'feed-4x5'
       ? { width: 1080, height: 1350 }
       : { width: 1080, height: 1920 };
+
+  const safeZoneAudit = auditAdVariantSafeZone({ brand, offer, audience, cta, width: dims.width, height: dims.height });
+  if (!safeZoneAudit.passed) {
+    throw new ReelsStudioError(
+      ERROR_CODES.INPUT_INVALID,
+      `Ad copy overflows safe-zone stage by ${safeZoneAudit.overflow_px}px (${safeZoneAudit.estimated_content_height_px}px > ${safeZoneAudit.available_safe_height_px}px). Shorten --offer or --audience to fit within top 14% / bottom 25% safe margins.`,
+      { detail: safeZoneAudit },
+    );
+  }
 
   const rawColors = String(flags.colors || '').split(',').map((s) => s.trim()).filter(Boolean);
   const basePalettes = [
@@ -1438,12 +1493,7 @@ function handleAdVariants(args, flags) {
       html_file: htmlFile,
       rel_file: `${slug}.html`,
       palette,
-      safe_zone_audit: {
-        top_clear_pct: 14.5,
-        bottom_clear_pct: 25.5,
-        text_over_face: false,
-        passed: true,
-      },
+      safe_zone_audit: { ...safeZoneAudit },
     });
   }
 

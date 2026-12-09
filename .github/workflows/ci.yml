@@ -14,10 +14,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Portable GitHub-hosted runner (ubuntu-latest) keeps the MIT repository
+  # fork-safe and free of private/self-hosted infrastructure coupling.
   verify:
-    name: Node 22 + FFmpeg + Python + Security Gate
+    name: Full 16-Suite Node 22 + FFmpeg + Playwright + Python + Security
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -32,34 +34,32 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install system media tools (FFmpeg + librsvg)
+      - name: Install system media & browser dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ffmpeg librsvg2-bin
+          sudo apt-get install -y --no-install-recommends \
+            ffmpeg \
+            librsvg2-bin \
+            fonts-dejavu-core \
+            fonts-noto-core \
+            libgl1-mesa-dri \
+            libegl1 \
+            libgles2
           ffmpeg -version | head -n 1
           rsvg-convert --version
 
-      - name: Install Python test tools
-        run: python3 -m pip install --quiet pytest pillow numpy
+      - name: Install Python test & headless Chromium runtime
+        run: |
+          python3 -m pip install --quiet pytest pillow numpy playwright
+          python3 -m playwright install chromium --with-deps
 
       - name: Doctor & Secret Scan
         run: |
           node bin/reels-studio.mjs doctor --json
           node bin/reels-studio.mjs secret-scan . --fail-on-hit --json
 
-      - name: Run Node.js Test Suites & Ship-Readiness Hygiene Gate
-        run: |
-          node --test --test-concurrency=1 \
-            tests/reels-studio.test.mjs \
-            tests/v3-upgrade.test.mjs \
-            tests/v31-pro-features.test.mjs \
-            tests/v4-db-contract-ux.test.mjs \
-            tests/v41-templates-restyle.test.mjs \
-            tests/v41-aigen-lipsync-upscale.test.mjs \
-            tests/v41-quickstart-ux.test.mjs \
-            tests/v41-code-cinema-fframes.test.mjs \
-            tests/v41-security-p1-fixes.test.mjs \
-            tests/v42-agent-workflow-delivery.test.mjs
+      - name: Run Full 16-Suite Node.js Test Matrix (npm test)
+        run: npm test
 
       - name: Run Python Unit & BDD Acceptance Tests
         run: |

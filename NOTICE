@@ -6,19 +6,35 @@ This project is licensed under the MIT License (see LICENSE).
 Zero third-party runtime npm dependencies; relies only on Node.js >= 20 built-in modules
 and optional user-installed system media tools (e.g., FFmpeg/FFprobe invoked as subprocesses).
 
-Bundled Open-Source Components (MIT / BSD-3-Clause):
-- Three.js (r160 in engine/web/vendor/, r187 in scripts/director3d/vendor/ & scripts/papercraft/assets/vendor/)
-  Copyright (c) 2010-2026 three.js authors — MIT License.
-- Rough.js v4.6.6 (engine/web/vendor/rough.min.js)
-  Copyright (c) Rough.js contributors — MIT License.
-- MapLibre GL JS v4.7.1 (engine/web/vendor/maplibre-gl.js, maplibre-gl.css)
-  Copyright (c) MapLibre contributors — BSD-3-Clause License.
-- Director 3D Previs Engine (scripts/director3d/, docs/director3d/)
-  Copyright (c) 2026 Director 3D Contributors — MIT License.
-- Papercraft Diorama Engine (scripts/papercraft/, docs/papercraft/)
-  Copyright (c) 2026 Shikhar — MIT License (see scripts/papercraft/LICENSE).
+===============================================================================
+BUNDLED OPEN-SOURCE COMPONENTS (MIT / BSD-3-Clause)
+===============================================================================
 
-MIT License Text:
+1. Three.js (r160 in engine/web/vendor/, r187 in scripts/director3d/vendor/ &
+   scripts/papercraft/assets/vendor/)
+   Copyright (c) 2010-2026 three.js authors
+   License: MIT (see MIT License Text below)
+
+2. Rough.js v4.6.6 (engine/web/vendor/rough.min.js)
+   Copyright (c) 2019 Preet Shihn
+   License: MIT (see MIT License Text below)
+
+3. Director 3D Previs Engine (scripts/director3d/, docs/director3d/)
+   Copyright (c) 2026 Director 3D Contributors
+   License: MIT (see docs/director3d/LICENSE and MIT License Text below)
+
+4. Papercraft Diorama Engine (scripts/papercraft/, docs/papercraft/)
+   Copyright (c) 2026 Shikhar
+   License: MIT (see scripts/papercraft/LICENSE and MIT License Text below)
+
+5. MapLibre GL JS v4.7.1 (engine/web/vendor/maplibre-gl.js, maplibre-gl.css)
+   License: BSD-3-Clause (full upstream license & bundled notices below)
+
+-------------------------------------------------------------------------------
+MIT License Text (Applies to Reels Studio, Three.js, Rough.js, Director 3D,
+Papercraft, and glfx.js below)
+-------------------------------------------------------------------------------
+
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
 in the Software without restriction, including without limitation the rights
@@ -36,3 +52,98 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+-------------------------------------------------------------------------------
+MapLibre GL JS v4.7.1 — Full Upstream BSD-3-Clause License & Bundled Notices
+-------------------------------------------------------------------------------
+
+Copyright (c) 2023, MapLibre contributors
+
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+    * Redistributions of source code must retain the above copyright notice,
+      this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above copyright notice,
+      this list of conditions and the following disclaimer in the documentation
+      and/or other materials provided with the distribution.
+    * Neither the name of MapLibre GL JS nor the names of its contributors
+      may be used to endorse or promote products derived from this software
+      without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR
+CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+---
+
+Contains code from mapbox-gl-js v1.13 and earlier
+Version v1.13 of mapbox-gl-js and earlier are licensed under a BSD-3-Clause license
+
+Copyright (c) 2020, Mapbox
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice,
+  this list of conditions and the following disclaimer.
+* Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+* Neither the name of Mapbox GL JS nor the names of its contributors
+  may be used to endorse or promote products derived from this software
+  without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+---
+
+Contains code from glfx.js
+Copyright (C) 2011 by Evan Wallace — MIT License (full text above).
+
+---
+
+Contains a portion of d3-color https://github.com/d3/d3-color
+Copyright 2010-2016 Mike Bostock
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+* Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+* Neither the name of the author nor the names of contributors may be used to
+  endorse or promote products derived from this software without specific prior
+  written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
