@@ -104,6 +104,7 @@ export function lintText(text, { channel = 'fb-reels' } = {}) {
   for (const re of BRAND_RULES.forbidden_product) hit('block', 'khung4-product', re, 'AgentSea chỉ bán gói phần mềm hoặc dịch vụ cài đặt (Khung 4)');
   for (const re of BRAND_RULES.course_words) hit('warn', 'khung4-course', re, 'Từ về khoá học: chỉ dùng nếu anh đã duyệt hướng B');
   for (const re of BRAND_RULES.price_figure) hit('warn', 'price', re, 'Có con số giá: giá phải do anh duyệt');
+  if (channel !== 'github') for (const re of BRAND_RULES.icp_banned) hit('block', 'icp-banned-word', re, 'ICP: từ này khách không dùng, bỏ khỏi thân bài');
   for (const re of BRAND_RULES.wrong_handle) hit('block', 'wrong-handle', re, `Reels chỉ ghi nhãn ${REQUIRED_HANDLE}`);
   if (channel !== 'github') {
     for (const re of BRAND_RULES.dev_jargon) hit('block', 'icp-dev-jargon', re, 'Khách là chủ DN không rành kỹ thuật: bỏ từ dành cho dev');
@@ -121,7 +122,7 @@ export function lintText(text, { channel = 'fb-reels' } = {}) {
 function buildCaption(variant, channel, topic) {
   const spec = CHANNELS[channel];
   const body = `${variant.hook}\n\n${variant.concept_name}. Ý chính: ${variant.beats.join(' → ')}.`;
-  const tags = ['#AIagent', '#chudoanhnghiep', '#tudonghoa', '#kinhdoanhnho', '#agentsea'].slice(0, spec.hashtags[1]);
+  const tags = ['#chudoanhnghiep', '#kinhdoanhnho', '#trolyAI', '#agentsea', '#banhang'].slice(0, spec.hashtags[1]);
   const caption = `${body}${tags.length ? `\n\n${tags.join(' ')}` : ''}`.slice(0, spec.caption_max);
   const out = { channel, label: spec.label, caption, status: 'NHAP-CHO-ANH-DUYET' };
   if (spec.title_max) out.title = variant.hook.slice(0, spec.title_max);

@@ -157,6 +157,8 @@ export const BRAND_RULES = Object.freeze({
   global_leak: [/\.vn\b/i, /agentsea\.vn/i],
   // Luật 06/12: reels chỉ ghi nhãn Teddy100x
   wrong_handle: [/teddy\s*đây/i, /teddy\s*day\b/i, /solobiz/i],
+  // ICP v2 mục 7: chữ KHÔNG dùng trong thân bài (khách không nói như vậy)
+  icp_banned: [/một mình/i, /\bphễu\b/i, /\bfunnel\b/i, /\binbox\b/i, /\bn8n\b/i, /tự động hoá|tự động hóa/i, /khoá học|khóa học/i, /học viên/i],
   // Luật 09/12: 100% Non-Tech CEO/SME, cấm content cho dev
   dev_jargon: [/\bcli\b/i, /\bjson\b/i, /\bapi\b/i, /\bsdk\b/i, /\brepo\b/i, /\bgithub\b/i, /\bterminal\b/i, /\bdocker\b/i, /\bwebhook\b/i, /\bmcp\b/i, /\bdeploy\b/i, /\bpull request\b/i],
 });
