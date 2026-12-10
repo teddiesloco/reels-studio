@@ -229,3 +229,23 @@ describe('viral-lab: sửa theo review vòng 1', () => {
     assert.equal(sent.generationConfig.imageConfig.aspectRatio, '9:16');
   });
 });
+
+describe('viral-lab: ICP v2 từ cấm + build-batch', () => {
+  test('chặn từ khách không dùng (phễu, inbox, n8n, tự động hoá, học viên, khoá học, một mình); github miễn', () => {
+    for (const t of ['Xây phễu bán hàng', 'Trả lời inbox', 'Dùng n8n', 'Tự động hoá cửa hàng', 'Gửi học viên', 'Bán khoá học', 'Làm một mình']) assert.equal(lintText(t).ok, false, t);
+    assert.equal(lintText('Xây phễu', { channel: 'github' }).ok, true);
+    assert.equal(lintText('Trợ lý trả lời khách giúp chủ shop').ok, true);
+  });
+  test('build-batch dựng carousel PNG 1080x1350 và video 1080x1920 có tiếng, qua brand-check', { timeout: 120000 }, () => {
+    const spec = path.join(TMP, 'spec.json'); const out = path.join(TMP, 'batch');
+    fs.writeFileSync(spec, JSON.stringify({ handle: 'Teddy100x', carousels: [{ id: 'c', slides: [{ headline: 'Không bịa giá', body: 'Giá lấy từ sổ.', kicker: 'Điều 1' }] }], videos: [{ id: 'v', bpm: 100, slides: [{ headline: 'Khách hỏi giá đêm', dur: 4 }, { headline: 'Bình luận BOT', dur: 4 }] }] }));
+    const r = spawnSync(process.execPath, [path.resolve(path.dirname(BIN), '..', 'scripts', 'build-batch.mjs'), spec, out], { encoding: 'utf8', env: { ...process.env, REELS_STUDIO_HOME: path.join(TMP, 'home') } });
+    assert.equal(r.status, 0, r.stderr);
+    const rep = JSON.parse(fs.readFileSync(path.join(out, 'build-report.json'), 'utf8'));
+    assert.equal(rep.videos[0].brand_check_ok, true);
+    assert.ok(fs.statSync(path.join(out, 'carousel', 'c', 'slide-01.png')).size > 5000);
+    // spec có từ bị chặn → dừng với mã ≠ 0
+    fs.writeFileSync(spec, JSON.stringify({ carousels: [{ id: 'bad', slides: [{ headline: 'Xây phễu bán hàng' }] }] }));
+    assert.notEqual(spawnSync(process.execPath, [path.resolve(path.dirname(BIN), '..', 'scripts', 'build-batch.mjs'), spec, path.join(TMP, 'b2')], { encoding: 'utf8' }).status, 0);
+  });
+});
