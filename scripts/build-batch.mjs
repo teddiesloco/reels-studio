@@ -34,8 +34,6 @@ if (!/^[A-Za-z0-9 _.-]{1,40}$/.test(handle)) die('handle sai');
 const P = BRAND_KIT.palette;
 fs.mkdirSync(outDir, { recursive: true });
 
-let chromium;
-try { chromium = createRequire(import.meta.url)('playwright').chromium; } catch { console.error('Cần Playwright + Chromium để dựng ảnh (npm i playwright).'); process.exit(2); }
 
 const esc = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/\n/g, '<br>');
 
@@ -70,6 +68,8 @@ body{width:${w}px;height:${h}px;background:radial-gradient(90% 60% at 50% 25%,#2
   }
   if (blocked) process.exit(1);
 }
+let chromium;
+try { chromium = createRequire(import.meta.url)('playwright').chromium; } catch { console.error('Cần Playwright + Chromium để dựng ảnh (npm i playwright).'); process.exit(2); }
 const browser = await chromium.launch();
 const results = { carousels: [], videos: [], lint: [] };
 

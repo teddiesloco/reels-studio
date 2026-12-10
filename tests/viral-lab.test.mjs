@@ -230,13 +230,15 @@ describe('viral-lab: sửa theo review vòng 1', () => {
   });
 });
 
+const HAS_PW = spawnSync(process.execPath, ['-e', "require('playwright').chromium.executablePath()"], { cwd: path.dirname(BIN) }).status === 0;
+
 describe('viral-lab: ICP v2 từ cấm + build-batch', () => {
   test('chặn từ khách không dùng (phễu, inbox, n8n, tự động hoá, học viên, khoá học, một mình); github miễn', () => {
     for (const t of ['Xây phễu bán hàng', 'Trả lời inbox', 'Dùng n8n', 'Tự động hoá cửa hàng', 'Gửi học viên', 'Bán khoá học', 'Làm một mình']) assert.equal(lintText(t).ok, false, t);
     assert.equal(lintText('Xây phễu', { channel: 'github' }).ok, true);
     assert.equal(lintText('Trợ lý trả lời khách giúp chủ shop').ok, true);
   });
-  test('build-batch dựng carousel PNG 1080x1350 và video 1080x1920 có tiếng, qua brand-check', { timeout: 120000 }, () => {
+  test('build-batch dựng carousel PNG 1080x1350 và video 1080x1920 có tiếng, qua brand-check', { timeout: 120000, skip: !HAS_PW && 'cần Playwright' }, () => {
     const spec = path.join(TMP, 'spec.json'); const out = path.join(TMP, 'batch');
     fs.writeFileSync(spec, JSON.stringify({ handle: 'Teddy100x', carousels: [{ id: 'c', slides: [{ headline: 'Không bịa giá', body: 'Giá lấy từ sổ.', kicker: 'Điều 1' }] }], videos: [{ id: 'v', bpm: 100, slides: [{ headline: 'Khách hỏi giá đêm', dur: 4 }, { headline: 'Bình luận BOT', dur: 4 }] }] }));
     const r = spawnSync(process.execPath, [path.resolve(path.dirname(BIN), '..', 'scripts', 'build-batch.mjs'), spec, out], { encoding: 'utf8', env: { ...process.env, REELS_STUDIO_HOME: path.join(TMP, 'home') } });
@@ -266,7 +268,7 @@ describe('viral-lab: build-batch bảo mật (review PR #3)', () => {
     }
     assert.ok(fs.existsSync(sentinel));
   });
-  test('trường lạ (accent/w/h/index) trong slide bị bỏ qua, không chạy script chèn vào', { timeout: 60000 }, () => {
+  test('trường lạ (accent/w/h/index) trong slide bị bỏ qua, không chạy script chèn vào', { timeout: 60000, skip: !HAS_PW && 'cần Playwright' }, () => {
     const { r, out } = run({ carousels: [{ id: 'c', slides: [{ headline: 'Không bịa giá', accent: 'red}</style><script>document.title="X"</script><style>x{', w: 5, index: '<script>1</script>' }] }] }, 'inj');
     assert.equal(r.status, 0, r.stderr);
     assert.ok(fs.statSync(path.join(out, 'carousel', 'c', 'slide-01.png')).size > 5000);
