@@ -98,6 +98,9 @@ describe('omni-assemble (chạy thật FFmpeg)', () => {
     assert.equal(cli(['omni-assemble', '--clips', 'c1.mp4', '--out', 'c1.mp4']).status, 2);
     const miss = cli(['omni-assemble', '--clips', 'khong-co.mp4', '--out', 'x.mp4']);
     assert.notEqual(miss.status, 0);
+    const audioOnly = cli(['omni-assemble', '--clips', 'vo.wav', '--out', 'y.mp4']);
+    assert.equal(audioOnly.status, 2);
+    assert.match(audioOnly.stdout, /không có hình/);
     assert.equal(miss.json?.ok, false);
   });
 });

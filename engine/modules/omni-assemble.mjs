@@ -254,6 +254,9 @@ export default {
 
         const probes = [];
         for (const f of clipFiles) probes.push(await probeMedia(f));
+        probes.forEach((p, i) => {
+          if (!p.videoStream) fail(`clips[${i}] (${plan.clips[i].file}) không có hình, chỉ là file âm thanh`);
+        });
         const timeline = buildTimeline(plan, probes.map((p) => p.videoDuration || p.duration));
         const hasAudio = probes.map((p) => Boolean(p.audioStream));
 
@@ -268,6 +271,7 @@ export default {
           voiceover: Boolean(voAbs),
           music: Boolean(muAbs),
           subs: Boolean(subsAbs),
+          warnings: voAbs && (await probeMedia(voAbs)).duration > timeline.duration + 0.1 ? ['Voice dài hơn video, phần thừa bị cắt'] : [],
           calls_ai_api: false,
           zero_watermark: ZERO_WATERMARK,
           zero_paywall: ZERO_PAYWALL,
