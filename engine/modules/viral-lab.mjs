@@ -12,8 +12,12 @@ import {
   CHANNELS,
   CONCEPTS,
   GLOBAL_CHANNELS,
+  COMMENT_KINDS,
+  FORMAT_CHANNELS,
   HOOK_PATTERNS,
+  IMAGE_CONCEPTS,
   PATTERN_SOURCE,
+  TEXT_FORMATS,
   REQUIRED_HANDLE,
   TIERS,
   TREND_PLATFORMS,
@@ -124,7 +128,7 @@ function buildCaption(variant, channel, topic) {
   return out;
 }
 
-export function buildPlan({ topic, pain, tool, old, n, concepts = 3, hooks = 3, channels = ['fb-reels', 'tiktok', 'ig-reels', 'yt-shorts'], seed }) {
+export function buildPlan({ topic, pain, tool, old, n, concepts = 3, hooks = 3, channels = ['fb-reels', 'tiktok', 'ig-reels', 'yt-shorts', 'threads', 'fb-post'], seed }) {
   if (!String(topic || '').trim()) throw bad('--topic "<chủ đề>" là bắt buộc');
   const nConcepts = Math.min(Math.max(Math.trunc(concepts), 1), CONCEPTS.length);
   const nHooks = Math.min(Math.max(Math.trunc(hooks), 1), HOOK_PATTERNS.length);
@@ -493,6 +497,52 @@ export function buildCarousel({ layout, topic, slides, product, cta = '', funnel
   };
 }
 
+
+// ---------- gói nội dung đa định dạng ----------
+export function buildContentPack({ topic, pain, perType = 2, seed }) {
+  if (!String(topic || '').trim()) throw bad('--topic "<chủ đề>" là bắt buộc');
+  const plan = buildPlan({ topic, pain, concepts: perType, hooks: 1, seed });
+  const slots = plan.slots;
+  const rand = rng(seed ?? hashSeed(`${slots.topic}|img`));
+  const lintItem = (text, channel) => lintText(text, { channel });
+
+  const video = plan.variants.map((v) => ({ id: v.id, concept: v.concept_name, hook: v.hook, beats: v.beats, duration_sec: v.duration_sec, channels: FORMAT_CHANNELS.video, lint: v.brand_lint }));
+
+  const image = shuffled(IMAGE_CONCEPTS, rand).slice(0, perType).map((c) => ({
+    id: c.id, concept: c.name, slides: c.slides, layout_notes: c.layout_notes, channels: FORMAT_CHANNELS.image,
+    needs_ai_copy: true, next: 'carousel-plan (nhập chữ của mình) rồi GPT Image dựng',
+  }));
+
+  const hook = plan.variants[0].hook;
+  const text = Object.entries(TEXT_FORMATS).map(([k, f]) => {
+    const skeleton = f.structure.map((st, i) => (i === 0 ? `${st}: ${hook}` : `${st}: [cần viết]`));
+    return { id: `text-${k}`, label: f.label, max_chars: f.max_chars, skeleton, channels: FORMAT_CHANNELS.text, needs_ai_copy: true, lint: lintItem(hook, 'fb-post') };
+  });
+
+  const caption = plan.variants[0].drafts.map((d) => ({ channel: d.channel, caption: d.caption, lint: lintItem(d.caption, d.channel) }));
+
+  const comment = COMMENT_KINDS.map((c) => {
+    const t = fill(c.template, slots);
+    return { id: c.id, label: c.label, text: t, lint: lintItem(t, 'fb-post') };
+  });
+
+  const matrix = Object.fromEntries(Object.entries(FORMAT_CHANNELS).map(([f, chs]) => [f, chs]));
+  const lints = [...video.map((x) => x.lint), ...text.map((x) => x.lint), ...caption.map((x) => x.lint), ...comment.map((x) => x.lint)];
+  return {
+    ok: lints.every((l) => l.ok),
+    command: 'content-pack',
+    topic: slots.topic,
+    counts: { video: video.length, image: image.length, text: text.length, caption: caption.length, comment: comment.length },
+    video, image, text, caption, comment,
+    distribution_matrix: matrix,
+    rules: {
+      comment: 'Chỉ trả lời comment trên kênh của mình và comment ghim. KHÔNG đi comment/reaction dạo bằng bot.',
+      publish: 'Mọi mục là nháp chờ anh duyệt. Phần "needs_ai_copy" cần AI/người viết chữ thật.',
+    },
+    status: 'NHAP-CHO-ANH-DUYET',
+  };
+}
+
 // ---------- đăng ký lệnh ----------
 export default {
   name: 'viral-lab',
@@ -501,7 +551,7 @@ export default {
   needs: ['env'],
 
   register(api) {
-    api.registerService('viral-lab', { buildCarousel, buildCalendar, filterTrends, runFallbackChain, buildPlan, buildReport, buildNextRound, scoreRecords, lintText, SCORE_WEIGHTS });
+    api.registerService('viral-lab', { buildContentPack, buildCarousel, buildCalendar, filterTrends, runFallbackChain, buildPlan, buildReport, buildNextRound, scoreRecords, lintText, SCORE_WEIGHTS });
 
 
     const mcp = (name, command, description, props, keys) =>
@@ -652,6 +702,18 @@ export default {
         const plan = buildCarousel({ layout: rd(flags.layout), slides: rd(flags.copy), topic: String(flags.topic), product: flags.product ? String(flags.product) : '', cta: flags.cta ? String(flags.cta) : '' });
         if (flags.out) saveExp(flags.out, plan);
         return plan;
+      },
+    });
+
+
+    api.registerCommand({
+      name: 'content-pack',
+      summary: 'Gói nội dung đa định dạng từ 1 chủ đề: video, ảnh/carousel, text ngắn+dài, caption 6 kênh, comment (chỉ kênh mình) + ma trận phân phối',
+      usage: 'reels-studio content-pack --topic "<chủ đề>" [--pain "<nỗi đau>"] [--per-type 2] [--out pack.json]',
+      async run({ flags }) {
+        const pack = buildContentPack({ topic: flags.topic, pain: flags.pain, perType: num(flags['per-type'], 'per-type', { min: 1, max: 6 }) ?? 2, seed: num(flags.seed, 'seed') });
+        if (flags.out) saveExp(flags.out, pack);
+        return pack;
       },
     });
 

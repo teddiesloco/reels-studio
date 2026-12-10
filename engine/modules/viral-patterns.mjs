@@ -198,3 +198,31 @@ export const CHANNELS = Object.freeze({
 });
 
 export const GLOBAL_CHANNELS = Object.freeze(['github', 'agentsea.space']);
+
+// Danh mục xưởng nội dung (Teddy 10/12): video / ảnh / text ngắn+dài / caption / reels / comment.
+export const IMAGE_CONCEPTS = Object.freeze([
+  { id: 'truoc-sau', name: 'Trước / sau: 1 việc chủ shop làm tay vs có trợ lý', slides: 2, layout_notes: 'chia đôi trái/phải, nhãn lớn, số giờ' },
+  { id: 'checklist-5-viec', name: 'Checklist 5 việc nên giao cho trợ lý AI', slides: 6, layout_notes: 'tiêu đề + mỗi slide 1 việc + biểu tượng, slide cuối CTA' },
+  { id: 'su-that-vs-lam-tuong', name: 'Sự thật vs lầm tưởng về AI cho chủ DN', slides: 5, layout_notes: 'mỗi slide 1 lầm tưởng gạch chéo + sự thật' },
+  { id: 'con-so-lon', name: 'Một con số lớn (giờ/tiền) kèm 1 câu giải thích', slides: 1, layout_notes: 'số chiếm 60% khung, nền tương phản' },
+  { id: 'demo-man-hinh', name: 'Ảnh chụp màn hình cuộc trò chuyện với trợ lý (đã che thông tin khách)', slides: 4, layout_notes: 'khung điện thoại, 3 tin nhắn, chú thích mũi tên' },
+  { id: 'loi-chia-se', name: 'Trích lời chủ shop thật (có xin phép)', slides: 1, layout_notes: 'chữ trích lớn, tên + ngành nhỏ phía dưới' },
+]);
+
+export const TEXT_FORMATS = Object.freeze({
+  short: { label: 'Ngắn', max_chars: 280, structure: ['Hook 1 câu', '1 ý chính', 'Câu hỏi mở để comment'] },
+  long: { label: 'Dài', max_chars: 1800, structure: ['Hook', 'Câu chuyện/tình huống 3-5 dòng', '3 ý chính đánh số', 'Bài học', 'CTA về /opc → nhóm Zalo'] },
+});
+
+export const COMMENT_KINDS = Object.freeze([
+  { id: 'pinned-cta', label: 'Comment ghim của chính kênh', template: 'Muốn nhận mẫu {topic}? Bình luận "MẪU" để nhận hướng dẫn.' },
+  { id: 'reply-hoi-gia', label: 'Trả lời người hỏi giá (chuyển sang nhóm)', template: 'Cảm ơn bạn đã quan tâm! Bạn vào nhóm Zalo để được tư vấn đúng nhu cầu nhé.' },
+  { id: 'reply-cam-on', label: 'Trả lời lời khen', template: 'Cảm ơn bạn! Bạn đang gặp việc nào mất thời gian nhất ở shop?' },
+]);
+
+// Định dạng → kênh được phân phối
+export const FORMAT_CHANNELS = Object.freeze({
+  video: ['fb-reels', 'tiktok', 'ig-reels', 'yt-shorts', 'threads'],
+  image: ['fb-post', 'ig-reels', 'threads'],
+  text: ['fb-post', 'threads'],
+});

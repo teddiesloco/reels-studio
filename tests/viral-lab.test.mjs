@@ -21,13 +21,13 @@ before(() => { TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'viral-lab-')); });
 after(() => { fs.rmSync(TMP, { recursive: true, force: true }); });
 
 describe('viral-lab', () => {
-  test('plan tất định: cùng chủ đề → cùng ma trận; hook ≤12 từ; nháp đủ 4 kênh', () => {
+  test('plan tất định: cùng chủ đề → cùng ma trận; hook ≤12 từ; nháp đủ 6 kênh', () => {
     const a = buildPlan({ topic: 'Trợ lý AI trả lời khách', pain: 'trả lời khách' });
     const b = buildPlan({ topic: 'Trợ lý AI trả lời khách', pain: 'trả lời khách' });
     assert.deepEqual(a.variants.map((v) => v.hook), b.variants.map((v) => v.hook));
     assert.equal(a.variants.length, 9);
     assert.ok(a.variants.every((v) => v.hook_ok_12_words), a.variants.filter((v) => !v.hook_ok_12_words).map((v) => v.hook).join(' | '));
-    assert.ok(a.variants.every((v) => v.drafts.length === 4 && v.drafts.every((d) => d.status === 'NHAP-CHO-ANH-DUYET')));
+    assert.ok(a.variants.every((v) => v.drafts.length === 6 && v.drafts.every((d) => d.status === 'NHAP-CHO-ANH-DUYET')));
     assert.throws(() => buildPlan({ topic: '' }));
     assert.throws(() => buildPlan({ topic: 'x', channels: ['myspace'] }));
   });
@@ -163,5 +163,26 @@ describe('viral-lab: carousel + Threads', () => {
   test('plan hỗ trợ kênh threads (≤500 ký tự)', () => {
     const p = buildPlan({ topic: 'AI', channels: ['threads', 'fb-post'] });
     assert.ok(p.variants[0].drafts.find((d) => d.channel === 'threads').caption.length <= 500);
+  });
+});
+
+import { buildContentPack } from '../engine/modules/viral-lab.mjs';
+describe('viral-lab: xưởng nội dung đa định dạng', () => {
+  test('content-pack có đủ video/ảnh/text ngắn+dài/caption/comment, lint sạch, comment không dạo', () => {
+    const p = buildContentPack({ topic: 'Trợ lý AI trả lời khách', pain: 'trả lời khách' });
+    assert.equal(p.ok, true, JSON.stringify(p.caption.filter((c) => !c.lint.ok)));
+    assert.equal(p.counts.video, 2);
+    assert.equal(p.counts.image, 2);
+    assert.deepEqual(p.text.map((t) => t.id), ['text-short', 'text-long']);
+    assert.equal(p.caption.length, 6);
+    assert.ok(p.caption.find((c) => c.channel === 'threads').caption.length <= 500);
+    assert.ok(p.comment.length >= 3 && /KHÔNG đi comment/.test(p.rules.comment));
+    assert.deepEqual(buildContentPack({ topic: 'a' }).video.map((v) => v.hook), buildContentPack({ topic: 'a' }).video.map((v) => v.hook));
+    assert.throws(() => buildContentPack({ topic: '' }));
+  });
+  test('CLI content-pack ghi file', () => {
+    const out = path.join(TMP, 'pack.json');
+    assert.equal(cli(['content-pack', '--topic', 'Trợ lý AI', '--out', out]).json.ok, true);
+    assert.ok(fs.existsSync(out));
   });
 });

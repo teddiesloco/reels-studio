@@ -50,3 +50,13 @@ Hoạt hình 2D 15 giây, chia đôi màn hình đối lập "SALARY vs ASSETS",
 
 ## 8. Carousel/bài ảnh kiểu Ads Library
 `carousel-plan --layout layout.json --copy copy.json --topic ...`: nhận bố cục (người/AI nhìn mẫu rồi ghi lại), nhận chữ của mình, sinh prompt ảnh từng slide để GPT Image dựng bằng sản phẩm/nội dung hướng dẫn của AgentSea, lint nhãn hiệu, và kiểm slide cuối có dẫn /opc → nhóm Zalo. Chỉ học bố cục, không sao chép chữ/ảnh/logo. Chưa có link /opc và nhóm Zalo thật: anh cấp trước khi đăng.
+
+## 9. Đọc được từ link Facebook anh gửi (qua công cụ đọc link, chỉ lấy chữ hiển thị)
+Chỉ đọc được phần chữ và số hiển thị, KHÔNG xem được hình/tiếng/nhịp cắt của video. Các số liệu (lượt xem/tim/bình luận) không có nhãn, em không đoán nghĩa.
+| Link | Đọc được |
+|---|---|
+| share/r/1JqEczFQNX | Reel của kênh "Trong 2Brain". Hook dạng câu hỏi: "Trước mỗi quyết định lớn, bạn hỏi ai?…" (hỏi thẳng người xem, mở vòng tò mò) |
+| share/r/1CYBVGT3sU | Reel của kênh "KÉN", âm thanh gốc. Caption kiểu truyền cảm hứng: "Thành công không chỉ được tạo nên từ tài năng hay những khoảnh khắc thăng hoa…". Đây KHÔNG phải kênh dưỡng da như anh nói: có thể link khác kênh em nghĩ, anh kiểm lại |
+| share/p/1L7L2iroDu (bài phân tích) | Không đọc được: riêng tư, đã xoá hoặc chưa tải |
+| share/p/1CVAfwRWkw | Không đọc được: như trên |
+Muốn học sâu video: quay màn hình hoặc dán nội dung bài phân tích.
