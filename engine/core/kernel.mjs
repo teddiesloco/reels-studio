@@ -38,6 +38,7 @@ const BUILTIN_MODULE_FILES = [
   '../modules/pipelines.mjs',
   '../modules/agent-bridge.mjs',
   '../modules/tonal-sfx.mjs',
+  '../modules/viral-lab.mjs',
 ];
 
 const BOOLEAN_FLAGS = new Set([
