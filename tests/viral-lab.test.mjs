@@ -186,3 +186,46 @@ describe('viral-lab: xưởng nội dung đa định dạng', () => {
     assert.ok(fs.existsSync(out));
   });
 });
+
+describe('viral-lab: sửa theo review vòng 1', () => {
+  const price = (t) => lintText(t).findings.some((f) => f.rule === 'price');
+  test('giá VND: bắt 990.000đ, 500 vnđ, 2tr, 990k; không bắt "3 trợ lý"', () => {
+    for (const t of ['Giá 990.000đ', 'Giá 500 vnđ nhé', 'Chỉ 2tr thôi', 'Gói 990k']) assert.ok(price(t), t);
+    assert.equal(price('3 trợ lý làm thay'), false);
+  });
+  test('Khung 4: chặn ebook/PDF/SaaS và "bán sách"; không bắt "danh sách"', () => {
+    assert.equal(lintText('Tặng ebook miễn phí').ok, false);
+    assert.equal(lintText('Tải PDF ngay').ok, false);
+    assert.equal(lintText('Bán sách làm giàu').ok, false);
+    assert.equal(lintText('Danh sách 5 việc giao cho trợ lý').ok, true);
+  });
+  test('kênh global không bị cảnh báo thiếu dấu', () => {
+    assert.equal(lintText('Free AI agent kit', { channel: 'agentsea.space' }).findings.some((f) => f.rule === 'diacritics'), false);
+  });
+  test('brand-check fail → mã thoát 1; image-fallback hết chuỗi → mã thoát khác 0', () => {
+    assert.equal(cli(['brand-check', '--text', 'Gọi API']).status, 1);
+    assert.equal(cli(['brand-check', '--text', 'Chủ shop tiết kiệm 2 giờ']).status, 0);
+    const r = cli(['image-fallback', '--prompt', 'x', '--out', path.join(TMP, 'x.png'), '--chain', 'nopeprovider']);
+    assert.notEqual(r.status, 0);
+  });
+  test('CLI trend-scan, viral-calendar, carousel-plan chạy thật', () => {
+    const items = path.join(TMP, 'items.json');
+    fs.writeFileSync(items, JSON.stringify([{ platform: 'tiktok', views: 2e6, posted_at: new Date().toISOString() }]));
+    assert.equal(cli(['trend-scan', '--in', items]).json.kept, 1);
+    assert.equal(cli(['viral-calendar', '--days', '2', '--per-day', '3']).json.total, 6);
+    const lay = path.join(TMP, 'lay.json'); const cp = path.join(TMP, 'cp.json');
+    fs.writeFileSync(lay, JSON.stringify({ slides: [{ notes: 'a' }, { notes: 'b' }] }));
+    fs.writeFileSync(cp, JSON.stringify([{ headline: '3 việc giao cho trợ lý' }, { headline: 'Vào /opc rồi nhóm Zalo' }]));
+    assert.equal(cli(['carousel-plan', '--layout', lay, '--copy', cp, '--topic', 't']).json.ok, true);
+  });
+  test('Imagen giữ nguyên body; Gemini native có imageConfig.aspectRatio', async () => {
+    const dims = { width: 1080, height: 1920 };
+    let sent;
+    const f = async (u, init) => { sent = JSON.parse(init.body); return new Response(JSON.stringify({ predictions: [{ bytesBase64Encoded: Buffer.from('X').toString('base64') }] }), { status: 200 }); };
+    await decodeImageResponse('gemini', 'https://g.example/v1beta/models/imagen:predict', { prompt: 'p', model: 'imagen-3.0-generate-002', dims, apiKey: 'k', fetchImpl: f });
+    assert.deepEqual(sent, { instances: [{ prompt: 'p' }], parameters: { sampleCount: 1, aspectRatio: '9:16' } });
+    const f2 = async (u, init) => { sent = JSON.parse(init.body); return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { data: Buffer.from('X').toString('base64') } }] } }] }), { status: 200 }); };
+    await decodeImageResponse('gemini', 'https://g.example/x:generateContent', { prompt: 'p', model: 'gemini-2.5-flash-image', dims, apiKey: 'k', fetchImpl: f2 });
+    assert.equal(sent.generationConfig.imageConfig.aspectRatio, '9:16');
+  });
+});

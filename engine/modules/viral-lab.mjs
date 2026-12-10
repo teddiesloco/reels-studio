@@ -101,7 +101,7 @@ export function lintText(text, { channel = 'fb-reels' } = {}) {
   };
   for (const re of BRAND_RULES.slop) hit('block', 'ai-slop', re, 'Văn mẫu AI, viết lại giọng người thật');
   for (const re of BRAND_RULES.income_claims) hit('block', 'income-claim', re, 'Cam kết thu nhập/kết quả: không được hứa');
-  for (const re of BRAND_RULES.forbidden_product) hit('warn', 'khung4-product', re, 'AgentSea chỉ bán gói phần mềm hoặc dịch vụ cài đặt (Khung 4)');
+  for (const re of BRAND_RULES.forbidden_product) hit('block', 'khung4-product', re, 'AgentSea chỉ bán gói phần mềm hoặc dịch vụ cài đặt (Khung 4)');
   for (const re of BRAND_RULES.course_words) hit('warn', 'khung4-course', re, 'Từ về khoá học: chỉ dùng nếu anh đã duyệt hướng B');
   for (const re of BRAND_RULES.price_figure) hit('warn', 'price', re, 'Có con số giá: giá phải do anh duyệt');
   for (const re of BRAND_RULES.wrong_handle) hit('block', 'wrong-handle', re, `Reels chỉ ghi nhãn ${REQUIRED_HANDLE}`);
@@ -111,7 +111,7 @@ export function lintText(text, { channel = 'fb-reels' } = {}) {
   if (GLOBAL_CHANNELS.includes(channel)) {
     for (const re of BRAND_RULES.global_leak) hit('block', 'global-leak', re, 'Kênh global không được nhắc .vn');
   }
-  if (/[^\u0000-\u007f]/.test(t) === false && /[a-z]/i.test(t) && channel !== 'github') {
+  if (/[^\u0000-\u007f]/.test(t) === false && /[a-z]/i.test(t) && !GLOBAL_CHANNELS.includes(channel)) {
     findings.push({ level: 'warn', rule: 'diacritics', match: '', message: 'Văn bản không có dấu tiếng Việt: kiểm lại' });
   }
   return { ok: !findings.some((f) => f.level === 'block'), findings };
@@ -687,6 +687,9 @@ export default {
         const r = await runFallbackChain(chain, (step) =>
           api.kernel.runCommand('image', ['create'], { prompt: String(flags.prompt), out: String(flags.out), provider: step.provider, ...(step.model ? { model: step.model } : {}), aspect: String(flags.aspect || '9:16') }),
         );
+        if (!r.ok) {
+          throw new ReelsStudioError(ERROR_CODES.RENDER_FAILED, `Mọi nhà cung cấp trong chuỗi đều lỗi: ${r.attempts.map((a) => `${a.provider}(${a.error || 'ok'})`).join(', ')}`, { exitCode: 1 });
+        }
         return { command: 'image-fallback', ...r, result: undefined, out: path.resolve(String(flags.out)) };
       },
     });
@@ -739,6 +742,10 @@ export default {
           if (!result.video.ok) result.ok = false;
         }
         if (!text.trim() && !flags.video && flags.handle === undefined) throw bad('Cần --text, --file, --video hoặc --handle');
+        if (!result.ok) {
+          // vẫn in kết quả đầy đủ rồi thoát mã 1 để dùng được làm cổng trong script/CI
+          process.exitCode = 1;
+        }
         return result;
       },
     });

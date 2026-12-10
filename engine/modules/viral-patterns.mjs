@@ -151,9 +151,9 @@ export const BRAND_RULES = Object.freeze({
     /bí quyết triệu đô/i,
   ],
   income_claims: [/kiếm\s*\d+[\d.,]*\s*(k|tr|triệu|tỷ|\$|usd)/i, /cam kết\s*(doanh thu|kiếm|lãi)/i, /100\s*%\s*(thành công|hiệu quả|có đơn)/i, /thu nhập thụ động/i],
-  forbidden_product: [/\bsách\b/i, /\bpdf\b/i, /\bebook\b/i, /\bsaas\b/i],
+  forbidden_product: [/\bpdf\b/i, /\bebook\b/i, /\bsaas\b/i, /(bán|mua|tặng|giá)\s+(cuốn\s+|quyển\s+)?sách(?![\p{L}\p{N}])/iu],
   course_words: [/khoá học|khóa học|lớp học|workshop/i],
-  price_figure: [/\d+[\d.,]*\s*(k|đ|vnđ|vnd|tr|triệu)\b/i],
+  price_figure: [/(?<![\p{L}\p{N}])\d+[\d.,]*\s*(k|đ|vnđ|vnd|tr|triệu|nghìn|ngàn)(?![\p{L}\p{N}])/iu],
   global_leak: [/\.vn\b/i, /agentsea\.vn/i],
   // Luật 06/12: reels chỉ ghi nhãn Teddy100x
   wrong_handle: [/teddy\s*đây/i, /teddy\s*day\b/i, /solobiz/i],

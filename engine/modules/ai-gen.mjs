@@ -241,7 +241,7 @@ export async function decodeImageResponse(providerId, endpoint, { prompt, model,
     body = isGeminiNativeImageModel(model)
       ? JSON.stringify({
           contents: [{ parts: [{ text: `${prompt}\n\nAspect ratio ${ratio}.` }] }],
-          generationConfig: { responseModalities: ['IMAGE'] },
+          generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio: ratio } },
         })
       : JSON.stringify({ instances: [{ prompt }], parameters: { sampleCount: 1, aspectRatio: ratio } });
   } else if (providerId === 'fal') {
