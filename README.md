@@ -66,6 +66,14 @@ reels remotion-bridge --plan ./work/sb/storyboard.json --out ./work/remotion-app
 reels remotion-bridge --plan ./work/sb/storyboard.json --out ./work/hf-scene --format hyperframes
 ```
 
+### 3b) Ghép clip Omni/AI đã tạo sẵn thành phim 9:16 (không gọi API)
+```bash
+reels omni-assemble --clips c1.mp4,c2.mp4 --hook "Điều gì sẽ xảy ra nếu như..." \
+  --end-title "TỐI NAY, HẸN GẶP BẠN!" --end-lines "online zoom|20h00 - 22h00" \
+  --subs loi.srt --voiceover voice.wav --music nen.mp3 --out ban-cuoi.mp4
+```
+Giữ tiếng gốc của clip (tự hạ khi có voice), thẻ hook/thẻ kết chữ vàng, phụ đề, nhạc nền, loudnorm -14 LUFS, xuất 1080x1920. Hoặc dùng `--plan plan.json` để cắt đoạn từng clip.
+
 ### 4) Hậu Kỳ Video Nói, Podcast 2 Mặt, 8 Concept Viral & Xuất CapCut
 ```bash
 reels vi-script --text @script.txt --target-sec 45

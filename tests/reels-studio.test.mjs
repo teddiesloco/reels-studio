@@ -128,12 +128,12 @@ describe('AC-01: Plugin Kernel, Doctor, Fault Isolation & MCP Stdio', () => {
     }
   });
 
-  test('plugins ls lists all 26 modules and supports disable/enable; kernel isolates broken plugin', async () => {
+  test('plugins ls lists all 27 modules and supports disable/enable; kernel isolates broken plugin', async () => {
     const ls = runCli(['plugins', 'ls', '--json']);
     assert.equal(ls.status, 0);
     assert.equal(ls.json.ok, true);
     assert.equal(ls.json.zero_paywall, true);
-    assert.equal(ls.json.plugins.length, 26);
+    assert.equal(ls.json.plugins.length, 27);
     assert.ok(ls.json.plugins.every((p) => p.status === 'active'));
     const pluginNames = ls.json.plugins.map((p) => p.name);
     for (const modName of ['talking-head', 'livestream', 'hybrid-kit', 'vault', 'studio-ops', 'multiformat', 'fx-studio', 'pipelines', 'agent-bridge', 'tonal-sfx']) {
