@@ -744,7 +744,7 @@ export default {
         if (!text.trim() && !flags.video && flags.handle === undefined) throw bad('Cần --text, --file, --video hoặc --handle');
         if (!result.ok) {
           // vẫn in kết quả đầy đủ rồi thoát mã 1 để dùng được làm cổng trong script/CI
-          process.exitCode = 1;
+          if (!process.argv.includes('mcp')) process.exitCode = 1; // MCP server dùng chung tiến trình: không đổi mã thoát
         }
         return result;
       },
