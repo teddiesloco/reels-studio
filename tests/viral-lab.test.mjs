@@ -249,3 +249,35 @@ describe('viral-lab: ICP v2 từ cấm + build-batch', () => {
     assert.notEqual(spawnSync(process.execPath, [path.resolve(path.dirname(BIN), '..', 'scripts', 'build-batch.mjs'), spec, path.join(TMP, 'b2')], { encoding: 'utf8' }).status, 0);
   });
 });
+
+describe('viral-lab: build-batch bảo mật (review PR #3)', () => {
+  const script = () => path.resolve(path.dirname(BIN), '..', 'scripts', 'build-batch.mjs');
+  const run = (specObj, outName) => {
+    const spec = path.join(TMP, `${outName}.json`); const out = path.join(TMP, 'sec', outName);
+    fs.writeFileSync(spec, JSON.stringify(specObj));
+    return { r: spawnSync(process.execPath, [script(), spec, out], { encoding: 'utf8' }), out };
+  };
+  test('id có ../, .., rỗng, thiếu bị từ chối và không đụng thư mục cha', () => {
+    fs.mkdirSync(path.join(TMP, 'sec'), { recursive: true });
+    const sentinel = path.join(TMP, 'sec', 'keep.txt'); fs.writeFileSync(sentinel, 'x');
+    for (const id of ['../x', '..', '', undefined, 'a/b']) {
+      const { r } = run({ videos: [{ id, slides: [{ headline: 'a', dur: 4 }, { headline: 'b', dur: 4 }] }] }, `t${String(id).replace(/\W/g, '_')}`);
+      assert.equal(r.status, 2, `id=${id}`);
+    }
+    assert.ok(fs.existsSync(sentinel));
+  });
+  test('trường lạ (accent/w/h/index) trong slide bị bỏ qua, không chạy script chèn vào', { timeout: 60000 }, () => {
+    const { r, out } = run({ carousels: [{ id: 'c', slides: [{ headline: 'Không bịa giá', accent: 'red}</style><script>document.title="X"</script><style>x{', w: 5, index: '<script>1</script>' }] }] }, 'inj');
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(fs.statSync(path.join(out, 'carousel', 'c', 'slide-01.png')).size > 5000);
+  });
+  test('lint chặn thì không để lại file nào', () => {
+    const { r, out } = run({ carousels: [{ id: 'bad', slides: [{ headline: 'Xây phễu bán hàng' }] }] }, 'lintstop');
+    assert.equal(r.status, 1);
+    assert.equal(fs.existsSync(path.join(out, 'carousel')), false);
+  });
+  test('dur sai kiểu/khoảng bị từ chối', () => {
+    assert.equal(run({ videos: [{ id: 'v', slides: [{ headline: 'a', dur: 'abc' }] }] }, 'dur1').r.status, 2);
+    assert.equal(run({ videos: [{ id: 'v', slides: [{ headline: 'a', dur: 999 }] }] }, 'dur2').r.status, 2);
+  });
+});

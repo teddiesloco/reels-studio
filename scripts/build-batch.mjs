@@ -17,15 +17,30 @@ const [specPath, outDir] = process.argv.slice(2);
 if (!specPath || !outDir) { console.error('usage: build-batch.mjs <spec.json> <outdir>'); process.exit(2); }
 const spec = JSON.parse(fs.readFileSync(specPath, 'utf8'));
 const handle = spec.handle || 'Teddy100x';
+const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
+const die = (m) => { console.error(`Spec không hợp lệ: ${m}`); process.exit(2); };
+function cleanSlide(s, i, where) {
+  if (!s || typeof s !== 'object') die(`${where}#${i + 1} không phải object`);
+  const dur = s.dur === undefined ? 3 : Number(s.dur);
+  if (!Number.isFinite(dur) || dur < 0 || dur > 20) die(`${where}#${i + 1}: dur phải trong [0, 20]`);
+  if (typeof s.headline !== 'string' || !s.headline.trim()) die(`${where}#${i + 1}: thiếu headline`);
+  return { kicker: String(s.kicker ?? ''), headline: s.headline, body: String(s.body ?? ''), dur };
+}
+const checkId = (id, kind) => { if (typeof id !== 'string' || !ID_RE.test(id)) die(`${kind} id "${id}" sai (chỉ chữ/số/_/-, ≤64 ký tự)`); };
+const inside = (child, parent) => path.resolve(child).startsWith(path.resolve(parent) + path.sep);
+for (const c of spec.carousels || []) { checkId(c.id, 'carousel'); c.slides = (c.slides || []).map((x, i) => cleanSlide(x, i, c.id)); }
+for (const v of spec.videos || []) { checkId(v.id, 'video'); v.slides = (v.slides || []).map((x, i) => cleanSlide(x, i, v.id)); if (v.bpm !== undefined && !(Number(v.bpm) >= 60 && Number(v.bpm) <= 180)) die(`${v.id}: bpm phải trong [60,180]`); }
+if (!/^[A-Za-z0-9 _.-]{1,40}$/.test(handle)) die('handle sai');
 const P = BRAND_KIT.palette;
 fs.mkdirSync(outDir, { recursive: true });
 
 let chromium;
 try { chromium = createRequire(import.meta.url)('playwright').chromium; } catch { console.error('Cần Playwright + Chromium để dựng ảnh (npm i playwright).'); process.exit(2); }
 
-const esc = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>');
+const esc = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/\n/g, '<br>');
 
-function slideHtml({ w, h, kicker, headline, body, index, total, accent = P.primary }) {
+function slideHtml({ w, h, kicker, headline, body, index, total }) {
+  const accent = P.primary;
   const pad = Math.round(w * 0.09);
   return `<!doctype html><html lang="vi"><meta charset="utf-8"><style>
 *{box-sizing:border-box;margin:0}
@@ -44,13 +59,19 @@ body{width:${w}px;height:${h}px;background:radial-gradient(90% 60% at 50% 25%,#2
 </body></html>`;
 }
 
+// Lint TOÀN BỘ chữ trước khi dựng: có lỗi chặn thì dừng, không để file chứa từ cấm nằm trên đĩa
+{
+  const pre = [...(spec.carousels || []), ...(spec.videos || [])].flatMap((x) => x.slides.map((sl, i) => [`${x.id}#${i + 1}`, `${sl.kicker} ${sl.headline} ${sl.body}`]));
+  pre.push(['handle', handle]);
+  let blocked = false;
+  for (const [id, text] of pre) {
+    const r = lintText(text, { channel: 'fb-post' });
+    if (!r.ok) { blocked = true; console.error(`LINT CHẶN ${id}:`, JSON.stringify(r.findings.filter((f) => f.level === 'block'))); }
+  }
+  if (blocked) process.exit(1);
+}
 const browser = await chromium.launch();
 const results = { carousels: [], videos: [], lint: [] };
-const lintAll = (id, text) => {
-  const r = lintText(text, { channel: 'fb-post' });
-  results.lint.push({ id, ok: r.ok, findings: r.findings });
-  if (!r.ok) { console.error(`LINT CHẶN ${id}:`, JSON.stringify(r.findings.filter((f) => f.level === 'block'))); process.exitCode = 1; }
-};
 
 async function shoot(page, html, file, w, h) {
   await page.setViewportSize({ width: w, height: h });
@@ -67,25 +88,28 @@ async function shoot(page, html, file, w, h) {
 }
 
 const page = await browser.newPage({ deviceScaleFactor: 1 });
+await page.route('**/*', (r) => (r.request().url().startsWith('data:') || r.request().url() === 'about:blank' ? r.continue() : r.abort())); // không gọi mạng
 for (const c of (process.env.SKIP_CAROUSEL ? [] : spec.carousels || [])) {
-  const dir = path.join(outDir, 'carousel', c.id); fs.mkdirSync(dir, { recursive: true });
+  const dir = path.join(outDir, 'carousel', c.id);
+  if (!inside(dir, outDir)) die('đường dẫn carousel ra ngoài outdir');
+  fs.mkdirSync(dir, { recursive: true });
   const files = [];
   for (const [i, s] of c.slides.entries()) {
-    lintAll(`${c.id}#${i + 1}`, `${s.kicker || ''} ${s.headline} ${s.body || ''}`);
     const f = path.join(dir, `slide-${String(i + 1).padStart(2, '0')}.png`);
-    await shoot(page, slideHtml({ w: 1080, h: 1350, ...s, index: i + 1, total: c.slides.length }), f, 1080, 1350);
+    await shoot(page, slideHtml({ w: 1080, h: 1350, kicker: s.kicker, headline: s.headline, body: s.body, index: i + 1, total: c.slides.length }), f, 1080, 1350);
     files.push(f);
   }
   results.carousels.push({ id: c.id, files });
 }
 
 for (const v of spec.videos || []) {
-  const dir = path.join(outDir, 'video', v.id); fs.mkdirSync(dir, { recursive: true });
+  const dir = path.join(outDir, 'video', `${v.id}.tmp`);
+  if (!inside(dir, outDir)) die('đường dẫn video ra ngoài outdir');
+  fs.mkdirSync(dir, { recursive: true });
   const parts = [];
   for (const [i, s] of v.slides.entries()) {
-    lintAll(`${v.id}#${i + 1}`, `${s.kicker || ''} ${s.headline} ${s.body || ''}`);
     const png = path.join(dir, `f${i + 1}.png`);
-    await shoot(page, slideHtml({ w: 1080, h: 1920, ...s }), png, 1080, 1920);
+    await shoot(page, slideHtml({ w: 1080, h: 1920, kicker: s.kicker, headline: s.headline, body: s.body }), png, 1080, 1920);
     const seg = path.join(dir, `seg${i + 1}.mp4`);
     const d = s.dur || 3;
     const r = spawnSync('ffmpeg', ['-y', '-loop', '1', '-framerate', '30', '-t', String(d), '-i', png, '-vf', `scale=1080:1920,fade=t=in:st=0:d=0.25,fade=t=out:st=${Math.max(d - 0.25, 0)}:d=0.25,format=yuv420p`, '-r', '30', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', seg], { encoding: 'utf8' });
@@ -93,7 +117,7 @@ for (const v of spec.videos || []) {
     parts.push(seg);
   }
   const total = v.slides.reduce((a, s) => a + (s.dur || 3), 0);
-  const list = path.join(dir, 'list.txt'); fs.writeFileSync(list, parts.map((p) => `file '${p}'`).join('\n'));
+  const list = path.join(dir, 'list.txt'); fs.writeFileSync(list, parts.map((p) => `file '${p.replace(/'/g, "'\\''")}'`).join('\n'));
   const silent = path.join(dir, 'silent.mp4');
   spawnSync('ffmpeg', ['-y', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', silent]);
   const bed = path.join(dir, 'bed.wav');
@@ -106,9 +130,8 @@ for (const v of spec.videos || []) {
   let ok = false; try { ok = JSON.parse(bc.stdout).ok; } catch {}
   results.videos.push({ id: v.id, file: out, seconds: total, brand_check_ok: ok });
   if (!ok) process.exitCode = 1;
-  for (const f of fs.readdirSync(dir)) if (/^(f\d+\.png|seg\d+\.mp4|list\.txt|silent\.mp4|bed\.wav)$/.test(f)) fs.rmSync(path.join(dir, f));
   fs.rmSync(dir, { recursive: true, force: true });
 }
 await browser.close();
 fs.writeFileSync(path.join(outDir, 'build-report.json'), `${JSON.stringify(results, null, 2)}\n`);
-console.log(JSON.stringify({ carousels: results.carousels.length, videos: results.videos.map((v) => ({ id: v.id, seconds: v.seconds, brand_check_ok: v.brand_check_ok })), lint_blocked: results.lint.filter((l) => !l.ok).length }));
+console.log(JSON.stringify({ carousels: results.carousels.length, videos: results.videos.map((v) => ({ id: v.id, seconds: v.seconds, brand_check_ok: v.brand_check_ok })), lint_blocked: 0 }));
