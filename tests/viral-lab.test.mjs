@@ -82,3 +82,86 @@ describe('viral-lab', () => {
     assert.equal(cli(['brand-check', '--video', bad]).json.ok, false);
   });
 });
+
+import { buildCalendar, filterTrends, parseChain, runFallbackChain } from '../engine/modules/viral-lab.mjs';
+import { decodeImageResponse, isGeminiNativeImageModel, resolveImageEndpoint } from '../engine/modules/ai-gen.mjs';
+
+describe('viral-lab: yêu cầu DAVINCI #3-#6, #14', () => {
+  test('lịch xoay đủ 3 mẫu, đúng số slot, tất định', () => {
+    const c = buildCalendar({ days: 7, perDay: 3 });
+    assert.equal(c.total, 21);
+    assert.ok(c.covers_all_tiers);
+    assert.deepEqual(c.slots.map((s) => s.tier).slice(0, 3), ['b-roll-hook-10s', 'giong-en-phu-de-vang', 'ke-chuyen-60-120s']);
+    assert.deepEqual(buildCalendar({ days: 7, perDay: 3 }).slots, c.slots);
+    assert.throws(() => buildCalendar({ days: 0 }));
+  });
+
+  test('trend-scan: lọc >1M/7 ngày, loại hàng sai, báo nền tảng thiếu', () => {
+    const now = Date.parse('2026-12-10T00:00:00Z');
+    const items = [
+      { platform: 'tiktok', views: 2e6, posted_at: '2026-12-08T00:00:00Z' },
+      { platform: 'instagram', views: 9e5, posted_at: '2026-12-08T00:00:00Z' },
+      { platform: 'instagram', views: 3e6, posted_at: '2026-11-01T00:00:00Z' },
+      { platform: 'myspace', views: 5e6, posted_at: '2026-12-08T00:00:00Z' },
+      { nonsense: 1 },
+    ];
+    const r = filterTrends(items, { now });
+    assert.equal(r.kept, 1);
+    assert.deepEqual(r.rejected, { low_views: 1, too_old: 1, bad_platform: 1, bad_row: 1 });
+    assert.ok(r.missing_platforms.includes('youtube') && r.missing_platforms.includes('facebook'));
+  });
+
+  test('chuỗi dự phòng: lỗi thì sang bước kế; hết chuỗi thì ok=false', async () => {
+    const chain = parseChain('gemini:m1,openai-compat,pollinations');
+    const r = await runFallbackChain(chain, async (s) => { if (s.provider !== 'pollinations') throw new Error('quota'); return 'img'; });
+    assert.equal(r.ok, true);
+    assert.equal(r.used.provider, 'pollinations');
+    assert.deepEqual(r.attempts.map((a) => a.ok), [false, false, true]);
+    const none = await runFallbackChain(chain, async () => { throw new Error('x'); });
+    assert.equal(none.ok, false);
+    assert.throws(() => parseChain(' , '));
+  });
+
+  test('Gemini native image (họ Nano Banana) dùng generateContent và đọc inlineData; Imagen vẫn predict', async () => {
+    assert.equal(isGeminiNativeImageModel('gemini-2.5-flash-image'), true);
+    assert.equal(isGeminiNativeImageModel('imagen-3.0-generate-002'), false);
+    const dims = { width: 1080, height: 1920 };
+    assert.ok(resolveImageEndpoint('gemini', { prompt: 'x', model: 'gemini-2.5-flash-image', dims }).endsWith(':generateContent'));
+    assert.ok(resolveImageEndpoint('gemini', { prompt: 'x', model: 'imagen-3.0-generate-002', dims }).endsWith(':predict'));
+    const png = Buffer.from('PNGDATA').toString('base64');
+    let sent;
+    const fakeFetch = async (url, init) => { sent = JSON.parse(init.body); return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: png } }] } }] }), { status: 200 }); };
+    const buf = await decodeImageResponse('gemini', 'https://generativelanguage.googleapis.com/v1beta/models/m:generateContent', { prompt: 'x', model: 'gemini-2.5-flash-image', dims, apiKey: 'k', fetchImpl: fakeFetch });
+    assert.equal(buf.toString(), 'PNGDATA');
+    assert.deepEqual(sent.generationConfig.responseModalities, ['IMAGE']);
+  });
+
+  test('nhãn Teddy100x và luật ICP: chặn "Teddy Đây"/SoloBiz và từ dành cho dev; github được miễn từ dev', () => {
+    assert.equal(lintText('Theo dõi Teddy Đây nhé').ok, false);
+    assert.equal(lintText('Dùng SoloBiz để bán hàng').ok, false);
+    assert.equal(lintText('Gọi API và xuất JSON').ok, false);
+    assert.equal(lintText('Gọi API và xuất JSON', { channel: 'github' }).ok, true);
+    assert.equal(lintText('Chủ shop tiết kiệm 2 giờ mỗi ngày').ok, true);
+    assert.equal(cli(['brand-check', '--handle', '@Teddy100x']).json.ok, true);
+    assert.equal(cli(['brand-check', '--handle', 'SoloBiz']).json.ok, false);
+  });
+});
+
+import { buildCarousel } from '../engine/modules/viral-lab.mjs';
+describe('viral-lab: carousel + Threads', () => {
+  const layout = { id: 'ads-lib-3slide', origin: 'bố cục tự ghi lại', slides: [{ notes: 'tiêu đề lớn giữa, nền tối' }, { notes: 'danh sách 3 ý' }, { notes: 'CTA' }] };
+  test('carousel: đủ headline + lời dẫn /opc→Zalo thì ok; thiếu thì báo; chữ cấm bị chặn', () => {
+    const good = buildCarousel({ layout, topic: 't', slides: [{ headline: '3 việc trợ lý AI làm thay' }, { headline: 'Trả lời khách' }, { headline: 'Vào /opc nhận mẫu, tham gia nhóm Zalo' }] });
+    assert.equal(good.ok, true);
+    assert.equal(good.slides.length, 3);
+    assert.ok(good.slides[0].image_prompt.includes('no third-party'));
+    const bad = buildCarousel({ layout, topic: 't', slides: [{ headline: 'a' }, { headline: '' }, { headline: 'Gọi API' }] });
+    assert.equal(bad.ok, false);
+    assert.ok(bad.problems.length >= 2);
+    assert.throws(() => buildCarousel({ layout: {}, topic: 't' }));
+  });
+  test('plan hỗ trợ kênh threads (≤500 ký tự)', () => {
+    const p = buildPlan({ topic: 'AI', channels: ['threads', 'fb-post'] });
+    assert.ok(p.variants[0].drafts.find((d) => d.channel === 'threads').caption.length <= 500);
+  });
+});

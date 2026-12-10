@@ -155,7 +155,23 @@ export const BRAND_RULES = Object.freeze({
   course_words: [/khoá học|khóa học|lớp học|workshop/i],
   price_figure: [/\d+[\d.,]*\s*(k|đ|vnđ|vnd|tr|triệu)\b/i],
   global_leak: [/\.vn\b/i, /agentsea\.vn/i],
+  // Luật 06/12: reels chỉ ghi nhãn Teddy100x
+  wrong_handle: [/teddy\s*đây/i, /teddy\s*day\b/i, /solobiz/i],
+  // Luật 09/12: 100% Non-Tech CEO/SME, cấm content cho dev
+  dev_jargon: [/\bcli\b/i, /\bjson\b/i, /\bapi\b/i, /\bsdk\b/i, /\brepo\b/i, /\bgithub\b/i, /\bterminal\b/i, /\bdocker\b/i, /\bwebhook\b/i, /\bmcp\b/i, /\bdeploy\b/i, /\bpull request\b/i],
 });
+
+export const REQUIRED_HANDLE = 'Teddy100x';
+
+// Ma trận 3 mẫu xoay vòng (Teddy chốt 09/12 04:02).
+export const TIERS = Object.freeze([
+  { id: 'b-roll-hook-10s', label: '10s B-roll + hook', min_sec: 8, max_sec: 12, voice: 'không hoặc nhạc', captions: 'chữ hook lớn', notes: 'Pool B-roll không trùng giữa các video' },
+  { id: 'giong-en-phu-de-vang', label: '22-32s giọng EN + phụ đề vàng', min_sec: 22, max_sec: 32, voice: 'EN', captions: 'vàng, ≤24 ký tự/dòng', notes: 'Phụ đề cho người xem VN: kiểm lại bản dịch đủ dấu' },
+  { id: 'ke-chuyen-60-120s', label: '60-120s kể chuyện', min_sec: 60, max_sec: 120, voice: 'VI', captions: 'karaoke từng cụm', notes: 'Kể chuyện, sản phẩm là nhân vật phụ' },
+]);
+
+export const TREND_PLATFORMS = Object.freeze(['instagram', 'tiktok', 'youtube', 'facebook']);
+export const REFERENCE_REELS = Object.freeze([{ platform: 'instagram', shortcode: 'DgH57d2hhvK', note: 'Teddy chốt làm mẫu 06/12' }]);
 
 export const BRAND_KIT = Object.freeze({
   name: 'AgentSea',
@@ -177,6 +193,8 @@ export const CHANNELS = Object.freeze({
   tiktok: { label: 'TikTok', caption_max: 2200, hashtags: [3, 5], title_max: 0 },
   'ig-reels': { label: 'Instagram Reels', caption_max: 2200, hashtags: [3, 5], title_max: 0 },
   'yt-shorts': { label: 'YouTube Shorts', caption_max: 5000, hashtags: [2, 3], title_max: 100 },
+  threads: { label: 'Threads', caption_max: 500, hashtags: [0, 1], title_max: 0 },
+  'fb-post': { label: 'Facebook bài viết/carousel', caption_max: 63206, hashtags: [0, 3], title_max: 0 },
 });
 
 export const GLOBAL_CHANNELS = Object.freeze(['github', 'agentsea.space']);

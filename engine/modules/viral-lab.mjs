@@ -14,6 +14,9 @@ import {
   GLOBAL_CHANNELS,
   HOOK_PATTERNS,
   PATTERN_SOURCE,
+  REQUIRED_HANDLE,
+  TIERS,
+  TREND_PLATFORMS,
 } from './viral-patterns.mjs';
 
 const bad = (msg, hint = '') => new ReelsStudioError(ERROR_CODES.INPUT_INVALID, msg, { hint });
@@ -97,6 +100,10 @@ export function lintText(text, { channel = 'fb-reels' } = {}) {
   for (const re of BRAND_RULES.forbidden_product) hit('warn', 'khung4-product', re, 'AgentSea chỉ bán gói phần mềm hoặc dịch vụ cài đặt (Khung 4)');
   for (const re of BRAND_RULES.course_words) hit('warn', 'khung4-course', re, 'Từ về khoá học: chỉ dùng nếu anh đã duyệt hướng B');
   for (const re of BRAND_RULES.price_figure) hit('warn', 'price', re, 'Có con số giá: giá phải do anh duyệt');
+  for (const re of BRAND_RULES.wrong_handle) hit('block', 'wrong-handle', re, `Reels chỉ ghi nhãn ${REQUIRED_HANDLE}`);
+  if (channel !== 'github') {
+    for (const re of BRAND_RULES.dev_jargon) hit('block', 'icp-dev-jargon', re, 'Khách là chủ DN không rành kỹ thuật: bỏ từ dành cho dev');
+  }
   if (GLOBAL_CHANNELS.includes(channel)) {
     for (const re of BRAND_RULES.global_leak) hit('block', 'global-leak', re, 'Kênh global không được nhắc .vn');
   }
@@ -111,7 +118,7 @@ function buildCaption(variant, channel, topic) {
   const spec = CHANNELS[channel];
   const body = `${variant.hook}\n\n${variant.concept_name}. Ý chính: ${variant.beats.join(' → ')}.`;
   const tags = ['#AIagent', '#chudoanhnghiep', '#tudonghoa', '#kinhdoanhnho', '#agentsea'].slice(0, spec.hashtags[1]);
-  const caption = `${body}\n\n${tags.join(' ')}`.slice(0, spec.caption_max);
+  const caption = `${body}${tags.length ? `\n\n${tags.join(' ')}` : ''}`.slice(0, spec.caption_max);
   const out = { channel, label: spec.label, caption, status: 'NHAP-CHO-ANH-DUYET' };
   if (spec.title_max) out.title = variant.hook.slice(0, spec.title_max);
   return out;
@@ -372,6 +379,120 @@ export async function checkVideoBrand(file) {
   return { ok: checks.every((c) => c.pass), file: abs, checks };
 }
 
+
+// ---------- ma trận 3 mẫu xoay vòng ----------
+export function buildCalendar({ days = 7, perDay = 3, concepts, seed = 1 }) {
+  if (!Number.isInteger(days) || days < 1 || days > 30) throw bad('--days phải là số nguyên 1-30');
+  if (!Number.isInteger(perDay) || perDay < 1 || perDay > 6) throw bad('--per-day phải là số nguyên 1-6');
+  const pool = concepts && concepts.length ? concepts : CONCEPTS.map((c) => c.id);
+  const rand = rng(seed);
+  const order = shuffled(pool, rand);
+  const slots = [];
+  let k = 0;
+  for (let d = 1; d <= days; d++) {
+    for (let s = 1; s <= perDay; s++) {
+      const tier = TIERS[k % TIERS.length];
+      slots.push({ day: d, slot: s, tier: tier.id, tier_label: tier.label, concept_id: order[k % order.length], status: 'CHUA-SAN-XUAT' });
+      k++;
+    }
+  }
+  const usedTiers = new Set(slots.map((x) => x.tier));
+  return { ok: true, command: 'viral-calendar', days, per_day: perDay, total: slots.length, tiers: TIERS, covers_all_tiers: usedTiers.size === TIERS.length, slots, note: 'Chỉ là lịch sản xuất. Giờ đăng và việc đăng thuộc luồng pagebus, cần anh duyệt.' };
+}
+
+// ---------- lọc trend từ dữ liệu quét (dữ liệu do vidIQ/nguồn khác cấp; công cụ chỉ lọc, xếp hạng, báo thiếu) ----------
+export function filterTrends(items, { minViews = 1000000, windowDays = 7, now = Date.now() } = {}) {
+  if (!Array.isArray(items)) throw bad('Dữ liệu trend phải là mảng');
+  const cutoff = now - windowDays * 86400000;
+  const kept = [];
+  const rejected = { low_views: 0, too_old: 0, bad_platform: 0, bad_row: 0 };
+  for (const it of items) {
+    if (!it || typeof it !== 'object' || !Number.isFinite(Number(it.views))) { rejected.bad_row++; continue; }
+    const platform = String(it.platform || '').toLowerCase();
+    if (!TREND_PLATFORMS.includes(platform)) { rejected.bad_platform++; continue; }
+    const t = Date.parse(it.posted_at);
+    if (!Number.isFinite(t) || t < cutoff) { rejected.too_old++; continue; }
+    if (Number(it.views) < minViews) { rejected.low_views++; continue; }
+    kept.push({ platform, url: it.url || '', handle: it.handle || '', title: it.title || '', views: Number(it.views), posted_at: it.posted_at, duration_sec: it.duration_sec });
+  }
+  kept.sort((a, b) => b.views - a.views);
+  const coverage = Object.fromEntries(TREND_PLATFORMS.map((p) => [p, kept.filter((x) => x.platform === p).length]));
+  const seen = new Set(items.map((i) => String(i?.platform || '').toLowerCase()));
+  return {
+    ok: true,
+    command: 'trend-scan',
+    thresholds: { min_views: minViews, window_days: windowDays },
+    kept: kept.length,
+    rejected,
+    coverage,
+    missing_platforms: TREND_PLATFORMS.filter((p) => !seen.has(p)),
+    items: kept,
+    caveat: 'Công cụ không tự cào mạng xã hội. Nó lọc dữ liệu quét được cấp vào (vidIQ outlier, xuất tay). Nền tảng thiếu dữ liệu được liệt kê ở missing_platforms.',
+  };
+}
+
+// ---------- chuỗi dự phòng sinh ảnh ----------
+export function parseChain(spec) {
+  const chain = String(spec || '').split(',').map((s) => s.trim()).filter(Boolean).map((tok) => {
+    const [provider, ...rest] = tok.split(':');
+    return { provider, model: rest.join(':') || undefined };
+  });
+  if (!chain.length) throw bad('--chain rỗng (ví dụ: gemini:<model>,openai-compat,pollinations)');
+  return chain;
+}
+
+export async function runFallbackChain(chain, tryOne) {
+  const attempts = [];
+  for (const step of chain) {
+    try {
+      const res = await tryOne(step);
+      attempts.push({ ...step, ok: true });
+      return { ok: true, used: step, attempts, result: res };
+    } catch (e) {
+      attempts.push({ ...step, ok: false, code: e?.code || 'ERR', error: String(e?.message || e).slice(0, 200) });
+    }
+  }
+  return { ok: false, used: null, attempts };
+}
+
+
+// ---------- carousel / bài ảnh: dựng lại BỐ CỤC mẫu bằng tài sản của mình ----------
+// layout = mô tả bố cục (do người/AI nhìn mẫu rồi ghi lại): chỉ học khung, KHÔNG sao chép chữ/ảnh/logo của bên khác.
+export function buildCarousel({ layout, topic, slides, product, cta = '', funnel = {} }) {
+  if (!layout || !Array.isArray(layout.slides) || !layout.slides.length) throw bad('layout.slides[] là bắt buộc (bố cục từng slide)');
+  const copy = Array.isArray(slides) ? slides : [];
+  const out = layout.slides.map((ls, i) => {
+    const c = copy[i] || {};
+    const headline = String(c.headline || '').trim();
+    const body = String(c.body || '').trim();
+    const lint = lintText(`${headline} ${body}`, { channel: 'fb-post' });
+    return {
+      index: i + 1,
+      role: ls.role || (i === 0 ? 'hook' : i === layout.slides.length - 1 ? 'cta' : 'content'),
+      layout_notes: ls.notes || '',
+      headline,
+      body,
+      image_prompt: `Layout only (no third-party text/logo/brand): ${ls.notes || 'bố cục sạch'}. Vietnamese text "${headline}" in ${BRAND_KIT.palette.primary} on ${BRAND_KIT.palette.ink}. Product: ${product || 'AgentSea'}. Canvas 1080x1350.`,
+      lint,
+    };
+  });
+  const last = out[out.length - 1];
+  const funnelNote = { path: funnel.opc || '/opc', then: funnel.zalo_group || 'nhóm Zalo (link do anh cung cấp)', note: 'Chưa có link thật: anh cấp link /opc và nhóm Zalo trước khi đăng.' };
+  const problems = [];
+  if (out.some((s) => !s.headline)) problems.push('Thiếu headline ở một số slide (cần viết nội dung)');
+  if (!/opc|zalo/i.test(`${last.headline} ${last.body} ${cta}`)) problems.push('Slide cuối chưa có lời dẫn về /opc → nhóm Zalo');
+  return {
+    ok: out.every((s) => s.lint.ok) && problems.length === 0,
+    command: 'carousel-plan',
+    topic,
+    source_layout: { id: layout.id || '', origin: layout.origin || '', copyright_rule: 'Chỉ học bố cục/concept; chữ, ảnh, logo, sản phẩm là của mình.' },
+    slides: out,
+    funnel: funnelNote,
+    problems,
+    status: 'NHAP-CHO-ANH-DUYET',
+  };
+}
+
 // ---------- đăng ký lệnh ----------
 export default {
   name: 'viral-lab',
@@ -380,7 +501,7 @@ export default {
   needs: ['env'],
 
   register(api) {
-    api.registerService('viral-lab', { buildPlan, buildReport, buildNextRound, scoreRecords, lintText, SCORE_WEIGHTS });
+    api.registerService('viral-lab', { buildCarousel, buildCalendar, filterTrends, runFallbackChain, buildPlan, buildReport, buildNextRound, scoreRecords, lintText, SCORE_WEIGHTS });
 
 
     const mcp = (name, command, description, props, keys) =>
@@ -410,7 +531,7 @@ export default {
     api.registerCommand({
       name: 'viral-plan',
       summary: 'Sinh ma trận thử nghiệm concept × hook từ kho mẫu viral, kèm bản nháp caption từng kênh (không đăng)',
-      usage: 'reels-studio viral-plan --topic "<chủ đề>" [--pain "<nỗi đau>"] [--tool "<tên>"] [--concepts 3] [--hooks 3] [--channels fb-reels,tiktok,ig-reels,yt-shorts] --out experiment.json',
+      usage: 'reels-studio viral-plan --topic "<chủ đề>" [--pain "<nỗi đau>"] [--tool "<tên>"] [--concepts 3] [--hooks 3] [--channels fb-reels,tiktok,ig-reels,yt-shorts,threads] --out experiment.json',
       async run({ flags }) {
         const out = flags.out ? String(flags.out) : '';
         if (!out) throw bad('--out experiment.json là bắt buộc');
@@ -480,10 +601,64 @@ export default {
       },
     });
 
+
+    api.registerCommand({
+      name: 'viral-calendar',
+      summary: 'Lịch sản xuất xoay vòng 3 mẫu (10s B-roll / 22-32s giọng EN phụ đề vàng / 60-120s kể chuyện)',
+      usage: 'reels-studio viral-calendar [--days 7] [--per-day 3] [--seed N] [--out calendar.json]',
+      async run({ flags }) {
+        const cal = buildCalendar({ days: num(flags.days, 'days', { min: 1, max: 30 }) ?? 7, perDay: num(flags['per-day'], 'per-day', { min: 1, max: 6 }) ?? 3, seed: num(flags.seed, 'seed') ?? 1 });
+        if (flags.out) saveExp(flags.out, cal);
+        return cal;
+      },
+    });
+
+    api.registerCommand({
+      name: 'trend-scan',
+      summary: 'Lọc dữ liệu quét trend (>1M view/tuần, 4 nền tảng), xếp hạng và báo nền tảng còn thiếu dữ liệu',
+      usage: 'reels-studio trend-scan --in items.json [--min-views 1000000] [--window-days 7] [--out trends.json]',
+      async run({ flags }) {
+        if (!flags.in) throw bad('--in items.json là bắt buộc');
+        let items;
+        try { items = JSON.parse(fs.readFileSync(path.resolve(String(flags.in)), 'utf8')); } catch (e) { throw bad(`Không đọc được ${flags.in}: ${e.message}`); }
+        const out = filterTrends(items, { minViews: num(flags['min-views'], 'min-views', { min: 1 }) ?? 1000000, windowDays: num(flags['window-days'], 'window-days', { min: 1, max: 90 }) ?? 7 });
+        if (flags.out) saveExp(flags.out, out);
+        return out;
+      },
+    });
+
+    api.registerCommand({
+      name: 'image-fallback',
+      summary: 'Sinh ảnh với chuỗi dự phòng nhà cung cấp (hết quota/lỗi thì sang bước kế), ghi lại từng lần thử',
+      usage: 'reels-studio image-fallback --prompt "<text>" --out img.png --chain "gemini:<model>,openai-compat,pollinations" [--aspect 9:16]',
+      async run({ flags }) {
+        if (!flags.prompt || !flags.out) throw bad('--prompt và --out là bắt buộc');
+        const chain = parseChain(flags.chain || 'gemini:gemini-2.5-flash-image,openai-compat,pollinations');
+        const r = await runFallbackChain(chain, (step) =>
+          api.kernel.runCommand('image', ['create'], { prompt: String(flags.prompt), out: String(flags.out), provider: step.provider, ...(step.model ? { model: step.model } : {}), aspect: String(flags.aspect || '9:16') }),
+        );
+        return { command: 'image-fallback', ...r, result: undefined, out: path.resolve(String(flags.out)) };
+      },
+    });
+
+
+    api.registerCommand({
+      name: 'carousel-plan',
+      summary: 'Dựng kế hoạch carousel/bài ảnh từ bố cục mẫu (layout.json) + nội dung của mình; sinh prompt ảnh từng slide, lint, kiểm phễu /opc → Zalo',
+      usage: 'reels-studio carousel-plan --layout layout.json --copy copy.json --topic "<chủ đề>" [--product "<tên>"] [--cta "<câu>"] --out carousel.json',
+      async run({ flags }) {
+        if (!flags.layout || !flags.copy || !flags.topic) throw bad('--layout, --copy và --topic là bắt buộc');
+        const rd = (f) => { try { return JSON.parse(fs.readFileSync(path.resolve(String(f)), 'utf8')); } catch (e) { throw bad(`Không đọc được ${f}: ${e.message}`); } };
+        const plan = buildCarousel({ layout: rd(flags.layout), slides: rd(flags.copy), topic: String(flags.topic), product: flags.product ? String(flags.product) : '', cta: flags.cta ? String(flags.cta) : '' });
+        if (flags.out) saveExp(flags.out, plan);
+        return plan;
+      },
+    });
+
     api.registerCommand({
       name: 'brand-check',
       summary: 'Kiểm nhãn hiệu: lint chữ (văn mẫu AI, hứa thu nhập, giá, Khung 4, rò .vn kênh global) và/hoặc thông số video 1080x1920',
-      usage: 'reels-studio brand-check [--text "<nội dung>" | --file caption.txt] [--video out.mp4] [--channel fb-reels|tiktok|ig-reels|yt-shorts|github|agentsea.space]',
+      usage: 'reels-studio brand-check [--text "<nội dung>" | --file caption.txt] [--video out.mp4] [--handle Teddy100x] [--channel fb-reels|tiktok|ig-reels|yt-shorts|github|agentsea.space]',
       async run({ flags }) {
         const result = { ok: true, command: 'brand-check' };
         let text = flags.text ? String(flags.text) : '';
@@ -492,11 +667,16 @@ export default {
           result.text = lintText(text, { channel: flags.channel ? String(flags.channel) : 'fb-reels' });
           if (!result.text.ok) result.ok = false;
         }
+        if (flags.handle !== undefined) {
+          const h = String(flags.handle).replace(/^@/, '');
+          result.handle = { ok: h === REQUIRED_HANDLE, got: h, want: REQUIRED_HANDLE };
+          if (!result.handle.ok) result.ok = false;
+        }
         if (flags.video) {
           result.video = await checkVideoBrand(flags.video);
           if (!result.video.ok) result.ok = false;
         }
-        if (!text.trim() && !flags.video) throw bad('Cần --text, --file hoặc --video');
+        if (!text.trim() && !flags.video && flags.handle === undefined) throw bad('Cần --text, --file, --video hoặc --handle');
         return result;
       },
     });

@@ -34,3 +34,19 @@ Sinh ảnh, giọng đọc, viết lại caption đúng giọng, code. Mọi th�
 
 ## 5. Ranh giới
 Không tự đăng, không tự comment/reaction dạo giả người (rủi ro khoá trang). Bản nháp chờ anh duyệt.
+
+## 6. Mẫu tham chiếu IG DgH57d2hhvK (đã xem bằng vidIQ)
+Hoạt hình 2D 15 giây, chia đôi màn hình đối lập "SALARY vs ASSETS", mốc Year 1→5 đổi nhịp 2-3 giây, chữ khối dày viền đen, nhạc nền không lời. Vì sao hút: đối lập cực độ nhìn là hiểu, xem lại để soi chi tiết. Chuyển sang AgentSea: "Chủ shop tự làm vs có trợ lý AI" qua 5 mốc. (Mẫu này nội dung nước ngoài: chỉ học khung chia đôi + nhịp mốc, không dùng lại hình/chữ.)
+
+## 7. Công cụ thêm theo yêu cầu DAVINCI chưa xong (#3 #4 #5 #6 #14)
+| Việc | Lệnh | Trạng thái |
+|---|---|---|
+| Ma trận 3 mẫu xoay vòng (10s B-roll / 22-32s giọng EN phụ đề vàng / 60-120s kể chuyện) | `viral-calendar --days 7 --per-day 3` | Có lịch sản xuất; chưa dựng đủ 3 video mẫu thật |
+| Dự phòng sinh ảnh khi GPT hết quota | `image-fallback --chain "gemini:<model>,openai-compat,pollinations"` | Chuỗi dự phòng + gọi Gemini kiểu Nano Banana (generateContent) đã có và test bằng giả lập; CHƯA chạy thật vì chưa có khoá API. Tên model "Nano Banana 3" chưa biết chính xác: điền vào `--chain`. Google Flow: em chưa biết có API công khai, chưa làm |
+| Quét trend >1M view/tuần, 4 nền tảng | `trend-scan --in items.json` | Công cụ chỉ LỌC dữ liệu đã quét (vidIQ/xuất tay), không tự cào; báo nền tảng thiếu dữ liệu. Chưa có nguồn dữ liệu YouTube/Facebook tự động |
+| Nhãn chỉ `Teddy100x` | `brand-check --handle`, lint "Teddy Đây"/SoloBiz | Luật cứng trong lint; chưa kiểm 4 reel đã đăng (không có file) |
+| Cấm nội dung cho dev (ICP Non-Tech) | lint chặn CLI/JSON/API/repo/MCP... | Có, trừ kênh github |
+| "Mọi khâu dựng dùng gemini-4-carbon-high" | không làm | Là chọn model của agent, không phải việc của công cụ video |
+
+## 8. Carousel/bài ảnh kiểu Ads Library
+`carousel-plan --layout layout.json --copy copy.json --topic ...`: nhận bố cục (người/AI nhìn mẫu rồi ghi lại), nhận chữ của mình, sinh prompt ảnh từng slide để GPT Image dựng bằng sản phẩm/nội dung hướng dẫn của AgentSea, lint nhãn hiệu, và kiểm slide cuối có dẫn /opc → nhóm Zalo. Chỉ học bố cục, không sao chép chữ/ảnh/logo. Chưa có link /opc và nhóm Zalo thật: anh cấp trước khi đăng.
