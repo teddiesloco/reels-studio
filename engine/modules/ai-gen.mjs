@@ -108,7 +108,12 @@ function validateHttpBaseUrl(rawUrl, label = '--base-url') {
   return u.toString().replace(/\/+$/, '');
 }
 
-function resolveImageEndpoint(providerId, { prompt, model, dims, baseUrl }) {
+// Họ "Nano Banana" (gemini-*-flash-image*, gemini-*-image-preview) dùng generateContent; Imagen dùng predict.
+export function isGeminiNativeImageModel(model) {
+  return /^gemini-.*image/i.test(String(model || ''));
+}
+
+export function resolveImageEndpoint(providerId, { prompt, model, dims, baseUrl }) {
   if (providerId === 'pollinations') {
     const q = new URLSearchParams({
       width: String(dims.width),
@@ -124,7 +129,7 @@ function resolveImageEndpoint(providerId, { prompt, model, dims, baseUrl }) {
   }
   if (providerId === 'gemini') {
     const root = validateHttpBaseUrl(baseUrl || 'https://generativelanguage.googleapis.com/v1beta');
-    return `${root}/models/${encodeURIComponent(model)}:predict`;
+    return `${root}/models/${encodeURIComponent(model)}:${isGeminiNativeImageModel(model) ? 'generateContent' : 'predict'}`;
   }
   if (providerId === 'fal') {
     const root = validateHttpBaseUrl(baseUrl || 'https://fal.run');
@@ -218,7 +223,7 @@ async function safeFetchBuffer(url, init = {}, timeoutMs = 60_000, fetchImpl = f
   }
 }
 
-async function decodeImageResponse(providerId, endpoint, { prompt, model, dims, apiKey, fetchImpl = fetch }) {
+export async function decodeImageResponse(providerId, endpoint, { prompt, model, dims, apiKey, fetchImpl = fetch }) {
   if (providerId === 'pollinations') {
     const res = await safeFetchBuffer(endpoint, { method: 'GET' }, 60_000, fetchImpl);
     return res.buffer;
@@ -232,10 +237,13 @@ async function decodeImageResponse(providerId, endpoint, { prompt, model, dims, 
     body = JSON.stringify({ model, prompt, size: dims.openaiSize, response_format: 'b64_json' });
   } else if (providerId === 'gemini') {
     headers['x-goog-api-key'] = apiKey;
-    body = JSON.stringify({
-      instances: [{ prompt }],
-      parameters: { sampleCount: 1, aspectRatio: dims.width === dims.height ? '1:1' : dims.width < dims.height ? '9:16' : '16:9' },
-    });
+    const ratio = dims.width === dims.height ? '1:1' : dims.width < dims.height ? '9:16' : '16:9';
+    body = isGeminiNativeImageModel(model)
+      ? JSON.stringify({
+          contents: [{ parts: [{ text: `${prompt}\n\nAspect ratio ${ratio}.` }] }],
+          generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio: ratio } },
+        })
+      : JSON.stringify({ instances: [{ prompt }], parameters: { sampleCount: 1, aspectRatio: ratio } });
   } else if (providerId === 'fal') {
     headers.Authorization = `Key ${apiKey}`;
     body = JSON.stringify({ prompt, image_size: { width: dims.width, height: dims.height } });
@@ -256,6 +264,7 @@ async function decodeImageResponse(providerId, endpoint, { prompt, model, dims, 
     json?.data?.[0]?.b64_json ||
     json?.predictions?.[0]?.bytesBase64Encoded ||
     json?.images?.[0]?.b64_json ||
+    json?.candidates?.[0]?.content?.parts?.find((x) => x?.inlineData?.data)?.inlineData?.data ||
     null;
   if (typeof b64 === 'string' && b64.length > 0) {
     return Buffer.from(b64, 'base64');
