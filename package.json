@@ -12,7 +12,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node --test tests/reels-studio.test.mjs tests/v3-upgrade.test.mjs tests/viral-lab.test.mjs",
+    "test": "node --test tests/reels-studio.test.mjs tests/v3-upgrade.test.mjs tests/viral-lab.test.mjs tests/omni-assemble.test.mjs",
     "test:mutants": "node tests/mutant-gate.mjs"
   },
   "files": [
