@@ -458,10 +458,10 @@ def cmd_text_behind(args: argparse.Namespace) -> dict:
 
     req_model = str(args.model or "u2netp")
     sess, actual_model, fallback_reason = load_rembg_session(req_model, allow_download=bool(getattr(args, "allow_download", False)))
-    raw_text = str(args.text or "AGENTSEA").strip()
+    raw_text = str(args.text or "REELS STUDIO").strip()
     lines = [ln.strip() for ln in raw_text.replace("\\n", "\n").replace("|", "\n").splitlines() if ln.strip()]
     if not lines:
-        lines = ["AGENTSEA"]
+        lines = ["REELS STUDIO"]
     color_hex = str(args.color or "#FACC15").lstrip("#")
     rgb_col = tuple(int(color_hex[i:i + 2], 16) for i in (0, 2, 4)) if len(color_hex) == 6 else (250, 204, 21)
     base_font_scale = max(0.45, min(2.2, float(getattr(args, "font_scale", 1.0) or 1.0)))

@@ -17,7 +17,7 @@ jobs:
   # Portable GitHub-hosted runner (ubuntu-latest) keeps the MIT repository
   # fork-safe and free of private/self-hosted infrastructure coupling.
   verify:
-    name: Full 16-Suite Node 22 + FFmpeg + Playwright + Python + Security
+    name: Full 19-Suite Node 22 + FFmpeg + Playwright + Python + Security
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -58,7 +58,7 @@ jobs:
           node bin/reels-studio.mjs doctor --json
           node bin/reels-studio.mjs secret-scan . --fail-on-hit --json
 
-      - name: Run Full 16-Suite Node.js Test Matrix (npm test)
+      - name: Run Full 19-Suite Node.js Test Matrix (npm test)
         run: npm test
 
       - name: Run Python Unit & BDD Acceptance Tests

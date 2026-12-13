@@ -314,7 +314,7 @@ export const TEMPLATE_CATALOG = Object.freeze([
       duration: 12,
       messages: [
         { side: 'left', sender: 'Khách hàng', text: 'Em ơi sáng mai 8h anh cần 3 video dọc giới thiệu dự án mới!' },
-        { side: 'right', sender: 'Team 1 người', text: 'Dạ anh gửi em tọa độ + 5 dòng ý chính ngay bây giờ ạ.' },
+        { side: 'right', sender: 'Team 1 người', text: 'Dạ bạn gửi tọa độ + 5 dòng ý chính ngay bây giờ nhé.' },
         { side: 'left', sender: 'Khách hàng', text: 'Giờ này còn dựng kịp hả em??' },
         { side: 'right', sender: 'Team 1 người', text: 'Dạ 1 lệnh Reels Studio — 5 phút nữa anh nhận đủ 4 phong cách 48kHz 0 rè ạ!' },
       ],

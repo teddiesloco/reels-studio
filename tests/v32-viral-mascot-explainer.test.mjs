@@ -28,8 +28,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
 const BIN_PATH = path.join(REPO_ROOT, 'bin', 'reels-studio.mjs');
 
-const OLD_BRAND_A = ['Teddy', 'Đây'].join(' ');
-const OLD_BRAND_B = ['Solo', 'Biz'].join('');
 const FAKE_VERIFIED_HEX = '#1D9BF0';
 
 let TMP_ROOT = '';
@@ -68,8 +66,6 @@ function runFfmpeg(args) {
 }
 
 function assertCleanBrandText(text, label) {
-  assert.ok(!text.toLowerCase().includes(OLD_BRAND_A.toLowerCase()), `${label} must not contain banned brand A`);
-  assert.ok(!text.toLowerCase().includes(OLD_BRAND_B.toLowerCase()), `${label} must not contain banned brand B`);
   assert.ok(!text.toUpperCase().includes(FAKE_VERIFIED_HEX), `${label} must not contain fake verified badge hex`);
   assert.ok(!text.includes('\u2014'), `${label} must not contain em-dash`);
   assert.ok(!/[\u4e00-\u9fff]/.test(text), `${label} must not contain CJK characters`);

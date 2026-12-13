@@ -101,16 +101,16 @@ export function lintText(text, { channel = 'fb-reels' } = {}) {
   };
   for (const re of BRAND_RULES.slop) hit('block', 'ai-slop', re, 'Văn mẫu AI, viết lại giọng người thật');
   for (const re of BRAND_RULES.income_claims) hit('block', 'income-claim', re, 'Cam kết thu nhập/kết quả: không được hứa');
-  for (const re of BRAND_RULES.forbidden_product) hit('block', 'khung4-product', re, 'AgentSea chỉ bán gói phần mềm hoặc dịch vụ cài đặt (Khung 4)');
-  for (const re of BRAND_RULES.course_words) hit('warn', 'khung4-course', re, 'Từ về khoá học: chỉ dùng nếu anh đã duyệt hướng B');
-  for (const re of BRAND_RULES.price_figure) hit('warn', 'price', re, 'Có con số giá: giá phải do anh duyệt');
-  if (channel !== 'github') for (const re of BRAND_RULES.icp_banned) hit('block', 'icp-banned-word', re, 'ICP: từ này khách không dùng, bỏ khỏi thân bài');
-  for (const re of BRAND_RULES.wrong_handle) hit('block', 'wrong-handle', re, `Reels chỉ ghi nhãn ${REQUIRED_HANDLE}`);
+  for (const re of BRAND_RULES.forbidden_product) hit('block', 'restricted-offer', re, 'Nội dung chứa định dạng sản phẩm bị hạn chế theo quy tắc kiểm duyệt');
+  for (const re of BRAND_RULES.course_words) hit('warn', 'course-word', re, 'Từ khóa khóa học/đào tạo: cần kiểm duyệt trước khi xuất bản');
+  for (const re of BRAND_RULES.price_figure) hit('warn', 'price', re, 'Có con số giá: cần kiểm duyệt kỹ trước khi xuất bản');
+  if (channel !== 'github') for (const re of BRAND_RULES.icp_banned) hit('block', 'audience-jargon', re, 'Từ ngữ dễ gây xa cách với khán giả đại chúng, nên viết tự nhiên hơn');
+  for (const re of BRAND_RULES.wrong_handle) hit('block', 'wrong-handle', re, `Chỉ dùng đúng handle thương hiệu ${REQUIRED_HANDLE}`);
   if (channel !== 'github') {
-    for (const re of BRAND_RULES.dev_jargon) hit('block', 'icp-dev-jargon', re, 'Khách là chủ DN không rành kỹ thuật: bỏ từ dành cho dev');
+    for (const re of BRAND_RULES.dev_jargon) hit('block', 'dev-jargon', re, 'Khán giả không chuyên kỹ thuật: tránh thuật ngữ lập trình');
   }
   if (GLOBAL_CHANNELS.includes(channel)) {
-    for (const re of BRAND_RULES.global_leak) hit('block', 'global-leak', re, 'Kênh global không được nhắc .vn');
+    for (const re of BRAND_RULES.global_leak) hit('block', 'global-leak', re, 'Kênh quốc tế không nên gắn tên miền địa phương .vn');
   }
   if (/[^\u0000-\u007f]/.test(t) === false && /[a-z]/i.test(t) && !GLOBAL_CHANNELS.includes(channel)) {
     findings.push({ level: 'warn', rule: 'diacritics', match: '', message: 'Văn bản không có dấu tiếng Việt: kiểm lại' });
@@ -122,9 +122,9 @@ export function lintText(text, { channel = 'fb-reels' } = {}) {
 function buildCaption(variant, channel, topic) {
   const spec = CHANNELS[channel];
   const body = `${variant.hook}\n\n${variant.concept_name}. Ý chính: ${variant.beats.join(' → ')}.`;
-  const tags = ['#chudoanhnghiep', '#kinhdoanhnho', '#trolyAI', '#agentsea', '#banhang'].slice(0, spec.hashtags[1]);
+  const tags = ['#chudoanhnghiep', '#kinhdoanhnho', '#trolyAI', '#reelsstudio', '#banhang'].slice(0, spec.hashtags[1]);
   const caption = `${body}${tags.length ? `\n\n${tags.join(' ')}` : ''}`.slice(0, spec.caption_max);
-  const out = { channel, label: spec.label, caption, status: 'NHAP-CHO-ANH-DUYET' };
+  const out = { channel, label: spec.label, caption, status: 'DRAFT-PENDING-REVIEW' };
   if (spec.title_max) out.title = variant.hook.slice(0, spec.title_max);
   return out;
 }
@@ -186,7 +186,7 @@ export function buildPlan({ topic, pain, tool, old, n, concepts = 3, hooks = 3, 
     pattern_source: PATTERN_SOURCE,
     brand: BRAND_KIT,
     rules: {
-      publish: 'KHÔNG tự đăng. Mọi bản nháp chờ anh duyệt.',
+      publish: 'KHÔNG tự đăng. Mọi bản nháp cần người kiểm duyệt trước khi xuất bản.',
       no_fake_engagement: 'Không tự động comment/reaction dạo giả người; chỉ trả lời comment của chính kênh, do người duyệt.',
     },
     variants,
@@ -477,15 +477,24 @@ export function buildCarousel({ layout, topic, slides, product, cta = '', funnel
       layout_notes: ls.notes || '',
       headline,
       body,
-      image_prompt: `Layout only (no third-party text/logo/brand): ${ls.notes || 'bố cục sạch'}. Vietnamese text "${headline}" in ${BRAND_KIT.palette.primary} on ${BRAND_KIT.palette.ink}. Product: ${product || 'AgentSea'}. Canvas 1080x1350.`,
+      image_prompt: `Layout only (no third-party text/logo/brand): ${ls.notes || 'bố cục sạch'}. Vietnamese text "${headline}" in ${BRAND_KIT.palette.primary} on ${BRAND_KIT.palette.ink}. Product: ${product || BRAND_KIT.name}. Canvas 1080x1350.`,
       lint,
     };
   });
   const last = out[out.length - 1];
-  const funnelNote = { path: funnel.opc || '/opc', then: funnel.zalo_group || 'nhóm Zalo (link do anh cung cấp)', note: 'Chưa có link thật: anh cấp link /opc và nhóm Zalo trước khi đăng.' };
+  const ctaPath = funnel.path || '';
+  const ctaNext = funnel.destination || 'link bio / trang đích do người dùng cấu hình';
+  const funnelNote = {
+    path: ctaPath,
+    then: ctaNext,
+    note: ctaPath ? `Dẫn CTA tới ${ctaPath}` : 'Bổ sung liên kết đích trước khi xuất bản.',
+  };
   const problems = [];
   if (out.some((s) => !s.headline)) problems.push('Thiếu headline ở một số slide (cần viết nội dung)');
-  if (!/opc|zalo/i.test(`${last.headline} ${last.body} ${cta}`)) problems.push('Slide cuối chưa có lời dẫn về /opc → nhóm Zalo');
+  const lastText = `${last.headline} ${last.body} ${cta}`.trim();
+  if (!/(bình luận|comment|bio|link|liên kết|nhận|xem|đăng ký|tham gia|tải|dùng thử)/i.test(lastText)) {
+    problems.push('Slide cuối chưa có lời kêu gọi hành động (CTA) rõ ràng');
+  }
   return {
     ok: out.every((s) => s.lint.ok) && problems.length === 0,
     command: 'carousel-plan',
@@ -494,7 +503,7 @@ export function buildCarousel({ layout, topic, slides, product, cta = '', funnel
     slides: out,
     funnel: funnelNote,
     problems,
-    status: 'NHAP-CHO-ANH-DUYET',
+    status: 'DRAFT-PENDING-REVIEW',
   };
 }
 
@@ -538,9 +547,9 @@ export function buildContentPack({ topic, pain, perType = 2, seed }) {
     distribution_matrix: matrix,
     rules: {
       comment: 'Chỉ trả lời comment trên kênh của mình và comment ghim. KHÔNG đi comment/reaction dạo bằng bot.',
-      publish: 'Mọi mục là nháp chờ anh duyệt. Phần "needs_ai_copy" cần AI/người viết chữ thật.',
+      publish: 'Mọi mục là bản nháp chờ người duyệt. Phần "needs_ai_copy" cần AI/người viết chữ thật.',
     },
-    status: 'NHAP-CHO-ANH-DUYET',
+    status: 'DRAFT-PENDING-REVIEW',
   };
 }
 
@@ -698,7 +707,7 @@ export default {
 
     api.registerCommand({
       name: 'carousel-plan',
-      summary: 'Dựng kế hoạch carousel/bài ảnh từ bố cục mẫu (layout.json) + nội dung của mình; sinh prompt ảnh từng slide, lint, kiểm phễu /opc → Zalo',
+      summary: 'Dựng kế hoạch carousel/bài ảnh từ bố cục mẫu (layout.json) + nội dung của mình; sinh prompt ảnh từng slide, lint và kiểm CTA cuối',
       usage: 'reels-studio carousel-plan --layout layout.json --copy copy.json --topic "<chủ đề>" [--product "<tên>"] [--cta "<câu>"] --out carousel.json',
       async run({ flags }) {
         if (!flags.layout || !flags.copy || !flags.topic) throw bad('--layout, --copy và --topic là bắt buộc');
@@ -723,8 +732,8 @@ export default {
 
     api.registerCommand({
       name: 'brand-check',
-      summary: 'Kiểm nhãn hiệu: lint chữ (văn mẫu AI, hứa thu nhập, giá, Khung 4, rò .vn kênh global) và/hoặc thông số video 1080x1920',
-      usage: 'reels-studio brand-check [--text "<nội dung>" | --file caption.txt] [--video out.mp4] [--handle Teddy100x] [--channel fb-reels|tiktok|ig-reels|yt-shorts|github|agentsea.space]',
+      summary: 'Kiểm nhãn hiệu: lint chữ (văn mẫu AI, hứa thu nhập, giá, quy tắc nội dung, rò .vn kênh quốc tế) và/hoặc thông số video 1080x1920',
+      usage: 'reels-studio brand-check [--text "<nội dung>" | --file caption.txt] [--video out.mp4] [--handle @MyBrand] [--expected-handle MyBrand] [--channel fb-reels|tiktok|ig-reels|yt-shorts|github|global]',
       async run({ flags }) {
         const result = { ok: true, command: 'brand-check' };
         let text = flags.text ? String(flags.text) : '';
@@ -734,8 +743,13 @@ export default {
           if (!result.text.ok) result.ok = false;
         }
         if (flags.handle !== undefined) {
-          const h = String(flags.handle).replace(/^@/, '');
-          result.handle = { ok: h === REQUIRED_HANDLE, got: h, want: REQUIRED_HANDLE };
+          const h = String(flags.handle).replace(/^@/, '').trim();
+          const want = flags['expected-handle']
+            ? String(flags['expected-handle']).replace(/^@/, '').trim()
+            : (process.env.REELS_STUDIO_BRAND_HANDLE ? String(process.env.REELS_STUDIO_BRAND_HANDLE).replace(/^@/, '').trim() : null);
+          const validFormat = /^[A-Za-z0-9_.-]{1,40}$/.test(h);
+          const ok = validFormat && (want ? h === want : true);
+          result.handle = { ok, got: h, ...(want ? { want } : {}) };
           if (!result.handle.ok) result.ok = false;
         }
         if (flags.video) {

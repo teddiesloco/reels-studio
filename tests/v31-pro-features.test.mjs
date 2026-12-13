@@ -149,7 +149,7 @@ describe('Reels Studio v3.1 Pro Features', () => {
     assert.equal(dirRes.status, 0, dirRes.stderr || dirRes.stdout);
     assert.ok(fs.existsSync(path.join(briefDir, 'director-brief.json')));
 
-    const vdRes = runCli(['voice-direct', '--emotion', 'energetic', '--text', 'Xin chào đại ca, đây là giọng bốn mươi tám kilohertz.']);
+    const vdRes = runCli(['voice-direct', '--emotion', 'energetic', '--text', 'Xin chào mọi người, đây là giọng bốn mươi tám kilohertz.']);
     assert.equal(vdRes.status, 0, vdRes.stderr || vdRes.stdout);
     assert.equal(vdRes.json?.emotion?.id, 'energetic');
   });

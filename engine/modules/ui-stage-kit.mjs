@@ -761,7 +761,7 @@ export const UI_STAGE_COMPONENTS = Object.freeze([
       brand: DEFAULT_MASCOT_BRAND,
       handle: 'reelsstudio',
       subtitle: 'AI Automation & Video Engine',
-      resourceUrl: 'agentsea.vn/blog',
+      resourceUrl: 'example.com/blog',
       resourceVisibility: 'Công khai',
       resourceBadge: '✓ Miễn phí',
       resourceDesc: 'Trọn bộ checklist khóa cứng agent bán hàng và template workflow không bịa giá.',

@@ -16,7 +16,7 @@ const BIN = path.join(ROOT, 'bin', 'reels-studio.mjs');
 const [specPath, outDir] = process.argv.slice(2);
 if (!specPath || !outDir) { console.error('usage: build-batch.mjs <spec.json> <outdir>'); process.exit(2); }
 const spec = JSON.parse(fs.readFileSync(specPath, 'utf8'));
-const handle = spec.handle || 'Teddy100x';
+const handle = spec.handle || 'ReelsStudio';
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 const die = (m) => { console.error(`Spec không hợp lệ: ${m}`); process.exit(2); };
 function cleanSlide(s, i, where) {
@@ -126,7 +126,7 @@ for (const v of spec.videos || []) {
   const out = path.join(outDir, 'video', `${v.id}.mp4`);
   const mx = spawnSync('ffmpeg', ['-y', '-i', silent, '-i', bed, '-filter_complex', '[1:a]loudnorm=I=-16:TP=-1.5:LRA=11,afade=t=out:st=' + Math.max(total - 1, 0) + ':d=1[a]', '-map', '0:v', '-map', '[a]', '-t', String(total), '-c:v', 'copy', '-c:a', 'aac', '-b:a', '160k', '-shortest', out], { encoding: 'utf8' });
   if (mx.status !== 0) { console.error(mx.stderr.slice(-400)); process.exit(1); }
-  const bc = spawnSync(process.execPath, [BIN, 'brand-check', '--video', out, '--handle', handle], { encoding: 'utf8' });
+  const bc = spawnSync(process.execPath, [BIN, 'brand-check', '--video', out, '--handle', handle, '--expected-handle', handle], { encoding: 'utf8' });
   let ok = false; try { ok = JSON.parse(bc.stdout).ok; } catch {}
   results.videos.push({ id: v.id, file: out, seconds: total, brand_check_ok: ok });
   if (!ok) process.exitCode = 1;

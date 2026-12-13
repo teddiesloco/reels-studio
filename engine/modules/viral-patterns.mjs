@@ -1,70 +1,62 @@
-// Reels Studio v3.1 — Viral pattern bank (dữ liệu thuần, 0 token AI)
-// Nguồn: quét outlier Instagram/TikTok VN do vidIQ trả về ngày 2026-12-10 (xem docs/VIRAL-LEARNINGS-2026-12-10.md).
-// Mỗi mục ghi "evidence" = handle + hệ số outlier (views / median của chính kênh đó).
+// Reels Studio v4.2 — Viral Pattern Bank (MIT, deterministic 0-token content templates)
+// Configurable concept & hook patterns for short-form video, carousel, and multi-channel copy workflows.
 
 export const PATTERN_SOURCE = Object.freeze({
   scanned_at: '2026-12-10',
-  tool: 'vidIQ outlier search (Instagram + TikTok, VN)',
-  caveat: 'Heuristic từ mẫu nhỏ (~30 video). Mỗi mẫu là giả thuyết cần thử, không phải luật.',
+  tool: 'Short-form creator pattern taxonomy (Reels / TikTok / Shorts)',
+  caveat: 'Các khuôn mẫu là giả thuyết khởi điểm để thử nghiệm A/B, không phải quy tắc cố định.',
 });
 
-// Khuôn nội dung. {topic} = chủ đề, {pain} = nỗi đau cụ thể, {tool} = tên công cụ/agent.
+// Khuôn nội dung. {topic} = chủ đề, {pain} = nỗi đau cụ thể, {tool} = tên công cụ/trợ lý.
 export const CONCEPTS = Object.freeze([
   {
     id: 'ho-so-chu-dn',
-    name: 'Tính từng đồng: số liệu thật của chủ DN nhỏ',
+    name: 'Tính từng đồng: số liệu thật của chủ doanh nghiệp nhỏ',
     layout: 'talking-head-captions',
-    beats: ['Câu nói ngược số đông', 'Con số thật (giờ/tiền)', 'Cách agent làm thay', 'Chốt 1 hành động nhỏ'],
+    beats: ['Câu nói ngược số đông', 'Con số thật (giờ/tiền)', 'Cách công cụ làm thay', 'Chốt 1 hành động nhỏ'],
     duration_sec: 30,
     value: 'education',
-    evidence: [{ handle: '@hanhpham.daily', outlier: 105, views: 969200 }],
+    evidence: [{ pattern: 'contrarian-metrics-talking-head', benchmark: 'high-retention' }],
     effort: 'thấp: 1 người nói + phụ đề',
   },
   {
     id: 'hau-truong-quyet-dinh',
-    name: 'Hậu trường + quyết định khó của chủ shop',
+    name: 'Hậu trường + quyết định khó của người làm nghề',
     layout: 'broll-voiceover',
     beats: ['Cảnh hậu trường nhanh', 'Kỳ vọng ban đầu', 'Thực tế khó', 'Quyết định + bài học'],
     duration_sec: 35,
     value: 'relatability',
-    evidence: [
-      { handle: '@dedi.accessories', outlier: 235, views: 80600 },
-      { handle: '@nguyenmotvuonhoa_dalat', outlier: 3, views: 60500 },
-    ],
-    effort: 'vừa: cần cảnh thật của khách hàng/đối tác (có xin phép)',
+    evidence: [{ pattern: 'behind-the-scenes-decision', benchmark: 'high-share' }],
+    effort: 'vừa: cần cảnh thật của quy trình làm việc (có xin phép)',
   },
   {
     id: 'cot-moc-1-nam',
-    name: 'Cột mốc: trước và sau khi có trợ lý AI',
+    name: 'Cột mốc: trước và sau khi cải thiện quy trình',
     layout: 'montage-before-after',
     beats: ['Mở cửa/mở máy', 'Giai đoạn vật lộn', 'Điểm ngoặt', 'Hiện tại + con số'],
     duration_sec: 40,
     value: 'aspiration',
-    evidence: [{ handle: '@matmatchodalat', outlier: 143, views: 101300 }],
+    evidence: [{ pattern: 'before-after-milestone', benchmark: 'high-save' }],
     effort: 'vừa: cần số liệu trước/sau thật',
   },
   {
     id: 'man-hinh-chia-doi',
-    name: 'Chia đôi: người nói + màn hình kết quả (comment nhận mẫu lệnh)',
+    name: 'Chia đôi: người nói + màn hình kết quả thực tế',
     layout: 'split-screen',
-    beats: ['Câu hỏi gây tò mò', 'Lệnh → kết quả (x3)', 'Kêu gọi comment từ khoá'],
+    beats: ['Câu hỏi gây tò mò', 'Thao tác → kết quả (x3)', 'Kêu gọi bình luận nhận mẫu'],
     duration_sec: 30,
     value: 'education',
-    evidence: [
-      { handle: '@hieuaianca', outlier: 341, views: 3300000 },
-      { handle: '@danghadaplus', outlier: 101, views: 1100000 },
-      { handle: '@mikelikedesign', outlier: 43, views: 57600 },
-    ],
+    evidence: [{ pattern: 'split-screen-demo-x3', benchmark: 'high-comment' }],
     effort: 'thấp: quay màn hình + giọng',
   },
   {
     id: 'khoanh-khac-thoi-diem',
-    name: 'Một khoảnh khắc trong ngày của chủ DN (mốc giờ)',
+    name: 'Một khoảnh khắc trong ngày (mốc giờ cụ thể)',
     layout: 'talking-head-greenscreen',
-    beats: ['Mốc giờ + nỗi đau', 'Agent chạy thay', 'Kết quả đo được', 'Bước đầu tiên'],
+    beats: ['Mốc giờ + nỗi đau', 'Quy trình chạy thay', 'Kết quả đo được', 'Bước đầu tiên'],
     duration_sec: 45,
     value: 'education',
-    evidence: [{ handle: '@tonyhocai1111', outlier: 24, views: 71600 }],
+    evidence: [{ pattern: 'timestamp-hook-story', benchmark: 'high-hold3s' }],
     effort: 'vừa',
   },
   {
@@ -74,34 +66,28 @@ export const CONCEPTS = Object.freeze([
     beats: ['Câu mở chữ nhảy', 'Nhân vật chỉ từng ý', 'Ví dụ 1', 'Chốt'],
     duration_sec: 35,
     value: 'education',
-    evidence: [{ handle: '@hoclom_nhungkhonglom', outlier: 44, views: 46000 }],
-    effort: 'cao nếu vẽ tay; thấp nếu dùng linh vật AgentSea sẵn có',
+    evidence: [{ pattern: 'mascot-kinetic-typography', benchmark: 'high-completion' }],
+    effort: 'thấp nếu dùng mô-đun mascot-host có sẵn trong Reels Studio',
   },
   {
     id: 'skit-danh-lac-huong',
-    name: 'Tiểu phẩm đánh lạc hướng rồi lộ sản phẩm (bait-and-switch)',
+    name: 'Tiểu phẩm đánh lạc hướng rồi lộ giải pháp (bait-and-switch)',
     layout: 'skit',
     beats: ['Cảnh đời thường lạ mắt', 'Bẻ lái', 'Lộ giải pháp', 'Kêu gọi nhẹ'],
     duration_sec: 40,
     value: 'entertainment',
-    evidence: [
-      { handle: '@angelaphuongtrinh1995', outlier: 5, views: 1200000 },
-      { handle: '@nguyn.ngt.cng.bng', outlier: 176, views: 117100 },
-    ],
+    evidence: [{ pattern: 'skit-pattern-interrupt', benchmark: 'high-reach' }],
     effort: 'vừa: cần kịch bản + diễn',
   },
   {
     id: 'hoai-nghi-hai-huoc',
-    name: 'Người hoài nghi hài hước: tôi test thử xem có đúng không',
+    name: 'Người hoài nghi hài hước: tôi thử kiểm chứng xem có đúng không',
     layout: 'talking-head-captions',
     beats: ['Câu hoài nghi', 'Thử thật', 'Kết quả bất ngờ', 'Kết luận trung thực'],
     duration_sec: 30,
     value: 'entertainment',
-    evidence: [
-      { handle: '@thephonghuynh98', outlier: 324, views: 612700 },
-      { handle: '@nalie.lan', outlier: 17, views: 140400 },
-    ],
-    effort: 'thấp: cần người có duyên nói',
+    evidence: [{ pattern: 'skeptic-live-test', benchmark: 'high-watch-time' }],
+    effort: 'thấp: cần giọng tự nhiên, trung thực',
   },
   {
     id: 'ke-chuyen-roi-long-san-pham',
@@ -110,37 +96,37 @@ export const CONCEPTS = Object.freeze([
     beats: ['Câu chuyện mở', 'Nút thắt', 'Sản phẩm giải nút thắt', 'Kết'],
     duration_sec: 60,
     value: 'entertainment',
-    evidence: [{ handle: '@audio.makeup1', outlier: 3, views: 187700 }],
-    effort: 'vừa: cần kịch bản hay',
+    evidence: [{ pattern: 'narrative-soft-integration', benchmark: 'high-completion' }],
+    effort: 'vừa: cần kịch bản mạch lạc',
   },
   {
     id: 'tin-nong-chinh-sach',
-    name: 'Tin nóng chính sách ảnh hưởng chủ DN nhỏ',
+    name: 'Tin mới cập nhật ảnh hưởng người xem mục tiêu',
     layout: 'talking-head-captions',
-    beats: ['TIN + ai bị ảnh hưởng', 'Điểm chính (1-2 ý)', 'Việc cần làm ngay', 'Nguồn'],
+    beats: ['TIN + ai bị ảnh hưởng', 'Điểm chính (1-2 ý)', 'Việc cần làm ngay', 'Nguồn chính thức'],
     duration_sec: 30,
     value: 'education',
-    evidence: [{ handle: '@thuethucchien', outlier: 296, views: 107500 }],
-    effort: 'thấp, nhưng bắt buộc dẫn nguồn chính thức, không phỏng đoán luật',
+    evidence: [{ pattern: 'timely-update-brief', benchmark: 'high-share' }],
+    effort: 'thấp, bắt buộc dẫn nguồn chính thức, không phỏng đoán',
   },
 ]);
 
-// Khuôn hook (≤12 từ sau khi điền). Placeholder: {topic} {pain} {n} {tool} {old}
+// Khuôn hook (<= 12 từ sau khi điền). Placeholder: {topic} {pain} {n} {tool} {old}
 export const HOOK_PATTERNS = Object.freeze([
-  { id: 'old-is-dead', text: '{old} giờ xưa rồi', evidence: '@tony.ai.artist 78x', type: 'contrary' },
-  { id: 'time-stamp', text: '7 GIỜ SÁNG THỨ HAI, chủ shop vẫn {pain}', evidence: '@tonyhocai1111 24x', type: 'scene' },
-  { id: 'cost-math', text: 'Cần bán bao nhiêu đơn để bù công {pain}?', evidence: '@nguyenmotvuonhoa_dalat 3x', type: 'number' },
-  { id: 'regret', text: 'Hối hận vì không làm {topic} sớm hơn', evidence: '@nalie.lan 17x', type: 'emotion' },
-  { id: 'rhetorical', text: '{tool} còn làm được điều này luôn hở???', evidence: '@mikelikedesign 43x', type: 'curiosity' },
-  { id: 'proverb', text: 'Làm ăn lâu bền là phải tính cả công {pain}', evidence: '@hanhpham.daily 105x', type: 'authority' },
-  { id: 'news', text: 'TIN CHO CHỦ SHOP: {topic}', evidence: '@thuethucchien 296x', type: 'news' },
-  { id: 'gap', text: 'Ai cũng nói {topic}, mà chẳng ai chỉ cách làm', evidence: '@hoclom_nhungkhonglom 44x', type: 'contrary' },
-  { id: 'pov', text: 'POV: chủ shop mà vẫn {pain}', evidence: '@nguyn.ngt.cng.bng 176x', type: 'scene' },
-  { id: 'hours-lost', text: 'Chủ shop mất {n} giờ mỗi ngày để {pain}', evidence: '@hieuaianca 341x (hook dạng con số + lệnh)', type: 'number' },
-  { id: 'skeptic', text: 'Tôi không tin {topic} làm được. Thử xem', evidence: '@thephonghuynh98 324x', type: 'skeptic' },
+  { id: 'old-is-dead', text: '{old} giờ xưa rồi', evidence: 'contrary-opener', type: 'contrary' },
+  { id: 'time-stamp', text: '7 GIỜ SÁNG THỨ HAI, chủ shop vẫn {pain}', evidence: 'timestamp-scene', type: 'scene' },
+  { id: 'cost-math', text: 'Cần bán bao nhiêu đơn để bù công {pain}?', evidence: 'cost-math-question', type: 'number' },
+  { id: 'regret', text: 'Hối hận vì không làm {topic} sớm hơn', evidence: 'regret-emotion', type: 'emotion' },
+  { id: 'rhetorical', text: '{tool} còn làm được điều này luôn hở???', evidence: 'curiosity-gap', type: 'curiosity' },
+  { id: 'proverb', text: 'Làm ăn lâu bền là phải tính cả công {pain}', evidence: 'practical-wisdom', type: 'authority' },
+  { id: 'news', text: 'TIN CHO CHỦ SHOP: {topic}', evidence: 'timely-news-alert', type: 'news' },
+  { id: 'gap', text: 'Ai cũng nói {topic}, mà chẳng ai chỉ cách làm', evidence: 'execution-gap', type: 'contrary' },
+  { id: 'pov', text: 'POV: chủ shop mà vẫn {pain}', evidence: 'pov-relatable', type: 'scene' },
+  { id: 'hours-lost', text: 'Chủ shop mất {n} giờ mỗi ngày để {pain}', evidence: 'time-cost-stat', type: 'number' },
+  { id: 'skeptic', text: 'Tôi không tin {topic} làm được. Thử xem', evidence: 'skeptic-test', type: 'skeptic' },
 ]);
 
-// Quy tắc nhãn hiệu (lint). level: block = chặn, warn = cảnh báo cho người duyệt.
+// Quy tắc kiểm duyệt văn bản mặc định (lint). level: block = chặn, warn = cảnh báo cho người duyệt.
 export const BRAND_RULES = Object.freeze({
   slop: [
     /bạn có biết rằng/i,
@@ -154,31 +140,30 @@ export const BRAND_RULES = Object.freeze({
   forbidden_product: [/\bpdf\b/i, /\bebook\b/i, /\bsaas\b/i, /(bán|mua|tặng|giá)\s+(cuốn\s+|quyển\s+)?sách(?![\p{L}\p{N}])/iu],
   course_words: [/khoá học|khóa học|lớp học|workshop/i],
   price_figure: [/(?<![\p{L}\p{N}])\d+[\d.,]*\s*(k|đ|vnđ|vnd|tr|triệu|nghìn|ngàn)(?![\p{L}\p{N}])/iu],
-  global_leak: [/\.vn\b/i, /agentsea\.vn/i],
-  // Luật 06/12: reels chỉ ghi nhãn Teddy100x
-  wrong_handle: [/teddy\s*đây/i, /teddy\s*day\b/i, /solobiz/i],
-  // ICP v2 mục 7: chữ KHÔNG dùng trong thân bài (khách không nói như vậy)
+  global_leak: [/\.vn\b/i],
+  wrong_handle: [],
+  // Từ ngữ tiếp thị/kỹ thuật dễ gây xa cách với khán giả đại chúng (miễn trừ trên kênh kỹ thuật như github)
   icp_banned: [/một mình/i, /\bphễu\b/i, /\bfunnel\b/i, /\binbox\b/i, /\bn8n\b/i, /tự động hoá|tự động hóa/i, /khoá học|khóa học/i, /học viên/i],
-  // Luật 09/12: 100% Non-Tech CEO/SME, cấm content cho dev
   dev_jargon: [/\bcli\b/i, /\bjson\b/i, /\bapi\b/i, /\bsdk\b/i, /\brepo\b/i, /\bgithub\b/i, /\bterminal\b/i, /\bdocker\b/i, /\bwebhook\b/i, /\bmcp\b/i, /\bdeploy\b/i, /\bpull request\b/i],
 });
 
-export const REQUIRED_HANDLE = 'Teddy100x';
+export const REQUIRED_HANDLE = 'ReelsStudio';
 
-// Ma trận 3 mẫu xoay vòng (Teddy chốt 09/12 04:02).
+// Ma trận 3 mẫu xoay vòng theo độ dài.
 export const TIERS = Object.freeze([
   { id: 'b-roll-hook-10s', label: '10s B-roll + hook', min_sec: 8, max_sec: 12, voice: 'không hoặc nhạc', captions: 'chữ hook lớn', notes: 'Pool B-roll không trùng giữa các video' },
-  { id: 'giong-en-phu-de-vang', label: '22-32s giọng EN + phụ đề vàng', min_sec: 22, max_sec: 32, voice: 'EN', captions: 'vàng, ≤24 ký tự/dòng', notes: 'Phụ đề cho người xem VN: kiểm lại bản dịch đủ dấu' },
-  { id: 'ke-chuyen-60-120s', label: '60-120s kể chuyện', min_sec: 60, max_sec: 120, voice: 'VI', captions: 'karaoke từng cụm', notes: 'Kể chuyện, sản phẩm là nhân vật phụ' },
+  { id: 'giong-en-phu-de-vang', label: '22-32s giọng EN + phụ đề vàng', min_sec: 22, max_sec: 32, voice: 'EN', captions: 'vàng, ≤24 ký tự/dòng', notes: 'Phụ đề tiếng Việt cần kiểm tra đủ dấu' },
+  { id: 'ke-chuyen-60-120s', label: '60-120s kể chuyện', min_sec: 60, max_sec: 120, voice: 'VI', captions: 'karaoke từng cụm', notes: 'Kể chuyện, giải pháp là nhân vật phụ' },
 ]);
 
 export const TREND_PLATFORMS = Object.freeze(['instagram', 'tiktok', 'youtube', 'facebook']);
-export const REFERENCE_REELS = Object.freeze([{ platform: 'instagram', shortcode: 'DgH57d2hhvK', note: 'Teddy chốt làm mẫu 06/12' }]);
+export const REFERENCE_REELS = Object.freeze([
+  { format: 'split-screen-comparison-15s', note: 'Khung chia đôi so sánh đối lập 2 cột, nhịp chuyển 2-3 giây' },
+]);
 
 export const BRAND_KIT = Object.freeze({
-  name: 'AgentSea',
-  source_note:
-    'Màu lấy từ skill agentvid-motion-comic-hype-9x16 trong mcp-code-mode (--brand-primary/--brand-secondary). Chưa có bộ nhận diện chính thức trong repo: anh duyệt lại trước khi khoá.',
+  name: 'Reels Studio',
+  source_note: 'Bộ màu & thông số khung hình mặc định của Reels Studio (có thể tùy biến qua style-profile hoặc spec JSON).',
   palette: { ink: '#0d0a1a', paper: '#fff6e5', primary: '#ff7a1a', secondary: '#ffc21a', accent: '#ff4d2e', cyan: '#19d3ff' },
   fonts: { head: 'Anton / Be Vietnam Pro', body: 'Be Vietnam Pro' },
   canvas: { width: 1080, height: 1920, fps: 30 },
@@ -189,7 +174,7 @@ export const BRAND_KIT = Object.freeze({
   duration: { min_sec: 7, max_sec: 60, sweet_spot_sec: [20, 45] },
 });
 
-// Giới hạn từng nền tảng (theo hiểu biết đến 2026-06; kiểm lại trước khi dùng thật).
+// Giới hạn từng nền tảng (tham chiếu chung; kiểm tra lại trước khi xuất bản).
 export const CHANNELS = Object.freeze({
   'fb-reels': { label: 'Facebook Reels', caption_max: 2200, hashtags: [3, 5], title_max: 0 },
   tiktok: { label: 'TikTok', caption_max: 2200, hashtags: [3, 5], title_max: 0 },
@@ -199,27 +184,27 @@ export const CHANNELS = Object.freeze({
   'fb-post': { label: 'Facebook bài viết/carousel', caption_max: 63206, hashtags: [0, 3], title_max: 0 },
 });
 
-export const GLOBAL_CHANNELS = Object.freeze(['github', 'agentsea.space']);
+export const GLOBAL_CHANNELS = Object.freeze(['github', 'global']);
 
-// Danh mục xưởng nội dung (Teddy 10/12): video / ảnh / text ngắn+dài / caption / reels / comment.
+// Danh mục khuôn nội dung đa định dạng: video / ảnh / text ngắn+dài / caption / comment.
 export const IMAGE_CONCEPTS = Object.freeze([
-  { id: 'truoc-sau', name: 'Trước / sau: 1 việc chủ shop làm tay vs có trợ lý', slides: 2, layout_notes: 'chia đôi trái/phải, nhãn lớn, số giờ' },
+  { id: 'truoc-sau', name: 'Trước / sau: 1 việc làm tay vs có trợ lý', slides: 2, layout_notes: 'chia đôi trái/phải, nhãn lớn, số giờ' },
   { id: 'checklist-5-viec', name: 'Checklist 5 việc nên giao cho trợ lý AI', slides: 6, layout_notes: 'tiêu đề + mỗi slide 1 việc + biểu tượng, slide cuối CTA' },
-  { id: 'su-that-vs-lam-tuong', name: 'Sự thật vs lầm tưởng về AI cho chủ DN', slides: 5, layout_notes: 'mỗi slide 1 lầm tưởng gạch chéo + sự thật' },
+  { id: 'su-that-vs-lam-tuong', name: 'Sự thật vs lầm tưởng về AI cho chủ doanh nghiệp', slides: 5, layout_notes: 'mỗi slide 1 lầm tưởng gạch chéo + sự thật' },
   { id: 'con-so-lon', name: 'Một con số lớn (giờ/tiền) kèm 1 câu giải thích', slides: 1, layout_notes: 'số chiếm 60% khung, nền tương phản' },
-  { id: 'demo-man-hinh', name: 'Ảnh chụp màn hình cuộc trò chuyện với trợ lý (đã che thông tin khách)', slides: 4, layout_notes: 'khung điện thoại, 3 tin nhắn, chú thích mũi tên' },
-  { id: 'loi-chia-se', name: 'Trích lời chủ shop thật (có xin phép)', slides: 1, layout_notes: 'chữ trích lớn, tên + ngành nhỏ phía dưới' },
+  { id: 'demo-man-hinh', name: 'Ảnh chụp màn hình quy trình trợ lý (đã che thông tin cá nhân)', slides: 4, layout_notes: 'khung điện thoại, 3 tin nhắn, chú thích mũi tên' },
+  { id: 'loi-chia-se', name: 'Trích dẫn phản hồi thực tế (có xin phép)', slides: 1, layout_notes: 'chữ trích lớn, tên + ngành nhỏ phía dưới' },
 ]);
 
 export const TEXT_FORMATS = Object.freeze({
-  short: { label: 'Ngắn', max_chars: 280, structure: ['Hook 1 câu', '1 ý chính', 'Câu hỏi mở để comment'] },
-  long: { label: 'Dài', max_chars: 1800, structure: ['Hook', 'Câu chuyện/tình huống 3-5 dòng', '3 ý chính đánh số', 'Bài học', 'CTA về /opc → nhóm Zalo'] },
+  short: { label: 'Ngắn', max_chars: 280, structure: ['Hook 1 câu', '1 ý chính', 'Câu hỏi mở để bình luận'] },
+  long: { label: 'Dài', max_chars: 1800, structure: ['Hook', 'Câu chuyện/tình huống 3-5 dòng', '3 ý chính đánh số', 'Bài học', 'CTA dẫn về trang đích / cộng đồng'] },
 });
 
 export const COMMENT_KINDS = Object.freeze([
   { id: 'pinned-cta', label: 'Comment ghim của chính kênh', template: 'Muốn nhận mẫu {topic}? Bình luận "MẪU" để nhận hướng dẫn.' },
-  { id: 'reply-hoi-gia', label: 'Trả lời người hỏi giá (chuyển sang nhóm)', template: 'Cảm ơn bạn đã quan tâm! Bạn vào nhóm Zalo để được tư vấn đúng nhu cầu nhé.' },
-  { id: 'reply-cam-on', label: 'Trả lời lời khen', template: 'Cảm ơn bạn! Bạn đang gặp việc nào mất thời gian nhất ở shop?' },
+  { id: 'reply-hoi-gia', label: 'Trả lời người hỏi chi tiết', template: 'Cảm ơn bạn đã quan tâm! Bạn xem liên kết ở phần mô tả để chọn gói phù hợp nhé.' },
+  { id: 'reply-cam-on', label: 'Trả lời lời khen', template: 'Cảm ơn bạn! Bạn đang gặp việc nào mất thời gian nhất mỗi ngày?' },
 ]);
 
 // Định dạng → kênh được phân phối

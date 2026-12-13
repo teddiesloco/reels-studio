@@ -1,4 +1,4 @@
-// Reels Studio v3.1 — Viral Lab tests (kế hoạch, sổ đo, báo cáo, brand-check)
+// Reels Studio v4.2 — Viral Lab tests (kế hoạch, sổ đo, báo cáo, brand-check, build-batch)
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -6,7 +6,19 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { buildPlan, buildReport, lintText, scoreRecords } from '../engine/modules/viral-lab.mjs';
+import { decodeImageResponse, isGeminiNativeImageModel, resolveImageEndpoint } from '../engine/modules/ai-gen.mjs';
+import {
+  buildCalendar,
+  buildCarousel,
+  buildContentPack,
+  buildPlan,
+  buildReport,
+  filterTrends,
+  lintText,
+  parseChain,
+  runFallbackChain,
+  scoreRecords,
+} from '../engine/modules/viral-lab.mjs';
 
 const BIN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'reels-studio.mjs');
 let TMP;
@@ -27,7 +39,7 @@ describe('viral-lab', () => {
     assert.deepEqual(a.variants.map((v) => v.hook), b.variants.map((v) => v.hook));
     assert.equal(a.variants.length, 9);
     assert.ok(a.variants.every((v) => v.hook_ok_12_words), a.variants.filter((v) => !v.hook_ok_12_words).map((v) => v.hook).join(' | '));
-    assert.ok(a.variants.every((v) => v.drafts.length === 6 && v.drafts.every((d) => d.status === 'NHAP-CHO-ANH-DUYET')));
+    assert.ok(a.variants.every((v) => v.drafts.length === 6 && v.drafts.every((d) => d.status === 'DRAFT-PENDING-REVIEW')));
     assert.throws(() => buildPlan({ topic: '' }));
     assert.throws(() => buildPlan({ topic: 'x', channels: ['myspace'] }));
   });
@@ -50,10 +62,10 @@ describe('viral-lab', () => {
     assert.equal(buildReport(exp).verdict.status, 'CHUA-PHAN-THANG-BAI');
   });
 
-  test('brand lint: chặn văn mẫu AI/hứa thu nhập/rò .vn kênh global; cảnh báo giá', () => {
+  test('brand lint: chặn văn mẫu AI/hứa thu nhập/rò .vn kênh quốc tế; cảnh báo giá', () => {
     assert.equal(lintText('Hãy cùng tìm hiểu cách kiếm 50 triệu/tháng').ok, false);
-    assert.equal(lintText('Xem thêm tại agentsea.vn', { channel: 'github' }).ok, false);
-    assert.equal(lintText('Xem thêm tại agentsea.vn', { channel: 'tiktok' }).ok, true);
+    assert.equal(lintText('Xem thêm tại example.vn', { channel: 'github' }).ok, false);
+    assert.equal(lintText('Xem thêm tại example.vn', { channel: 'tiktok' }).ok, true);
     assert.ok(lintText('Gói chỉ 990k').findings.some((f) => f.rule === 'price'));
     assert.equal(lintText('Chủ shop tiết kiệm 2 giờ mỗi ngày nhờ trợ lý trả lời khách').ok, true);
   });
@@ -83,10 +95,7 @@ describe('viral-lab', () => {
   });
 });
 
-import { buildCalendar, filterTrends, parseChain, runFallbackChain } from '../engine/modules/viral-lab.mjs';
-import { decodeImageResponse, isGeminiNativeImageModel, resolveImageEndpoint } from '../engine/modules/ai-gen.mjs';
-
-describe('viral-lab: yêu cầu DAVINCI #3-#6, #14', () => {
+describe('viral-lab: lịch xoay, trend-scan, dự phòng ảnh & handle', () => {
   test('lịch xoay đủ 3 mẫu, đúng số slot, tất định', () => {
     const c = buildCalendar({ days: 7, perDay: 3 });
     assert.equal(c.total, 21);
@@ -122,7 +131,7 @@ describe('viral-lab: yêu cầu DAVINCI #3-#6, #14', () => {
     assert.throws(() => parseChain(' , '));
   });
 
-  test('Gemini native image (họ Nano Banana) dùng generateContent và đọc inlineData; Imagen vẫn predict', async () => {
+  test('Gemini native image dùng generateContent và đọc inlineData; Imagen vẫn predict', async () => {
     assert.equal(isGeminiNativeImageModel('gemini-2.5-flash-image'), true);
     assert.equal(isGeminiNativeImageModel('imagen-3.0-generate-002'), false);
     const dims = { width: 1080, height: 1920 };
@@ -136,22 +145,19 @@ describe('viral-lab: yêu cầu DAVINCI #3-#6, #14', () => {
     assert.deepEqual(sent.generationConfig.responseModalities, ['IMAGE']);
   });
 
-  test('nhãn Teddy100x và luật ICP: chặn "Teddy Đây"/SoloBiz và từ dành cho dev; github được miễn từ dev', () => {
-    assert.equal(lintText('Theo dõi Teddy Đây nhé').ok, false);
-    assert.equal(lintText('Dùng SoloBiz để bán hàng').ok, false);
+  test('kiểm thuật ngữ kỹ thuật & kiểm khớp --handle / --expected-handle', () => {
     assert.equal(lintText('Gọi API và xuất JSON').ok, false);
     assert.equal(lintText('Gọi API và xuất JSON', { channel: 'github' }).ok, true);
     assert.equal(lintText('Chủ shop tiết kiệm 2 giờ mỗi ngày').ok, true);
-    assert.equal(cli(['brand-check', '--handle', '@Teddy100x']).json.ok, true);
-    assert.equal(cli(['brand-check', '--handle', 'SoloBiz']).json.ok, false);
+    assert.equal(cli(['brand-check', '--handle', '@ReelsStudio', '--expected-handle', 'ReelsStudio']).json.ok, true);
+    assert.equal(cli(['brand-check', '--handle', 'OtherHandle', '--expected-handle', 'ReelsStudio']).json.ok, false);
   });
 });
 
-import { buildCarousel } from '../engine/modules/viral-lab.mjs';
 describe('viral-lab: carousel + Threads', () => {
   const layout = { id: 'ads-lib-3slide', origin: 'bố cục tự ghi lại', slides: [{ notes: 'tiêu đề lớn giữa, nền tối' }, { notes: 'danh sách 3 ý' }, { notes: 'CTA' }] };
-  test('carousel: đủ headline + lời dẫn /opc→Zalo thì ok; thiếu thì báo; chữ cấm bị chặn', () => {
-    const good = buildCarousel({ layout, topic: 't', slides: [{ headline: '3 việc trợ lý AI làm thay' }, { headline: 'Trả lời khách' }, { headline: 'Vào /opc nhận mẫu, tham gia nhóm Zalo' }] });
+  test('carousel: đủ headline + CTA cuối thì ok; thiếu thì báo; chữ cấm bị chặn', () => {
+    const good = buildCarousel({ layout, topic: 't', slides: [{ headline: '3 việc trợ lý AI làm thay' }, { headline: 'Trả lời khách' }, { headline: 'Bình luận để nhận mẫu và xem liên kết bio' }] });
     assert.equal(good.ok, true);
     assert.equal(good.slides.length, 3);
     assert.ok(good.slides[0].image_prompt.includes('no third-party'));
@@ -166,7 +172,6 @@ describe('viral-lab: carousel + Threads', () => {
   });
 });
 
-import { buildContentPack } from '../engine/modules/viral-lab.mjs';
 describe('viral-lab: xưởng nội dung đa định dạng', () => {
   test('content-pack có đủ video/ảnh/text ngắn+dài/caption/comment, lint sạch, comment không dạo', () => {
     const p = buildContentPack({ topic: 'Trợ lý AI trả lời khách', pain: 'trả lời khách' });
@@ -187,20 +192,20 @@ describe('viral-lab: xưởng nội dung đa định dạng', () => {
   });
 });
 
-describe('viral-lab: sửa theo review vòng 1', () => {
+describe('viral-lab: kiểm duyệt chi tiết & đường dẫn API', () => {
   const price = (t) => lintText(t).findings.some((f) => f.rule === 'price');
   test('giá VND: bắt 990.000đ, 500 vnđ, 2tr, 990k; không bắt "3 trợ lý"', () => {
     for (const t of ['Giá 990.000đ', 'Giá 500 vnđ nhé', 'Chỉ 2tr thôi', 'Gói 990k']) assert.ok(price(t), t);
     assert.equal(price('3 trợ lý làm thay'), false);
   });
-  test('Khung 4: chặn ebook/PDF/SaaS và "bán sách"; không bắt "danh sách"', () => {
+  test('quy tắc nội dung hạn chế: chặn ebook/PDF/SaaS và "bán sách"; không bắt "danh sách"', () => {
     assert.equal(lintText('Tặng ebook miễn phí').ok, false);
     assert.equal(lintText('Tải PDF ngay').ok, false);
     assert.equal(lintText('Bán sách làm giàu').ok, false);
     assert.equal(lintText('Danh sách 5 việc giao cho trợ lý').ok, true);
   });
   test('kênh global không bị cảnh báo thiếu dấu', () => {
-    assert.equal(lintText('Free AI agent kit', { channel: 'agentsea.space' }).findings.some((f) => f.rule === 'diacritics'), false);
+    assert.equal(lintText('Free AI video kit', { channel: 'global' }).findings.some((f) => f.rule === 'diacritics'), false);
   });
   test('brand-check fail → mã thoát 1; image-fallback hết chuỗi → mã thoát khác 0', () => {
     assert.equal(cli(['brand-check', '--text', 'Gọi API']).status, 1);
@@ -215,7 +220,7 @@ describe('viral-lab: sửa theo review vòng 1', () => {
     assert.equal(cli(['viral-calendar', '--days', '2', '--per-day', '3']).json.total, 6);
     const lay = path.join(TMP, 'lay.json'); const cp = path.join(TMP, 'cp.json');
     fs.writeFileSync(lay, JSON.stringify({ slides: [{ notes: 'a' }, { notes: 'b' }] }));
-    fs.writeFileSync(cp, JSON.stringify([{ headline: '3 việc giao cho trợ lý' }, { headline: 'Vào /opc rồi nhóm Zalo' }]));
+    fs.writeFileSync(cp, JSON.stringify([{ headline: '3 việc giao cho trợ lý' }, { headline: 'Bình luận nhận mẫu hướng dẫn' }]));
     assert.equal(cli(['carousel-plan', '--layout', lay, '--copy', cp, '--topic', 't']).json.ok, true);
   });
   test('Imagen giữ nguyên body; Gemini native có imageConfig.aspectRatio', async () => {
@@ -232,15 +237,15 @@ describe('viral-lab: sửa theo review vòng 1', () => {
 
 const HAS_PW = spawnSync(process.execPath, ['-e', "require('playwright').chromium.executablePath()"], { cwd: path.dirname(BIN) }).status === 0;
 
-describe('viral-lab: ICP v2 từ cấm + build-batch', () => {
-  test('chặn từ khách không dùng (phễu, inbox, n8n, tự động hoá, học viên, khoá học, một mình); github miễn', () => {
+describe('viral-lab: lọc thuật ngữ khán giả + build-batch', () => {
+  test('chặn từ ngữ xa cách (phễu, inbox, n8n, tự động hoá, học viên, khoá học, một mình); github miễn', () => {
     for (const t of ['Xây phễu bán hàng', 'Trả lời inbox', 'Dùng n8n', 'Tự động hoá cửa hàng', 'Gửi học viên', 'Bán khoá học', 'Làm một mình']) assert.equal(lintText(t).ok, false, t);
     assert.equal(lintText('Xây phễu', { channel: 'github' }).ok, true);
     assert.equal(lintText('Trợ lý trả lời khách giúp chủ shop').ok, true);
   });
   test('build-batch dựng carousel PNG 1080x1350 và video 1080x1920 có tiếng, qua brand-check', { timeout: 120000, skip: !HAS_PW && 'cần Playwright' }, () => {
     const spec = path.join(TMP, 'spec.json'); const out = path.join(TMP, 'batch');
-    fs.writeFileSync(spec, JSON.stringify({ handle: 'Teddy100x', carousels: [{ id: 'c', slides: [{ headline: 'Không bịa giá', body: 'Giá lấy từ sổ.', kicker: 'Điều 1' }] }], videos: [{ id: 'v', bpm: 100, slides: [{ headline: 'Khách hỏi giá đêm', dur: 4 }, { headline: 'Bình luận BOT', dur: 4 }] }] }));
+    fs.writeFileSync(spec, JSON.stringify({ handle: 'ReelsStudio', carousels: [{ id: 'c', slides: [{ headline: 'Không bịa giá', body: 'Giá lấy từ sổ.', kicker: 'Điều 1' }] }], videos: [{ id: 'v', bpm: 100, slides: [{ headline: 'Khách hỏi giá đêm', dur: 4 }, { headline: 'Bình luận BOT', dur: 4 }] }] }));
     const r = spawnSync(process.execPath, [path.resolve(path.dirname(BIN), '..', 'scripts', 'build-batch.mjs'), spec, out], { encoding: 'utf8', env: { ...process.env, REELS_STUDIO_HOME: path.join(TMP, 'home') } });
     assert.equal(r.status, 0, r.stderr);
     const rep = JSON.parse(fs.readFileSync(path.join(out, 'build-report.json'), 'utf8'));
@@ -252,7 +257,7 @@ describe('viral-lab: ICP v2 từ cấm + build-batch', () => {
   });
 });
 
-describe('viral-lab: build-batch bảo mật (review PR #3)', () => {
+describe('viral-lab: build-batch bảo mật', () => {
   const script = () => path.resolve(path.dirname(BIN), '..', 'scripts', 'build-batch.mjs');
   const run = (specObj, outName) => {
     const spec = path.join(TMP, `${outName}.json`); const out = path.join(TMP, 'sec', outName);
