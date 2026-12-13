@@ -116,6 +116,18 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
 
   // ---- renderer, the output frame, camera, paper ------------------------------------------------------------------
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+  const isSoftwareWebGL = () => {
+    if (Q.has('swgl')) return true;
+    try {
+      const gl = renderer.getContext();
+      const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+      const ren = String((dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) || '');
+      return /swiftshader|llvmpipe|softpipe|software|mesa offscreen|lavapipe/i.test(ren);
+    } catch {
+      return false;
+    }
+  };
+  const SW_GL = isSoftwareWebGL();
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.BasicShadowMap;     // the PCSS patch reads raw depth
   document.body.appendChild(renderer.domElement);
@@ -202,7 +214,7 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
   // Print resolution: the kit's prints are tuned for a 1080 px short side at the template's distance and lens (~35 px
   // per world unit at the target). A bigger output (?size: a 4K frame prints 2x; a tall frame brought closer by its
   // mag) or a closer camera prints finer and builds slower; the live window keeps 1x for its size. ?res= sets it.
-  const PRINT = Number(Q.get('res')) || Math.min(2.5, Math.max(1, (SIZE ? LENS.mag * Math.min(...SIZE) : 1080) / (2 * view.dist * Math.tan(rad(view.fov / 2))) / 35.4));
+  const PRINT = Number(Q.get('res')) || (SW_GL ? 1 : Math.min(2.5, Math.max(1, (SIZE ? LENS.mag * Math.min(...SIZE) : 1080) / (2 * view.dist * Math.tan(rad(view.fov / 2))) / 35.4)));
   setPrintScale(PRINT);
   const frame = { w: box0.w, h: box0.h, aspect: LENS.aspect, fovY: LENS.fovY, wide: LENS.wide, tall: LENS.tall, lat: LENS.lat, mag: LENS.mag, printScale: PRINT, size: SIZE };
   // the paper stock under every print and the ground: warm cream by default; a cold world (snow, ice, a pale station)
@@ -491,15 +503,18 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
   // ---- start: light, lens, choreography, input, walking, the loop and the capture hook -------------------------------
   function start() {
     const hero = H.hero;   // optional: place-only dioramas, scrolling worlds & orbital films need no walking hero
+    const swGl = SW_GL;
     const L = { target: new THREE.Vector3(-1, 0, -12), keyDir: [-0.8, 0.95, 0.55], key: '#ffdcb2', keyIntensity: 3.0, fill: '#f2dcc2', fillIntensity: 0.8,
-      fillDir: [0.45, 0.5, 1.0], sky: '#fff0da', ground: '#b39a78', skyIntensity: 0.42, shadowExtent: 50, distance: 100, mapSize: 4096, leak: '#a0602c', softness: 0.26, maxPenumbra: 1.4, ...light };
+      fillDir: [0.45, 0.5, 1.0], sky: '#fff0da', ground: '#b39a78', skyIntensity: 0.42, shadowExtent: 50, distance: 100, mapSize: swGl ? 1024 : 4096, leak: '#a0602c', softness: 0.26, maxPenumbra: 1.4, ...light };
+    if (swGl) L.mapSize = Math.min(L.mapSize, 1024);
     // key from the side, ~55 deg off the camera axis and ~45 deg up: faces stay lit, shadows fall sideways where the
     // camera sees them (a key from behind the camera hides every shadow)
     const lights = paperLights(scene, L);
     PAPER_LIGHT.leak.value.set(L.leak);      // the world's shadow colour (light.leak), more saturated than the ground, never grey (default: a warm ground's day amber; other light: assets/lights.json)
-    enableSoftShadows(lights.key, { softness: L.softness, maxPenumbra: L.maxPenumbra });
+    enableSoftShadows(lights.key, { softness: L.softness, maxPenumbra: L.maxPenumbra, ...(swGl ? { blockerSamples: 4, filterSamples: 6 } : {}) });
     const post = new PaperPost(renderer, scene, camera, { haze: '#d8bf8e', hazeStart: 34, hazeEnd: 95, hazeAmount: 0.3, focusBand: 0.3, ramp: 0.3, maxBlur: 18,
-      tint: [1.03, 0.985, 0.98], saturation: 0.96, greenDesat: 0.3, exposure: 0.82, contrast: 1.18, vignette: 0.03, ...lens });
+      tint: [1.03, 0.985, 0.98], saturation: 0.96, greenDesat: 0.3, exposure: 0.82, contrast: 1.18, vignette: 0.03, ...lens,
+      ...(swGl ? { samples: 0, taps: 8, dofScale: 0.5, ao: 0 } : {}) });
     // Moods, and light that changes over time. H.mixMood(a, b = a, k = 0) applies mood a blended k (0..1) of the way to
     // mood b: names in `moods`, 'day' (the light this world was built with) or mood objects { key, ki, dir, fill, fi,
     // sky, skyG, si, leak, wrap, glow, lamp, post: { ...lens and grade keys } }; a key a mood leaves out takes the day
@@ -884,7 +899,7 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
       H.cameraController(0, 0, camCtx);
       camera.updateMatrixWorld();
     }
-    let last = performance.now(), auto = true;
+    let last = performance.now(), auto = !Q.has('capture');
     renderer.setAnimationLoop((now) => { if (!auto) return; step(Math.min(0.05, Math.max(0, (now - last) / 1000))); last = now; render(); }); // dt clamped to [0, 50 ms]
     function restart() { // a full reset: hinges flat, the hero back at his start, the camera on its first view
       time = 0; flapEvents.length = 0; for (const h of hinges) h.reset(0);

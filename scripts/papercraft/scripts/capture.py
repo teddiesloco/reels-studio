@@ -133,7 +133,8 @@ FORMATS = {
     'square': (1080, 1080), 'ultrawide': (2560, 1080), 'flat': (1998, 1080), 'scope': (2048, 858),
 }
 # the calibration frame: 4 x 2 flat patches (sRGB) the encoder's colour handling is read from
-CAL = [(20, 20, 20), (128, 128, 128), (235, 235, 235), (200, 40, 40), (40, 180, 60), (50, 60, 200), (230, 200, 60), (60, 200, 200)]
+# Note: use lists (not tuples) so Playwright Python serializes each RGB triple cleanly into JS arrays.
+CAL = [[20, 20, 20], [128, 128, 128], [235, 235, 235], [200, 40, 40], [40, 180, 60], [50, 60, 200], [230, 200, 60], [60, 200, 200]]
 MAX_CHUNK = 64 << 20
 
 
@@ -379,10 +380,10 @@ def extract_verify_frames(mp4, out_dir, count, dur):
     return paths
 
 
-def capture_webcodecs(pg, hook, W, H, sec, fps, keys, start, way, h264_path, upload_state, upload_url):
+def capture_webcodecs(pg, hook, W, H, sec, fps, keys, start, way, h264_path, upload_state, upload_url, software_gl=False):
     """Stream the canvas through Chrome's WebCodecs H.264 encoder to an Annex B file: a calibration frame of colour
     patches first, then the clip's frames. Returns { ok, frames, ... } or { ok: False, reason }."""
-    preflight = pg.evaluate("""async ({ W, H, fps }) => {
+    preflight = pg.evaluate("""async ({ W, H, fps, softwareGl }) => {
       const cv = document.querySelector('canvas');
       if (!cv || typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined') return { ok: false, reason: 'no WebCodecs in this browser' };
       if (cv.width !== W || cv.height !== H) return { ok: false, reason: `the canvas is ${cv.width}x${cv.height}, not ${W}x${H}` };
@@ -398,13 +399,23 @@ def capture_webcodecs(pg, hook, W, H, sec, fps, keys, start, way, h264_path, upl
       }
       const base = { width: W, height: H, framerate: fps, avc: { format: 'annexb' } };
       const rate = Math.min(240_000_000, Math.max(40_000_000, Math.round(W * H * fps * 1.2)));
-      // a fixed quantizer first (constant quality, whatever the content), then a generous bitrate
-      const tries = [
-        [{ bitrateMode: 'quantizer', hardwareAcceleration: 'prefer-hardware' }, 16],
-        [{ bitrateMode: 'quantizer' }, 16],
-        [{ bitrate: rate, bitrateMode: 'constant', hardwareAcceleration: 'prefer-hardware' }, null],
-        [{ bitrate: rate }, null],
-      ];
+      // Prefer latencyMode: 'realtime' first (avoids ~1s/frame lookahead stalls in Chrome's quantizer/SW encoder),
+      // falling back to default latencyMode if a driver rejects it.
+      const tries = softwareGl
+        ? [
+            [{ bitrate: rate, hardwareAcceleration: 'prefer-software', latencyMode: 'realtime' }, null],
+            [{ bitrateMode: 'quantizer', latencyMode: 'realtime' }, 16],
+            [{ bitrate: rate, latencyMode: 'realtime' }, null],
+            [{ bitrate: rate, hardwareAcceleration: 'prefer-software' }, null],
+            [{ bitrate: rate }, null],
+          ]
+        : [
+            [{ bitrateMode: 'quantizer', latencyMode: 'realtime' }, 16],
+            [{ bitrate: rate, bitrateMode: 'constant', hardwareAcceleration: 'prefer-hardware', latencyMode: 'realtime' }, null],
+            [{ bitrate: rate, latencyMode: 'realtime' }, null],
+            [{ bitrateMode: 'quantizer' }, 16],
+            [{ bitrate: rate }, null],
+          ];
       for (const [extra, qp] of tries) for (const codec of ['avc1.640033', 'avc1.64002a', 'avc1.4d0033']) {
         try {
           const cfg = { codec, ...base, ...extra };
@@ -413,7 +424,7 @@ def capture_webcodecs(pg, hook, W, H, sec, fps, keys, start, way, h264_path, upl
         } catch {}
       }
       return { ok: false, reason: 'no supported H.264 encoder configuration' };
-    }""", {'W': W, 'H': H, 'fps': fps})
+    }""", {'W': W, 'H': H, 'fps': fps, 'softwareGl': bool(software_gl)})
     if not preflight.get('ok'):
         return preflight
 
@@ -666,6 +677,7 @@ def main():
         for shot in (a.shots or ['overview']):
             name, query, js, kind = plan(shot)
             q = '&'.join(t for t in ('capture', f'size={W}x{H}', f'ss={a.ss}' if a.ss != '1' else '',
+                                     'swgl=1' if gl_name in ('swiftshader', 'llvmpipe') else '',
                                      f'safe={a.safe}' if a.safe else '', page_q, query) if t)
             if q != cur:
                 if pg: pg.close()
@@ -718,7 +730,8 @@ def main():
                            else 'an odd frame size' if (W % 2 or H % 2) else 'ffmpeg is not on PATH' if not have_ffmpeg else None)
                     if why is None:
                         try:
-                            wc = capture_webcodecs(pg, hook, W, H, sec, fps, keys, start, way, h264_path, upload_state, upload_url)
+                            wc = capture_webcodecs(pg, hook, W, H, sec, fps, keys, start, way, h264_path, upload_state, upload_url,
+                                                   software_gl=gl_name in ('swiftshader', 'llvmpipe'))
                             if wc.get('ok') and os.path.getsize(h264_path) > 0:
                                 colour = detect_colour(h264_path)
                                 if colour and colour[2] <= 10.0:

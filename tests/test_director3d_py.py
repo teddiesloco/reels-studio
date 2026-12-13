@@ -156,3 +156,25 @@ print(json.dumps({"mean_body": float(np.mean(body_m)), "pose_shift": float(pose_
     out = json.loads(res.stdout.strip())
     assert out["mean_body"] < 1.0, f"6-DOF affine must cancel static Ken-Burns zoom, got {out}"
     assert out["pose_shift"] < 2.5, f"Static zoomed photo must have tiny pose_shift, got {out}"
+
+
+def test_papercraft_capture_cal_lists_and_headless_gl(monkeypatch):
+    import importlib.util
+
+    cap_path = REPO_ROOT / "scripts" / "papercraft" / "scripts" / "capture.py"
+    spec = importlib.util.spec_from_file_location("papercraft_capture", str(cap_path))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    # Playwright Python serializes Python tuples as undefined in page.evaluate; CAL entries must be lists.
+    assert isinstance(mod.CAL, list) and len(mod.CAL) == 8
+    assert all(isinstance(rgb, list) and len(rgb) == 3 for rgb in mod.CAL)
+
+    # Headless Linux (no DISPLAY) must select swiftshader instead of stalling on Mesa llvmpipe.
+    monkeypatch.setattr(mod.sys, "platform", "linux")
+    monkeypatch.setattr(mod, "_has_mesa_llvmpipe", lambda: True)
+    monkeypatch.delenv("DISPLAY", raising=False)
+    mode, args, env = mod._resolve_gl_launch("auto")
+    assert mode == "swiftshader"
+    assert "--enable-unsafe-swiftshader" in args
+    assert env == {}

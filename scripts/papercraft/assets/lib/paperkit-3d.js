@@ -1238,7 +1238,8 @@ export class PaperPost {
     this.focus = new THREE.Vector3();
     renderer.toneMapping = THREE.NoToneMapping;
     const rtOpts = { type: THREE.HalfFloatType, colorSpace: THREE.LinearSRGBColorSpace };
-    this.rtScene = new THREE.WebGLRenderTarget(2, 2, { ...rtOpts, samples: 4 });
+    const rtSamples = Number.isFinite(this.o.samples) ? Math.max(0, Math.round(this.o.samples)) : 4;
+    this.rtScene = new THREE.WebGLRenderTarget(2, 2, { ...rtOpts, samples: rtSamples });
     this.rtScene.depthTexture = new THREE.DepthTexture(2, 2);
     this.rtDof = new THREE.WebGLRenderTarget(2, 2, rtOpts);
     const shared = {
@@ -1300,7 +1301,8 @@ export class PaperPost {
   }
   setSize(w, h) {
     const pr = this.renderer.getPixelRatio(), W = Math.max(2, Math.round(w * pr)), H = Math.max(2, Math.round(h * pr));
-    this.rtScene.setSize(W, H); this.rtDof.setSize(W, H);
+    const ds = Number.isFinite(this.o.dofScale) ? Math.max(0.25, Math.min(1, this.o.dofScale)) : 1;
+    this.rtScene.setSize(W, H); this.rtDof.setSize(Math.max(2, Math.round(W * ds)), Math.max(2, Math.round(H * ds)));
     this.dof.uniforms.uRes.value.set(W, H);
     this.H = H; this.S = Math.min(W, H);   // the short side: a 9:16 frame blurs like a 16:9 one of the same width
     // a big frame blurs over more pixels: more taps keep the blur smooth (recompiles once per size class)

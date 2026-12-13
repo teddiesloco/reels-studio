@@ -22,7 +22,7 @@ function runCli(args, opts = {}) {
     env: { ...process.env, ...(opts.env || {}) },
     input: opts.input,
     encoding: 'utf8',
-    timeout: opts.timeout || (process.env.CI ? 300_000 : 180_000),
+    timeout: opts.timeout || (process.env.CI ? 330_000 : 180_000),
     maxBuffer: 20 * 1024 * 1024,
   });
   let json = null;
