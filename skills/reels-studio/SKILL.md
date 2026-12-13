@@ -1,11 +1,11 @@
 ---
 name: reels-studio
-description: Open-source MIT AI-agent video studio v4.2 (Node.js >= 20 ESM, zero deps, CLI + MCP stdio): 40 plugins, 115 CLI, 105 MCP tools, hard-gated edit-flow, 19 Craft Guides, Style Profile, 6 Builder Kits, Filmstrip/Audio-Levels/Keep-Windows/Speed-Ramp, 18-Platform Compressor, Ad Variants, Code-Cinema & VieNeu 48kHz TTS.
+description: Open-source MIT AI-agent video studio v4.2 (Node.js >= 20 ESM, zero deps, CLI + MCP stdio): 42 plugins, 125 CLI, 109 MCP tools, hard-gated edit-flow, 19 Craft Guides, Style Profile, 6 Builder Kits, Filmstrip/Audio-Levels/Keep-Windows/Speed-Ramp, 18-Platform Compressor, Ad Variants, Viral Lab, Omni-Assemble, Code-Cinema & VieNeu 48kHz TTS.
 ---
 
 # Reels Studio v4.2 (kế thừa Reels Studio v3.3) — Xưởng Dựng Video & Code-Cinema AI-Native (MIT)
 
-Studio Node.js >= 20 + FFmpeg (**40 plugin, 115 CLI, 105 MCP**, 0 dep ngoài, 0 watermark, 0 paywall) cho **6 AI Host (Claude Code, Codex, Antigravity, Cursor, OpenCode, VS Code) + CLI**. Mặc định xuất JSON 1 dòng (`--pretty` để đọc).
+Studio Node.js >= 20 + FFmpeg (**42 plugin, 125 CLI, 109 MCP**, 0 dep ngoài, 0 watermark, 0 paywall) cho **6 AI Host (Claude Code, Codex, Antigravity, Cursor, OpenCode, VS Code) + CLI**. Mặc định xuất JSON 1 dòng (`--pretty` để đọc).
 
 ## 0. Giao Thức AI Co-Pilot & Quy Trình Khóa Cổng (BẮT BUỘC)
 - **Bước 0:** Chạy `node bin/reels-studio.mjs doctor --pretty` (`reels_studio_doctor`). Thiếu công cụ (`ffmpeg`, `ffprobe`, `rsvg-convert`, `python3`, `whisper`, `vieneu`) thì giải thích tiếng Việt (**thiếu gì · dùng làm gì · dung lượng · miễn phí 100%**), xin phép 1 câu rồi tự cài và kiểm XANH.

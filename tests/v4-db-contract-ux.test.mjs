@@ -409,7 +409,7 @@ describe('Reels Studio v4.0.0 — Suite 3: AutoClip VN + CapCut Draft, Workbench
   test('6. autoclip-vn slices real video with sidecar Vietnamese subtitles, renders 9:16 clips, exports CapCut Draft & persists in reels.db', async () => {
     const kernel = await createKernel();
     assert.equal(kernel.version, '4.2.0');
-    assert.equal(kernel.plugins.length, 40);
+    assert.equal(kernel.plugins.length, 42);
     assert.ok(kernel.commands.has('autoclip-vn'));
     assert.ok(kernel.mcpTools.some((t) => t.name === 'reels_autoclip_vn'));
 

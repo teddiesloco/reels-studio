@@ -674,7 +674,7 @@ describe('v3.0.0 — Suite 6: Agent Bridge (Antigravity/Codex/Claude), 42 MCP To
       const info = await infoRes.json();
       assert.equal(info.version, '4.2.0');
       assert.equal(info.workspaces_count, 18);
-      assert.equal(info.plugins.length, 40);
+      assert.equal(info.plugins.length, 42);
       assert.equal(info.fx_catalog.length, 132);
       assert.equal(info.explainer_styles.length, 50);
       assert.equal(info.color_themes.length, 6);

@@ -96,11 +96,11 @@ after(() => {
 });
 
 describe('Reels Studio v4.2.0 — Agentic Edit-Flow, Craft Guides, Style Profile, Builder Kits & Delivery Tools', () => {
-  test('1. Kernel registers 40 active plugins, 115 CLI commands, 105 MCP tools, SKILL.md <= 4096 B, 0 CJK & 0 runtime deps', () => {
+  test('1. Kernel registers 42 active plugins, 125 CLI commands, 109 MCP tools, SKILL.md <= 4096 B, 0 CJK & 0 runtime deps', () => {
     assert.equal(VERSION, '4.2.0');
-    assert.equal(KERNEL.plugins.length, 40);
-    assert.equal(KERNEL.plugins.filter((p) => p.status === 'active').length, 40);
-    assert.equal(KERNEL.commands.size, 115);
+    assert.equal(KERNEL.plugins.length, 42);
+    assert.equal(KERNEL.plugins.filter((p) => p.status === 'active').length, 42);
+    assert.equal(KERNEL.commands.size, 125);
 
     for (const cmd of [
       'edit-flow', 'guide', 'style-profile', 'builder-kit',

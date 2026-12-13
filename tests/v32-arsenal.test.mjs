@@ -57,7 +57,7 @@ describe('Reels Studio v3.2.0 — Arsenal (Map-Route, 13 Templates, Pin-on-Frame
     assert.equal(kernel.version, '4.2.0');
     assert.equal(kernel.zeroPaywall, true);
     assert.equal(kernel.zeroWatermark, true);
-    assert.equal(kernel.plugins.length, 40);
+    assert.equal(kernel.plugins.length, 42);
     assert.ok(kernel.plugins.every((p) => p.status === 'active'));
 
     for (const cmd of ['map-route', 'template', 'tools', 'manim-render']) {

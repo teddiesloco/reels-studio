@@ -50,7 +50,7 @@ describe('Reels Studio v3.3.0 — Pop-Up Papercraft (MIT, Offline Three.js r187 
   test('1. Kernel registers papercraft plugin (35 active), 92 CLI commands, 4 MCP tools (82 total) & SKILL.md <= 4096 bytes', async () => {
     const kernel = await createKernel();
     assert.equal(kernel.version, '4.2.0');
-    assert.equal(kernel.plugins.length, 40);
+    assert.equal(kernel.plugins.length, 42);
     assert.ok(kernel.plugins.every((p) => p.status === 'active'));
     assert.ok(kernel.commands.has('papercraft'));
     assert.ok(kernel.commands.size >= 92);
@@ -73,7 +73,7 @@ describe('Reels Studio v3.3.0 — Pop-Up Papercraft (MIT, Offline Three.js r187 
     const mcp = runCli(['mcp', 'serve'], { input: `${mcpReqs.map((r) => JSON.stringify(r)).join('\n')}\n` });
     assert.equal(mcp.status, 0, mcp.stderr);
     const msgs = mcp.stdout.trim().split('\n').map((l) => JSON.parse(l));
-    assert.equal(msgs[1].result.tools.length, 105);
+    assert.equal(msgs[1].result.tools.length, 109);
     const guidesPayload = JSON.parse(msgs[2].result.content[0].text);
     assert.equal(guidesPayload.count, 16);
 

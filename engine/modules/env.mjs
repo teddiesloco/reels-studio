@@ -66,7 +66,7 @@ export function buildDoctorChecks(tools, platform = process.platform) {
       installed: Boolean(tools.node?.available),
       version: tools.node?.version ? `v${tools.node.version}` : null,
       path: tools.node?.path || null,
-      purpose_vi: 'Chạy toàn bộ nhân Reels Studio v4.2.0, 115 lệnh CLI, 105 công cụ MCP và cơ sở dữ liệu reels.db.',
+      purpose_vi: 'Chạy toàn bộ nhân Reels Studio v4.2.0, 125 lệnh CLI, 109 công cụ MCP và cơ sở dữ liệu reels.db.',
       estimated_size_vi: '~40 MB (miễn phí 100%)',
       install_commands: {
         macos: 'brew install node',

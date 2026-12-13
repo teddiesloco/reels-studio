@@ -2,7 +2,7 @@
 
 **Xưởng dựng video AI mã nguồn mở toàn diện dùng gọn trực tiếp bên trong 6 AI Host — Claude Code · Codex · Google Antigravity (`agy`) · Cursor · OpenCode · VS Code (Copilot / MCP) — và CLI trực tiếp trên macOS / Linux / Windows.**
 
-Chạy thuần **Node.js >= 20 ESM + FFmpeg** · **40 mô-đun Plugin** · **115 lệnh CLI** · **105 công cụ MCP `stdio`** · **Máy trạng thái khóa cổng `edit-flow` (`brief → plan → approve → assemble` + `checkpoint/restore/undo/redo`)** · **Kho 19 Craft Guides nạp theo yêu cầu (`reels guide`) & Hồ sơ phong cách / AI Board Notes không giới hạn (`reels style-profile`, 0 paywall)** · **6 Bộ Quy Trình Software Builder (`reels builder-kit`: PM, Developer, Designer, Founder, Vibe Coder, Growth Marketer)** · **Thị giác/Thính giác Agent (`filmstrip`, `audio-levels`, `review-join`), Cắt theo văn bản (`keep-windows`), Tua nhịp giữ cao độ (`speed-ramp`), 18 Giới hạn Nền tảng & Nén đúng trần MB (`platform-limits`, `compress-target`: GitHub 10 MB, Discord 20 MB, Gmail 25 MB, App Store `886×1920` / `1200×1600`) & 5 Biến thể Quảng cáo Khác Cấu Trúc (`ad-variants`)** · **Code-Cinema & `fframes` SVG 0-Chromium** · **25 Executable MIT Templates + `template restyle`** · **Đọc thẳng `.pdf`/`.docx`/`.epub`/URL xuất MP4** · **AI Lip-Sync, Veo 3.1 Ref & `upscale`** · **Cơ sở dữ liệu bền vững `reels.db` (SQLite WAL)** · **AutoClip VN + CapCut Desktop Draft** · **Director 3D Previs & Pop-Up Papercraft** · **Gemini TTS + VieNeu-TTS v3 Turbo 48kHz cục bộ** · **0 dependency npm ngoài** · **0 watermark** · **0 paywall**.
+Chạy thuần **Node.js >= 20 ESM + FFmpeg** · **42 mô-đun Plugin** · **125 lệnh CLI** · **109 công cụ MCP `stdio`** · **Máy trạng thái khóa cổng `edit-flow` (`brief → plan → approve → assemble` + `checkpoint/restore/undo/redo`)** · **Kho 19 Craft Guides nạp theo yêu cầu (`reels guide`) & Hồ sơ phong cách / AI Board Notes không giới hạn (`reels style-profile`, 0 paywall)** · **6 Bộ Quy Trình Software Builder (`reels builder-kit`: PM, Developer, Designer, Founder, Vibe Coder, Growth Marketer)** · **Thị giác/Thính giác Agent (`filmstrip`, `audio-levels`, `review-join`), Cắt theo văn bản (`keep-windows`), Tua nhịp giữ cao độ (`speed-ramp`), 18 Giới hạn Nền tảng & Nén đúng trần MB (`platform-limits`, `compress-target`: GitHub 10 MB, Discord 20 MB, Gmail 25 MB, App Store `886×1920` / `1200×1600`) & 5 Biến thể Quảng cáo Khác Cấu Trúc (`ad-variants`)** · **Viral Lab (`viral-plan/record/report`, `brand-check`) & Ghép clip Omni 9:16 (`omni-assemble`)** · **Code-Cinema & `fframes` SVG 0-Chromium** · **25 Executable MIT Templates + `template restyle`** · **Đọc thẳng `.pdf`/`.docx`/`.epub`/URL xuất MP4** · **AI Lip-Sync, Veo 3.1 Ref & `upscale`** · **Cơ sở dữ liệu bền vững `reels.db` (SQLite WAL)** · **AutoClip VN + CapCut Desktop Draft** · **Director 3D Previs & Pop-Up Papercraft** · **Gemini TTS + VieNeu-TTS v3 Turbo 48kHz cục bộ** · **0 dependency npm ngoài** · **0 watermark** · **0 paywall**.
 
 ## Quick Start Tiếng Việt — Dùng Gọn Trong 6 AI Host + CLI Trực Tiếp
 
@@ -126,6 +126,14 @@ reels marketing-kit scaffold san-pham-ads --topic "Combo Cà Phê Sáng" --out .
 reels remotion-bridge --plan ./work/sb/storyboard.json --out ./work/remotion-app --format remotion
 reels remotion-bridge --plan ./work/sb/storyboard.json --out ./work/hf-scene --format hyperframes
 ```
+
+### 3b) Ghép clip Omni/AI đã tạo sẵn thành phim 9:16 (không gọi API)
+```bash
+reels omni-assemble --clips c1.mp4,c2.mp4 --hook "Điều gì sẽ xảy ra nếu như..." \
+  --end-title "TỐI NAY, HẸN GẶP BẠN!" --end-lines "online zoom|20h00 - 22h00" \
+  --subs loi.srt --voiceover voice.wav --music nen.mp3 --out ban-cuoi.mp4
+```
+Giữ tiếng gốc của clip (tự hạ khi có voice), thẻ hook/thẻ kết chữ vàng, phụ đề, nhạc nền, loudnorm -14 LUFS, xuất 1080x1920. Hoặc dùng `--plan plan.json` để cắt đoạn từng clip.
 
 ### 4) Hậu Kỳ Video Nói, Podcast 2 Mặt, 8 Concept Viral & Xuất CapCut
 ```bash

@@ -122,7 +122,7 @@ after(() => {
 describe('Reels Studio v3.1+ Viral Mascot Explainer Upgrade', () => {
   test('Kernel registers 35 active plugins, >= 92 CLI commands, and 82 MCP tools via stdio', async () => {
     const kernel = await createKernel();
-    assert.equal(kernel.plugins.length, 40);
+    assert.equal(kernel.plugins.length, 42);
     assert.ok(kernel.plugins.every((p) => p.status === 'active'));
     assert.ok(kernel.commands.size >= 92);
 
@@ -141,7 +141,7 @@ describe('Reels Studio v3.1+ Viral Mascot Explainer Upgrade', () => {
     assert.equal(mcp.status, 0, mcp.stderr);
     const lines = mcp.stdout.trim().split('\n').map((l) => JSON.parse(l));
     const toolNames = new Set(lines[1].result.tools.map((t) => t.name));
-    assert.equal(toolNames.size, 105);
+    assert.equal(toolNames.size, 109);
     for (const needed of ['reels_mascot_host', 'reels_ui_stage_list', 'reels_ui_stage_render', 'reels_jetlag_repurpose', 'reels_ui_sfx']) {
       assert.ok(toolNames.has(needed), `Missing MCP tool ${needed}`);
     }

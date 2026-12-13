@@ -410,6 +410,11 @@ function isGeminiNanoBananaModel(model) {
   return /^gemini-nano-banana/i.test(String(model || '').trim());
 }
 
+// Họ "Nano Banana" (gemini-*-flash-image*, gemini-*-image-preview) dùng generateContent; Imagen dùng predict.
+export function isGeminiNativeImageModel(model) {
+  return /^gemini-.*image/i.test(String(model || ''));
+}
+
 const GEMINI_BACKGROUNDS = new Set(['auto', 'transparent', 'opaque']);
 const GEMINI_THINKING_LEVELS = new Set(['minimal', 'medium', 'high']);
 const GEMINI_IMAGE_SIZES = new Set(['1K', '2K', '4K']);
@@ -444,7 +449,7 @@ export function resolveProviderImageRequestSpec(providerId, model, { dims, image
       requested_size: imageSize || '4K',
     };
   }
-  // Gemini Imagen (:predict) and OpenRouter do not accept exact pixel dimensions in the request body.
+  // Gemini native generateContent, Imagen (:predict), and OpenRouter do not accept exact pixel dimensions in the request body.
   return {
     design_width: dims.width,
     design_height: dims.height,
@@ -487,7 +492,7 @@ export function buildImageProvenanceSettings({
   };
 }
 
-function resolveImageEndpoint(providerId, { prompt, model, dims, baseUrl }) {
+export function resolveImageEndpoint(providerId, { prompt, model, dims, baseUrl }) {
   rejectCustomBaseUrlForOfficialProvider(providerId, baseUrl);
   if (providerId === 'pollinations') {
     const q = new URLSearchParams({
@@ -507,7 +512,7 @@ function resolveImageEndpoint(providerId, { prompt, model, dims, baseUrl }) {
     if (isGeminiNanoBananaModel(model)) {
       return `${root}/interactions`;
     }
-    return `${root}/models/${encodeURIComponent(model)}:predict`;
+    return `${root}/models/${encodeURIComponent(model)}:${isGeminiNativeImageModel(model) ? 'generateContent' : 'predict'}`;
   }
   if (providerId === 'fal') {
     const root = validateHttpBaseUrl('https://fal.run');
@@ -770,6 +775,11 @@ export async function decodeImageResponse(
           image_size: imageSize,
         },
       });
+    } else if (isGeminiNativeImageModel(model)) {
+      body = JSON.stringify({
+        contents: [{ parts: [{ text: `${prompt}\n\nAspect ratio ${aspectRatio}.` }] }],
+        generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio } },
+      });
     } else {
       body = JSON.stringify({
         instances: [{ prompt }],
@@ -798,6 +808,7 @@ export async function decodeImageResponse(
     json?.data?.[0]?.b64_json ||
     json?.predictions?.[0]?.bytesBase64Encoded ||
     json?.images?.[0]?.b64_json ||
+    json?.candidates?.[0]?.content?.parts?.find((x) => x?.inlineData?.data)?.inlineData?.data ||
     null;
   if (typeof b64 === 'string' && b64.length > 0) {
     return Buffer.from(b64, 'base64');

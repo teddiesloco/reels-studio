@@ -1,7 +1,7 @@
 {
   "name": "reels-studio",
   "version": "4.2.0",
-  "description": "Open-source MIT AI-agent video studio v4.2.0 (Node.js ESM, zero runtime deps): 40 plugins, 115 CLI, 105 MCP tools, hard-gated edit-flow, 19 Craft Guides, free Style Profile, 6 Builder Kits, Filmstrip/Audio-Levels/Keep-Windows/Speed-Ramp, 18-Platform Compressor, Paid-Social Ad Variants & VieNeu 48kHz TTS.",
+  "description": "Open-source MIT AI-agent video studio v4.2.0 (Node.js ESM, zero runtime deps): 42 plugins, 125 CLI, 109 MCP tools, hard-gated edit-flow, 19 Craft Guides, free Style Profile, 6 Builder Kits, Filmstrip/Audio-Levels/Keep-Windows/Speed-Ramp, 18-Platform Compressor, Paid-Social Ad Variants, Viral Lab, Omni-Assemble & VieNeu 48kHz TTS.",
   "license": "MIT",
   "author": {
     "name": "AgentSea",

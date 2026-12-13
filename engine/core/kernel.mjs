@@ -53,6 +53,8 @@ const BUILTIN_MODULE_FILES = [
   '../modules/code-cinema.mjs',
   '../modules/edit-flow.mjs',
   '../modules/delivery-tools.mjs',
+  '../modules/viral-lab.mjs',
+  '../modules/omni-assemble.mjs',
 ];
 
 const BOOLEAN_FLAGS = new Set([

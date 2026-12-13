@@ -264,7 +264,7 @@ describe('Reels Studio v4.1.0 — Security & Release-Blocker Regression Suite (P
     assert.equal(fs.existsSync(sshCanaryLog), false);
   });
 
-  test('P1-RS-4 & P2-RS-6: zero hardcoded user home path in agent-bridge/docs, gitignore entry present, and v4.2.0 + 105 MCP count synced', async () => {
+  test('P1-RS-4 & P2-RS-6: zero hardcoded user home path in agent-bridge/docs, gitignore entry present, and v4.2.0 + 109 MCP count synced', async () => {
     const forbiddenHome = ['/', 'Users', '/', 'macbook'].join('');
     const bridgeSrc = fs.readFileSync(path.join(REPO_ROOT, 'engine', 'modules', 'agent-bridge.mjs'), 'utf8');
     assert.equal(bridgeSrc.includes(forbiddenHome), false, 'agent-bridge.mjs must not contain hardcoded user home path');
@@ -282,9 +282,9 @@ describe('Reels Studio v4.1.0 — Security & Release-Blocker Regression Suite (P
       assert.equal(docTxt.includes(forbiddenHome), false, 'research doc must be scrubbed of user home path');
     }
 
-    assert.equal(KERNEL.commands.size, 115, `Expected 115 CLI commands, got ${KERNEL.commands.size}`);
+    assert.equal(KERNEL.commands.size, 125, `Expected 125 CLI commands, got ${KERNEL.commands.size}`);
 
-    // Real MCP stdio server tools/list returns 105 tools
+    // Real MCP stdio server tools/list returns 109 tools
     const mcpServe = spawnSync(
       process.execPath,
       [BIN_PATH, 'mcp', 'serve'],
@@ -298,13 +298,13 @@ describe('Reels Studio v4.1.0 — Security & Release-Blocker Regression Suite (P
     assert.equal(mcpServe.status, 0, mcpServe.stderr);
     const mcpLines = mcpServe.stdout.trim().split('\n').map((l) => JSON.parse(l));
     assert.equal(mcpLines[0].result.serverInfo.version, '4.2.0');
-    assert.equal(mcpLines[1].result.tools.length, 105, `Expected 105 MCP tools over stdio, got ${mcpLines[1].result.tools.length}`);
+    assert.equal(mcpLines[1].result.tools.length, 109, `Expected 109 MCP tools over stdio, got ${mcpLines[1].result.tools.length}`);
 
     const envSrc = fs.readFileSync(path.join(REPO_ROOT, 'engine', 'modules', 'env.mjs'), 'utf8');
-    assert.ok(envSrc.includes('v4.2.0') && envSrc.includes('115 lệnh CLI') && envSrc.includes('105 công cụ MCP'));
+    assert.ok(envSrc.includes('v4.2.0') && envSrc.includes('125 lệnh CLI') && envSrc.includes('109 công cụ MCP'));
 
     const claudePlugin = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.claude-plugin', 'plugin.json'), 'utf8'));
     assert.equal(claudePlugin.version, '4.2.0');
-    assert.ok(claudePlugin.description.includes('v4.2.0') && claudePlugin.description.includes('105 MCP tools'));
+    assert.ok(claudePlugin.description.includes('v4.2.0') && claudePlugin.description.includes('109 MCP tools'));
   });
 });
