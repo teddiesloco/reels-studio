@@ -22,7 +22,7 @@ function runCli(args, opts = {}) {
     env: { ...process.env, ...(opts.env || {}) },
     input: opts.input,
     encoding: 'utf8',
-    timeout: opts.timeout || 180_000,
+    timeout: opts.timeout || (process.env.CI ? 300_000 : 180_000),
     maxBuffer: 20 * 1024 * 1024,
   });
   let json = null;
@@ -209,7 +209,7 @@ describe('Reels Studio v3.3.0 — Pop-Up Papercraft (MIT, Offline Three.js r187 
     assert.ok(note.every((v) => Number.isFinite(v)));
   });
 
-  test('6. End-to-end 9:16 Reels smoke render (1080x1920, 30fps, audio, brand badge, 0 black frames) & measure.py', { timeout: 180_000 }, () => {
+  test('6. End-to-end 9:16 Reels smoke render (1080x1920, 30fps, audio, brand badge, 0 black frames) & measure.py', { timeout: process.env.CI ? 360_000 : 180_000 }, () => {
     const projDir = path.join(TMP_ROOT, 'proj-reel-9x16');
     const outMp4 = path.join(TMP_ROOT, 'smoke-papercraft-9x16.mp4');
     const outSheet = path.join(TMP_ROOT, 'smoke-papercraft-9x16-sheet.png');

@@ -28,15 +28,6 @@ def find_chromium_executable():
     env_bin = os.environ.get("REELS_CHROMIUM_BIN")
     if env_bin and os.path.exists(env_bin):
         return env_bin
-    for direct in (
-        "/usr/local/bin/chromium",
-        "/usr/bin/chromium",
-        "/usr/bin/chromium-browser",
-        "/usr/bin/google-chrome",
-        "/usr/bin/google-chrome-stable",
-    ):
-        if os.path.isfile(direct):
-            return direct
     cache_roots = [
         os.path.expanduser("~/Library/Caches/ms-playwright"),
         os.path.expanduser("~/.cache/ms-playwright"),
@@ -47,10 +38,22 @@ def find_chromium_executable():
             os.path.join(cache_root, "chromium-*", "chrome-mac-arm64", "Google Chrome for Testing.app", "Contents", "MacOS", "Google Chrome for Testing"),
             os.path.join(cache_root, "chromium-*", "chrome-mac-x64", "Google Chrome for Testing.app", "Contents", "MacOS", "Google Chrome for Testing"),
             os.path.join(cache_root, "chromium-*", "chrome-mac", "Chromium.app", "Contents", "MacOS", "Chromium"),
+            os.path.join(cache_root, "chromium-*", "chrome-linux64", "chrome"),
             os.path.join(cache_root, "chromium-*", "chrome-linux", "chrome"),
         ):
             candidates.extend(sorted(glob.glob(pat), reverse=True))
-    return candidates[0] if candidates else None
+    if candidates:
+        return candidates[0]
+    for direct in (
+        "/usr/local/bin/chromium",
+        "/usr/bin/chromium",
+        "/usr/bin/chromium-browser",
+        "/usr/bin/google-chrome",
+        "/usr/bin/google-chrome-stable",
+    ):
+        if os.path.isfile(direct):
+            return direct
+    return None
 
 
 def has_mesa_llvmpipe():
@@ -198,7 +201,6 @@ def main():
             "--no-sandbox",
             "--disable-gpu",
             "--disable-dev-shm-usage",
-            "--single-process",
             "--disable-background-timer-throttling",
             "--disable-backgrounding-occluded-windows",
             "--disable-renderer-backgrounding",

@@ -92,7 +92,7 @@ def _resolve_gl_launch(gl_backend="auto"):
     if mode == "auto":
         if sys.platform == "darwin":
             mode = "metal"
-        elif _has_mesa_llvmpipe():
+        elif _has_mesa_llvmpipe() and os.environ.get("DISPLAY"):
             mode = "llvmpipe"
         else:
             mode = "swiftshader"
@@ -118,6 +118,7 @@ def _find_browser(explicit=None):
         for pat in (
             os.path.join(root, "chromium-*", "chrome-mac-arm64", "Google Chrome for Testing.app", "Contents", "MacOS", "Google Chrome for Testing"),
             os.path.join(root, "chromium-*", "chrome-mac-x64", "Google Chrome for Testing.app", "Contents", "MacOS", "Google Chrome for Testing"),
+            os.path.join(root, "chromium-*", "chrome-linux64", "chrome"),
             os.path.join(root, "chromium-*", "chrome-linux", "chrome"),
         ):
             matches = sorted(glob.glob(pat), reverse=True)

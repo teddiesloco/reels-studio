@@ -65,7 +65,7 @@ def resolve_gl_launch(gl_backend: str = "auto") -> Tuple[str, List[str], Dict[st
     if mode == "auto":
         if sys.platform == "darwin":
             mode = "metal"
-        elif _has_mesa_llvmpipe():
+        elif _has_mesa_llvmpipe() and os.environ.get("DISPLAY"):
             mode = "llvmpipe"
         else:
             mode = "swiftshader"
