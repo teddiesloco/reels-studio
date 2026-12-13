@@ -70,6 +70,13 @@ Clone repo một lần (`git clone https://github.com/teddiesloco/reels-studio.g
 - **Design System chuẩn `VibeDesign-Harness`:** [DESIGN.md](DESIGN.md) & [docs/design-thesis.html](docs/design-thesis.html)
 - **Local Studio 17 Xưởng (`127.0.0.1:7717`, Tonal Auto-SFX 80/20, Zero-Token Editor, Agent Dispatch 1-chạm, `⌘K`, 6 màu nhấn, Sáng/Tối):** [engine/web/studio.html](engine/web/studio.html)
 - **Gói Skill Siêu Nhẹ Cho 4 Agent (`< 4 KB`):** [skills/reels-studio/SKILL.md](skills/reels-studio/SKILL.md) & [skills/reels-studio/PLAYBOOK.md](skills/reels-studio/PLAYBOOK.md)
+- **Bộ Skill Video/3D Cho Gemini Model (nạp sẵn tại `.agents/skills/` & `skills/`):**
+  - `nano-banana-parallax` ([SKILL.md](skills/nano-banana-parallax/SKILL.md), Google Gemini `demolab`, Apache-2.0): dựng trang 4K 2.5D đa lớp trong suốt RGBA + Playwright WCAG QA (`/nano`).
+  - `gemini-omni-flash-api` ([SKILL.md](skills/gemini-omni-flash-api/SKILL.md), Google Gemini `gemini-skills`, Apache-2.0): tạo/sửa/kéo dài video tới 30s & R2V bằng `gemini-omni-1.2-flash` (`/gemini-omni`).
+  - `genie-4-live-world` ([SKILL.md](skills/genie-4-live-world/SKILL.md), Google Gemini `gemini-skills`, Apache-2.0): tạo thế giới 3D/video tương tác thời gian thực `720p @ 24fps + 48kHz` (`models/genie-4`, `/genie`).
+  - `remotion` ([SKILL.md](skills/remotion/SKILL.md), Google Labs `stitch-skills`, Apache-2.0): dựng video walkthrough lập trình React bằng Remotion (`/remotion`).
+  - `papercraft` ([SKILL.md](skills/papercraft/SKILL.md), Reels Studio MIT, Three.js r187): dựng video cắt giấy Pop-Up 3D/2D offline 9:16 + tiếng giấy foley (`/papercraft`).
+  - Cài bất kỳ skill nào vào workspace dự án riêng (xóa dự án là dọn sạch): `reels skills install --skill <tên-skill> --workspace <dir>`.
 
 ---
 

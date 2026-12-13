@@ -65,7 +65,8 @@ const IMAGE_PROVIDERS = Object.freeze([
     requires_key: true,
     env_key: 'GEMINI_API_KEY',
     default_model: 'imagen-3.0-generate-002',
-    description: 'Google Gemini / Imagen image generation API',
+    recommended_models: ['imagen-3.0-generate-002', 'gemini-nano-banana-3'],
+    description: 'Google Gemini / Imagen & Nano Banana 3 (native RGBA transparency) image generation API',
   },
   {
     id: 'fal',
@@ -405,6 +406,87 @@ export function assertAllowlistedCredentialHost(providerId, endpointUrl) {
   }
 }
 
+function isGeminiNanoBananaModel(model) {
+  return /^gemini-nano-banana/i.test(String(model || '').trim());
+}
+
+const GEMINI_BACKGROUNDS = new Set(['auto', 'transparent', 'opaque']);
+const GEMINI_THINKING_LEVELS = new Set(['minimal', 'medium', 'high']);
+const GEMINI_IMAGE_SIZES = new Set(['1K', '2K', '4K']);
+
+export function resolveProviderImageRequestSpec(providerId, model, { dims, imageSize = '' }) {
+  const isNanoBanana = providerId === 'gemini' && isGeminiNanoBananaModel(model);
+  if (providerId === 'openai-compat') {
+    const [reqW, reqH] = String(dims.openaiSize).split('x').map((n) => Number.parseInt(n, 10));
+    return {
+      design_width: dims.width,
+      design_height: dims.height,
+      requested_width: Number.isFinite(reqW) ? reqW : null,
+      requested_height: Number.isFinite(reqH) ? reqH : null,
+      requested_size: dims.openaiSize,
+    };
+  }
+  if (providerId === 'pollinations' || providerId === 'fal') {
+    return {
+      design_width: dims.width,
+      design_height: dims.height,
+      requested_width: dims.width,
+      requested_height: dims.height,
+      requested_size: `${dims.width}x${dims.height}`,
+    };
+  }
+  if (isNanoBanana) {
+    return {
+      design_width: dims.width,
+      design_height: dims.height,
+      requested_width: null,
+      requested_height: null,
+      requested_size: imageSize || '4K',
+    };
+  }
+  // Gemini Imagen (:predict) and OpenRouter do not accept exact pixel dimensions in the request body.
+  return {
+    design_width: dims.width,
+    design_height: dims.height,
+    requested_width: null,
+    requested_height: null,
+    requested_size: null,
+  };
+}
+
+export function buildImageProvenanceSettings({
+  providerId,
+  model,
+  aspect,
+  reqSpec,
+  actualDims,
+  isNanoBanana,
+  background,
+  imageSize,
+  thinkingLevel,
+  refCount,
+  endpoint,
+}) {
+  return {
+    provider: providerId,
+    model,
+    aspect,
+    design_width: reqSpec.design_width,
+    design_height: reqSpec.design_height,
+    requested_width: reqSpec.requested_width,
+    requested_height: reqSpec.requested_height,
+    requested_size: reqSpec.requested_size,
+    actual_width: actualDims?.width ?? null,
+    actual_height: actualDims?.height ?? null,
+    width: actualDims?.width ?? reqSpec.requested_width ?? null,
+    height: actualDims?.height ?? reqSpec.requested_height ?? null,
+    ...(isNanoBanana
+      ? { background, image_size: imageSize || '4K', thinking_level: thinkingLevel, ref_count: refCount }
+      : {}),
+    endpoint: redactUrl(endpoint),
+  };
+}
+
 function resolveImageEndpoint(providerId, { prompt, model, dims, baseUrl }) {
   rejectCustomBaseUrlForOfficialProvider(providerId, baseUrl);
   if (providerId === 'pollinations') {
@@ -422,6 +504,9 @@ function resolveImageEndpoint(providerId, { prompt, model, dims, baseUrl }) {
   }
   if (providerId === 'gemini') {
     const root = validateHttpBaseUrl('https://generativelanguage.googleapis.com/v1beta');
+    if (isGeminiNanoBananaModel(model)) {
+      return `${root}/interactions`;
+    }
     return `${root}/models/${encodeURIComponent(model)}:predict`;
   }
   if (providerId === 'fal') {
@@ -495,10 +580,15 @@ function resolveLipSyncModelAndEndpoint(providerId, rawModel, baseUrl) {
   };
 }
 
+function resolveProviderKey(p) {
+  if (!p?.requires_key || !p.env_key) return null;
+  return getKey(p.env_key) || (p.id === 'gemini' ? getKey('GOOGLE_API_KEY') : null);
+}
+
 function pickImageProvider(requested) {
   if (!requested || requested === 'auto') {
     for (const p of IMAGE_PROVIDERS) {
-      if (p.requires_key && p.env_key && getKey(p.env_key)) {
+      if (p.requires_key && resolveProviderKey(p)) {
         return p;
       }
     }
@@ -560,7 +650,93 @@ async function safeFetchBuffer(url, init = {}, timeoutMs = 60_000, fetchImpl = f
   }
 }
 
-async function decodeImageResponse(providerId, endpoint, { prompt, model, dims, apiKey, fetchImpl = fetch }) {
+function extractInteractionImageBase64(json) {
+  if (typeof json?.output_image?.data === 'string' && json.output_image.data.length > 0) {
+    return json.output_image.data;
+  }
+  for (const step of json?.steps || []) {
+    if (step?.type !== 'model_output') continue;
+    for (const block of step.content || []) {
+      if (block?.type === 'image' && typeof block?.data === 'string' && block.data.length > 0) {
+        return block.data;
+      }
+    }
+  }
+  return null;
+}
+
+export function inspectImageBufferDims(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 16) return null;
+  // PNG: 8-byte signature + IHDR chunk (width BE @ 16, height BE @ 20)
+  if (
+    buf.length >= 24 &&
+    buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47 &&
+    buf[4] === 0x0d && buf[5] === 0x0a && buf[6] === 0x1a && buf[7] === 0x0a &&
+    buf.toString('ascii', 12, 16) === 'IHDR'
+  ) {
+    const width = buf.readUInt32BE(16);
+    const height = buf.readUInt32BE(20);
+    return width > 0 && height > 0 ? { format: 'png', width, height } : null;
+  }
+  // WebP: RIFF....WEBP
+  if (buf.length >= 30 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') {
+    const chunk = buf.toString('ascii', 12, 16);
+    if (chunk === 'VP8X' && buf.length >= 30) {
+      const w = 1 + (buf[24] | (buf[25] << 8) | (buf[26] << 16));
+      const h = 1 + (buf[27] | (buf[28] << 8) | (buf[29] << 16));
+      return { format: 'webp', width: w, height: h };
+    }
+    if (chunk === 'VP8L' && buf.length >= 25) {
+      const bits = buf.readUInt32LE(21);
+      return { format: 'webp', width: (bits & 0x3fff) + 1, height: ((bits >> 14) & 0x3fff) + 1 };
+    }
+    if (chunk === 'VP8 ' && buf.length >= 30) {
+      return { format: 'webp', width: buf.readUInt16LE(26) & 0x3fff, height: buf.readUInt16LE(28) & 0x3fff };
+    }
+  }
+  // JPEG: SOI (FF D8) + SOF0/SOF1/SOF2 markers (handles 0xFF fill bytes & standalone markers)
+  if (buf[0] === 0xff && buf[1] === 0xd8) {
+    let i = 2;
+    while (i < buf.length) {
+      if (buf[i] !== 0xff) {
+        i++;
+        continue;
+      }
+      while (i < buf.length && buf[i] === 0xff) i++;
+      if (i >= buf.length) break;
+      const marker = buf[i++];
+      if (marker === 0xd9 || marker === 0xda) break;
+      if (marker === 0x00 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) continue;
+      if (i + 2 > buf.length) break;
+      const segLen = buf.readUInt16BE(i);
+      if ((marker === 0xc0 || marker === 0xc1 || marker === 0xc2) && i + 7 <= buf.length) {
+        const height = buf.readUInt16BE(i + 3);
+        const width = buf.readUInt16BE(i + 5);
+        return width > 0 && height > 0 ? { format: 'jpeg', height, width } : null;
+      }
+      if (segLen < 2) break;
+      i += segLen;
+    }
+  }
+  return null;
+}
+
+export async function decodeImageResponse(
+  providerId,
+  endpoint,
+  {
+    prompt,
+    model,
+    dims,
+    apiKey,
+    aspect = '9:16',
+    background = 'auto',
+    imageSize = '4K',
+    thinkingLevel = 'medium',
+    refImages = [],
+    fetchImpl = fetch,
+  },
+) {
   if (providerId === 'pollinations') {
     const res = await safeFetchBuffer(endpoint, { method: 'GET' }, 60_000, fetchImpl);
     return res.buffer;
@@ -575,10 +751,31 @@ async function decodeImageResponse(providerId, endpoint, { prompt, model, dims, 
     body = JSON.stringify({ model, prompt, size: dims.openaiSize, response_format: 'b64_json' });
   } else if (providerId === 'gemini') {
     headers['x-goog-api-key'] = apiKey;
-    body = JSON.stringify({
-      instances: [{ prompt }],
-      parameters: { sampleCount: 1, aspectRatio: dims.width === dims.height ? '1:1' : dims.width < dims.height ? '9:16' : '16:9' },
-    });
+    const aspectRatio = aspect || (dims.width === dims.height ? '1:1' : dims.width < dims.height ? '9:16' : '16:9');
+    if (isGeminiNanoBananaModel(model)) {
+      const input = [];
+      for (const ref of refImages) {
+        input.push({ type: 'image', mime_type: ref.mime, data: ref.base64 });
+      }
+      input.push({ type: 'text', text: prompt });
+      body = JSON.stringify({
+        model,
+        input,
+        generation_config: { thinking_level: thinkingLevel },
+        response_format: {
+          type: 'image',
+          background,
+          mime_type: 'image/png',
+          aspect_ratio: aspectRatio,
+          image_size: imageSize,
+        },
+      });
+    } else {
+      body = JSON.stringify({
+        instances: [{ prompt }],
+        parameters: { sampleCount: 1, aspectRatio },
+      });
+    }
   } else if (providerId === 'fal') {
     headers.Authorization = `Key ${apiKey}`;
     body = JSON.stringify({ prompt, image_size: { width: dims.width, height: dims.height } });
@@ -587,7 +784,8 @@ async function decodeImageResponse(providerId, endpoint, { prompt, model, dims, 
     body = JSON.stringify({ model, messages: [{ role: 'user', content: prompt }], modalities: ['image', 'text'] });
   }
 
-  const res = await safeFetchBuffer(endpoint, { method: 'POST', headers, body }, 90_000, fetchImpl);
+  const timeoutMs = providerId === 'gemini' && isGeminiNanoBananaModel(model) ? 300_000 : 90_000;
+  const res = await safeFetchBuffer(endpoint, { method: 'POST', headers, body }, timeoutMs, fetchImpl);
   let json;
   try {
     json = JSON.parse(res.buffer.toString('utf8'));
@@ -596,6 +794,7 @@ async function decodeImageResponse(providerId, endpoint, { prompt, model, dims, 
   }
 
   const b64 =
+    extractInteractionImageBase64(json) ||
     json?.data?.[0]?.b64_json ||
     json?.predictions?.[0]?.bytesBase64Encoded ||
     json?.images?.[0]?.b64_json ||
@@ -933,7 +1132,7 @@ export default {
         }));
         const imageProviders = IMAGE_PROVIDERS.map((p) => ({
           ...p,
-          key_configured: p.requires_key ? Boolean(p.env_key && getKey(p.env_key)) : true,
+          key_configured: p.requires_key ? Boolean(resolveProviderKey(p)) : true,
         }));
         const videoProviders = VIDEO_PROVIDERS.map((p) => ({
           ...p,
@@ -961,8 +1160,8 @@ export default {
 
     api.registerCommand({
       name: 'image',
-      summary: 'Multi-model AI image hub (ls | create via pollinations, openai-compat, gemini, fal, openrouter)',
-      usage: 'reels-studio image [ls | create --prompt "<text>" --out <file.png|jpg> [--provider auto|...] [--model <id>] [--aspect 9:16|16:9|1:1] [--base-url <url>] [--dry-run]]',
+      summary: 'Multi-model AI image hub (ls | create via pollinations, openai-compat, gemini / gemini-nano-banana-3, fal, openrouter)',
+      usage: 'reels-studio image [ls | create --prompt "<text>" --out <file.png|jpg|webp> [--provider auto|...] [--model <id>] [--aspect 9:16|16:9|1:1] [--background auto|transparent|opaque] [--thinking minimal|medium|high] [--size 1K|2K|4K] [--ref <img.png>] [--base-url <url>] [--dry-run]]',
       async run({ args, flags }) {
         const action = args[0] || 'ls';
 
@@ -972,7 +1171,7 @@ export default {
             zero_paywall: ZERO_PAYWALL,
             providers: IMAGE_PROVIDERS.map((p) => ({
               ...p,
-              key_configured: p.requires_key ? Boolean(p.env_key && getKey(p.env_key)) : true,
+              key_configured: p.requires_key ? Boolean(resolveProviderKey(p)) : true,
             })),
           };
         }
@@ -994,13 +1193,44 @@ export default {
 
           const provider = pickImageProvider(flags.provider ? String(flags.provider) : 'auto');
           const model = String(flags.model || provider.default_model);
+          const isNanoBanana = provider.id === 'gemini' && isGeminiNanoBananaModel(model);
+          const nanoOnlyFlags = ['background', 'thinking', 'size', 'ref'].filter((k) => flags[k] !== undefined);
+          if (!isNanoBanana && nanoOnlyFlags.length > 0) {
+            throw new ReelsStudioError(
+              ERROR_CODES.INPUT_INVALID,
+              `Option(s) ${nanoOnlyFlags.map((k) => `--${k}`).join(', ')} are only supported for --provider gemini --model gemini-nano-banana-* (got provider="${provider.id}", model="${model}")`,
+            );
+          }
+          const background = String(flags.background || 'auto').toLowerCase();
+          if (flags.background !== undefined && !GEMINI_BACKGROUNDS.has(background)) {
+            throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Unsupported --background "${background}" (use auto, transparent, or opaque)`);
+          }
+          const thinkingLevel = String(flags.thinking || 'medium').toLowerCase();
+          if (flags.thinking !== undefined && !GEMINI_THINKING_LEVELS.has(thinkingLevel)) {
+            throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Unsupported --thinking "${thinkingLevel}" (use minimal, medium, or high)`);
+          }
+          const imageSize = String(flags.size || (isNanoBanana ? '4K' : '')).toUpperCase();
+          if (flags.size !== undefined && !GEMINI_IMAGE_SIZES.has(imageSize)) {
+            throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Unsupported --size "${flags.size}" (use 1K, 2K, or 4K)`);
+          }
+
+          const refListRaw = flags.ref !== undefined
+            ? (Array.isArray(flags.ref) ? flags.ref : [flags.ref]).map(String)
+            : [];
+          const refInfos = refListRaw.map((rp) => inspectSafeLocalFile(rp, 'Reference image (--ref)', IMAGE_EXT_RE, MAX_REF_IMAGE_BYTES));
+          const refSources = refInfos.map((info) => info.absPath);
+
+          const reqSpec = resolveProviderImageRequestSpec(provider.id, model, { dims, imageSize });
+
           const baseUrl = flags['base-url'] ? String(flags['base-url']) : undefined;
           const endpoint = resolveImageEndpoint(provider.id, { prompt, model, dims, baseUrl });
-          const apiKey = provider.env_key ? getKey(provider.env_key) : null;
+          const apiKey = provider.env_key
+            ? (getKey(provider.env_key) || (provider.id === 'gemini' ? getKey('GOOGLE_API_KEY') : null))
+            : null;
 
-          const absOut = guardNotOverwriteSource(outArg, []);
+          const absOut = guardNotOverwriteSource(outArg, refSources);
           const provPath = `${absOut}.provenance.json`;
-          guardNotOverwriteSource(provPath, [absOut]);
+          guardNotOverwriteSource(provPath, [...refSources, absOut]);
 
           if (flags['dry-run']) {
             return {
@@ -1011,6 +1241,19 @@ export default {
               aspect,
               width: dims.width,
               height: dims.height,
+              design_width: reqSpec.design_width,
+              design_height: reqSpec.design_height,
+              requested_width: reqSpec.requested_width,
+              requested_height: reqSpec.requested_height,
+              requested_size: reqSpec.requested_size,
+              ...(isNanoBanana
+                ? {
+                    background,
+                    image_size: imageSize || '4K',
+                    thinking_level: thinkingLevel,
+                    ref_count: refInfos.length,
+                  }
+                : {}),
               endpoint: redactUrl(endpoint),
               requires_key: provider.requires_key,
               key_configured: provider.requires_key ? Boolean(apiKey) : true,
@@ -1030,10 +1273,38 @@ export default {
             );
           }
 
-          const imgBytes = await decodeImageResponse(provider.id, endpoint, { prompt, model, dims, apiKey });
+          const refImages = refInfos.map((info) => ({
+            mime: info.mime,
+            base64: encodeLocalFileToDataUri(info).base64,
+          }));
+          const imgBytes = await decodeImageResponse(provider.id, endpoint, {
+            prompt,
+            model,
+            dims,
+            apiKey,
+            aspect,
+            background,
+            imageSize: imageSize || '4K',
+            thinkingLevel,
+            refImages,
+          });
           if (!imgBytes || imgBytes.byteLength === 0) {
             throw new ReelsStudioError(ERROR_CODES.NETWORK_OR_REMOTE, 'Image provider returned empty bytes');
           }
+          const actualDims = inspectImageBufferDims(imgBytes);
+          const provSettings = buildImageProvenanceSettings({
+            providerId: provider.id,
+            model,
+            aspect,
+            reqSpec,
+            actualDims,
+            isNanoBanana,
+            background,
+            imageSize: imageSize || '4K',
+            thinkingLevel,
+            refCount: refInfos.length,
+            endpoint,
+          });
 
           await withSafeTempDir('reels-studio-img', async (tmpDir) => {
             const stagedImg = path.join(tmpDir, `staged_image${path.extname(absOut).toLowerCase()}`);
@@ -1052,30 +1323,18 @@ export default {
               command: 'image create',
               output: absOut,
               output_sha256: sha256File(stagedImg),
-              settings: {
-                provider: provider.id,
-                model,
-                aspect,
-                width: dims.width,
-                height: dims.height,
-                endpoint: redactUrl(endpoint),
-              },
+              settings: provSettings,
             };
             fs.writeFileSync(stagedProv, `${JSON.stringify(provPayload, null, 2)}\n`, 'utf8');
             publishTransaction([
-              { stagedPath: stagedImg, destPath: absOut, sources: [provPath] },
-              { stagedPath: stagedProv, destPath: provPath, sources: [absOut] },
+              { stagedPath: stagedImg, destPath: absOut, sources: [...refSources, provPath] },
+              { stagedPath: stagedProv, destPath: provPath, sources: [...refSources, absOut] },
             ]);
           });
 
           return {
             action: 'create',
-            provider: provider.id,
-            model,
-            aspect,
-            width: dims.width,
-            height: dims.height,
-            endpoint: redactUrl(endpoint),
+            ...provSettings,
             out: absOut,
             provenance: provPath,
             bytes: imgBytes.byteLength,

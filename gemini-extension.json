@@ -1,7 +1,7 @@
 {
   "name": "reels-studio",
   "version": "4.2.0",
-  "description": "Reels Studio v4.2.0 (MIT) — Local-First AI-Agent Video Studio (Node.js ESM, zero deps): 40 plugins, 115 CLI, 105 MCP tools, hard-gated edit-flow, 19 Craft Guides, Style Profile, 6 Builder Kits, Filmstrip/Keep-Windows/Speed-Ramp, 18-Platform Compressor & Ad Variants.",
+  "description": "Reels Studio v4.2.0 (MIT) — Local-First AI-Agent Video Studio (Node.js ESM, zero deps): 40 plugins, 115 CLI, 105 MCP tools, hard-gated edit-flow, 19 Craft Guides, Style Profile, 6 Builder Kits, 18-Platform Compressor, Ad Variants & Gemini nano-banana-parallax 4K 2.5D skill.",
   "contextFileName": "skills/reels-studio/SKILL.md",
   "mcpServers": {
     "reels-studio": {

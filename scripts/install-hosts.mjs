@@ -26,6 +26,48 @@ const __dirname = path.dirname(__filename);
 export const REPO_ROOT = path.resolve(__dirname, '..');
 
 export const SERVER_NAME = 'reels-studio';
+export const SKILL_OWNERSHIP_MANIFEST = '.reels-studio-skill.json';
+const PACKAGE_VERSION = (() => {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8')).version || '4.2.0';
+  } catch {
+    return '4.2.0';
+  }
+})();
+export const GEMINI_COMPANION_SKILLS = Object.freeze([
+  'nano-banana-parallax',
+  'gemini-omni-flash-api',
+  'genie-4-live-world',
+  'remotion',
+  'papercraft',
+]);
+const SKIP_COPY_NAMES = new Set(['node_modules', '.DS_Store', '__pycache__', SKILL_OWNERSHIP_MANIFEST]);
+
+export function serializeSkillOwnershipManifest({ skillName, version = PACKAGE_VERSION, files }) {
+  const normalized = [...new Set((files || []).map((f) => String(f).split(path.sep).join('/')))].sort();
+  return `${JSON.stringify(
+    {
+      managed_by: SERVER_NAME,
+      version,
+      skill: skillName,
+      files: normalized,
+    },
+    null,
+    2,
+  )}\n`;
+}
+
+function writeSkillOwnershipManifest(skillDir, skillName, relFiles) {
+  const manifestDest = path.join(skillDir, SKILL_OWNERSHIP_MANIFEST);
+  const mInfo = assertNotHostileLink(manifestDest);
+  if (mInfo.isSymlink) {
+    throw new Error(`Manifest đích là symlink trỏ nơi khác: ${manifestDest}`);
+  }
+  if (mInfo.isDirectory) {
+    throw new Error(`Đường dẫn manifest đang là thư mục: ${manifestDest}`);
+  }
+  atomicWriteUtf8(manifestDest, serializeSkillOwnershipManifest({ skillName, files: relFiles }));
+}
 export const SUPPORTED_HOSTS = Object.freeze([
   'claude',
   'codex',
@@ -49,7 +91,7 @@ function assertNotHostileLink(filePath) {
   try {
     st = fs.lstatSync(filePath);
   } catch (err) {
-    if (err && err.code === 'ENOENT') return { exists: false, isSymlink: false };
+    if (err && err.code === 'ENOENT') return { exists: false, isSymlink: false, isDirectory: false };
     throw err;
   }
   if (st.isSymbolicLink()) {
@@ -59,12 +101,15 @@ function assertNotHostileLink(filePath) {
     } catch {
       realTarget = null;
     }
-    return { exists: true, isSymlink: true, realTarget };
+    return { exists: true, isSymlink: true, isDirectory: false, realTarget };
+  }
+  if (st.isDirectory()) {
+    return { exists: true, isSymlink: false, isDirectory: true };
   }
   if (st.nlink > 1) {
     throw new Error(`Từ chối ghi đè hardlink để bảo vệ file hiện có: ${filePath}`);
   }
-  return { exists: true, isSymlink: false };
+  return { exists: true, isSymlink: false, isDirectory: false };
 }
 
 function atomicWriteUtf8(targetPath, content) {
@@ -151,6 +196,16 @@ function buildHostPlan(host, baseHome, binAbsPath, sources) {
   if (host === 'antigravity') {
     const skillDir = ensureSafeInsideRoot('.gemini/skills/reels-studio', baseHome);
     const mcpConfigPath = ensureSafeInsideRoot('.gemini/antigravity/mcp_config.json', baseHome);
+    const companionSkills = (sources.geminiCompanionSkills || []).map((item) => {
+      const targetDir = ensureSafeInsideRoot(path.join('.gemini', 'skills', item.name), baseHome);
+      return {
+        name: item.name,
+        sourceDir: item.sourceDir,
+        skillDir: targetDir,
+        skillFile: path.join(targetDir, 'SKILL.md'),
+        displaySkillDir: `~/.gemini/skills/${item.name}/`,
+      };
+    });
     return {
       host,
       label: 'Google Antigravity (agy)',
@@ -160,6 +215,7 @@ function buildHostPlan(host, baseHome, binAbsPath, sources) {
       skillDir,
       skillFile: path.join(skillDir, 'SKILL.md'),
       displaySkillDir: '~/.gemini/skills/reels-studio/',
+      companionSkills,
       mcpConfigPath,
       displayMcpConfig: '~/.gemini/antigravity/mcp_config.json',
       mcpFormat: 'json',
@@ -326,8 +382,9 @@ function installSkillFile(plan) {
 
   const content = fs.readFileSync(plan.skillSourcePath, 'utf8');
   atomicWriteUtf8(plan.skillFile, content);
+  const installedRelFiles = ['SKILL.md'];
 
-  // Chép kèm PLAYBOOK.md nếu cài gói skill (không áp dụng cho rule .mdc)
+  // Chép kèm PLAYBOOK.md và ghi ownership manifest nếu cài gói skill (không áp dụng cho rule .mdc)
   if (plan.skillKind === 'skill' && plan.skillSourceDir) {
     const playbookSrc = path.join(plan.skillSourceDir, 'PLAYBOOK.md');
     if (fs.existsSync(playbookSrc)) {
@@ -335,11 +392,85 @@ function installSkillFile(plan) {
       const pbInfo = assertNotHostileLink(playbookDest);
       if (!pbInfo.isSymlink) {
         atomicWriteUtf8(playbookDest, fs.readFileSync(playbookSrc, 'utf8'));
+        installedRelFiles.push('PLAYBOOK.md');
       }
     }
+    writeSkillOwnershipManifest(plan.skillDir, SERVER_NAME, installedRelFiles);
   }
 
   return { status: fileInfo.exists ? 'updated' : 'created', skillFile: plan.skillFile };
+}
+
+function atomicWriteBuffer(targetPath, buf, mode = 0o644) {
+  fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+  const tmpPath = `${targetPath}.tmp-${process.pid}-${Date.now()}`;
+  fs.writeFileSync(tmpPath, buf, { mode });
+  fs.renameSync(tmpPath, targetPath);
+}
+
+function installCompanionSkillTree(item) {
+  let dirStat = null;
+  try {
+    dirStat = fs.lstatSync(item.skillDir);
+  } catch (err) {
+    if (!err || err.code !== 'ENOENT') throw err;
+  }
+  if (dirStat && dirStat.isSymbolicLink()) {
+    let realDir = null;
+    try {
+      realDir = fs.realpathSync(item.skillDir);
+    } catch {
+      realDir = null;
+    }
+    if (realDir === item.sourceDir) {
+      return { name: item.name, status: 'already_linked', skillDir: item.skillDir, skillFile: item.skillFile, displaySkillDir: item.displaySkillDir };
+    }
+    throw new Error(`Thư mục đích hiện là symlink trỏ nơi khác (${item.skillDir} -> ${realDir || 'broken'}). Hủy ghi để bảo vệ.`);
+  }
+
+  const existed = fs.existsSync(item.skillFile);
+  const copiedRelFiles = [];
+  function copyDir(srcDir, dstDir, relBase = '') {
+    const entries = fs.readdirSync(srcDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+    for (const entry of entries) {
+      if (SKIP_COPY_NAMES.has(entry.name)) continue;
+      const srcPath = path.join(srcDir, entry.name);
+      const dstPath = path.join(dstDir, entry.name);
+      const relPath = relBase ? `${relBase}/${entry.name}` : entry.name;
+      const st = fs.lstatSync(srcPath);
+      if (st.isSymbolicLink()) continue;
+      if (st.isDirectory()) {
+        const subInfo = assertNotHostileLink(dstPath);
+        if (subInfo.isSymlink) {
+          throw new Error(`Thư mục con đích là symlink: ${dstPath}`);
+        }
+        if (subInfo.exists && !subInfo.isDirectory) {
+          throw new Error(`Đường dẫn đích đang là file thường, không thể tạo thư mục: ${dstPath}`);
+        }
+        copyDir(srcPath, dstPath, relPath);
+      } else if (st.isFile()) {
+        const fInfo = assertNotHostileLink(dstPath);
+        if (fInfo.isSymlink) {
+          throw new Error(`File đích là symlink trỏ nơi khác: ${dstPath}`);
+        }
+        if (fInfo.isDirectory) {
+          throw new Error(`Đường dẫn đích đang là thư mục, không thể ghi file: ${dstPath}`);
+        }
+        const mode = (st.mode & 0o111) !== 0 ? 0o755 : 0o644;
+        atomicWriteBuffer(dstPath, fs.readFileSync(srcPath), mode);
+        copiedRelFiles.push(relPath);
+      }
+    }
+  }
+  copyDir(item.sourceDir, item.skillDir);
+  writeSkillOwnershipManifest(item.skillDir, item.name, copiedRelFiles);
+  return {
+    name: item.name,
+    status: existed ? 'updated' : 'created',
+    skillDir: item.skillDir,
+    skillFile: item.skillFile,
+    displaySkillDir: item.displaySkillDir,
+  };
 }
 
 export function installHosts({ host = 'all', dryRun = false, baseHome = os.homedir() } = {}) {
@@ -349,6 +480,18 @@ export function installHosts({ host = 'all', dryRun = false, baseHome = os.homed
   const skillSourcePath = path.join(skillSourceDir, 'SKILL.md');
   const cursorRuleSourcePath = path.join(REPO_ROOT, '.cursor', 'rules', `${SERVER_NAME}.mdc`);
   const binAbsPath = path.join(REPO_ROOT, 'bin', 'reels-studio.mjs');
+  const geminiCompanionSkills = GEMINI_COMPANION_SKILLS.map((name) => ({
+    name,
+    sourceDir: path.join(REPO_ROOT, 'skills', name),
+  }));
+  if (hosts.includes('antigravity')) {
+    const missingCompanions = geminiCompanionSkills
+      .filter((item) => !fs.existsSync(path.join(item.sourceDir, 'SKILL.md')))
+      .map((item) => item.name);
+    if (missingCompanions.length > 0) {
+      throw new Error(`Thiếu Gemini companion skill bắt buộc trong skills/: ${missingCompanions.join(', ')}`);
+    }
+  }
 
   if (!fs.existsSync(skillSourcePath)) {
     throw new Error(`Không tìm thấy SKILL.md tại ${skillSourcePath}`);
@@ -360,7 +503,7 @@ export function installHosts({ host = 'all', dryRun = false, baseHome = os.homed
     throw new Error(`Không tìm thấy Cursor rule tại ${cursorRuleSourcePath}`);
   }
 
-  const sources = { skillSourceDir, skillSourcePath, cursorRuleSourcePath };
+  const sources = { skillSourceDir, skillSourcePath, cursorRuleSourcePath, geminiCompanionSkills };
   const plans = hosts.map((h) => buildHostPlan(h, resolvedHome, binAbsPath, sources));
   const results = [];
 
@@ -374,6 +517,17 @@ export function installHosts({ host = 'all', dryRun = false, baseHome = os.homed
         skillDir: plan.skillDir,
         displaySkillDir: plan.displaySkillDir,
         skillFile: plan.skillFile,
+        ...(plan.companionSkills?.length
+          ? {
+              companionSkills: plan.companionSkills.map((c) => ({
+                name: c.name,
+                skillDir: c.skillDir,
+                skillFile: c.skillFile,
+                displaySkillDir: c.displaySkillDir,
+                status: 'dry-run',
+              })),
+            }
+          : {}),
         mcpConfigPath: plan.mcpConfigPath,
         displayMcpConfig: plan.displayMcpConfig,
         mcpFormat: plan.mcpFormat,
@@ -385,6 +539,7 @@ export function installHosts({ host = 'all', dryRun = false, baseHome = os.homed
     }
 
     const skillRes = installSkillFile(plan);
+    const companionResults = (plan.companionSkills || []).map((c) => installCompanionSkillTree(c));
     const mcpRes = plan.mcpFormat === 'toml'
       ? mergeTomlMcpConfig(plan.mcpConfigPath, plan.tomlBlock)
       : mergeJsonMcpConfig(plan.mcpConfigPath, plan.mcpRootKey, plan.mcpEntry);
@@ -398,6 +553,7 @@ export function installHosts({ host = 'all', dryRun = false, baseHome = os.homed
       displaySkillDir: plan.displaySkillDir,
       skillFile: skillRes.skillFile,
       skillStatus: skillRes.status,
+      ...(companionResults.length ? { companionSkills: companionResults } : {}),
       mcpConfigPath: mcpRes.configPath,
       displayMcpConfig: plan.displayMcpConfig,
       mcpFormat: plan.mcpFormat,
@@ -449,8 +605,8 @@ export function formatInstallReport(report) {
   lines.push('');
   lines.push(
     report.dryRun
-      ? `Reels Studio v4.0 — Xem trước cài đặt ${report.hosts.length} Host (--dry-run, CHƯA ghi file nào):`
-      : `Reels Studio v4.0 — Đã cài đặt an toàn cho ${report.hosts.length} Host (giữ nguyên cấu hình cũ):`,
+      ? `Reels Studio v4.2 — Xem trước cài đặt ${report.hosts.length} Host (--dry-run, CHƯA ghi file nào):`
+      : `Reels Studio v4.2 — Đã cài đặt an toàn cho ${report.hosts.length} Host (giữ nguyên cấu hình cũ):`,
   );
   lines.push('');
 
@@ -460,6 +616,11 @@ export function formatInstallReport(report) {
       : `[OK · ${item.skillKind}:${item.skillStatus} · mcp:${item.mcpStatus}]`;
     lines.push(`• ${item.label} ${statusTag}`);
     lines.push(`  - ${item.skillKind === 'rule' ? 'Rule file ' : 'Skill dir '}: ${item.displaySkillDir} (${item.skillFile})`);
+    if (Array.isArray(item.companionSkills)) {
+      for (const comp of item.companionSkills) {
+        lines.push(`  - Gemini skill (${comp.name}): ${comp.displaySkillDir} (${comp.skillFile})`);
+      }
+    }
     lines.push(`  - MCP config: ${item.displayMcpConfig} (${item.mcpConfigPath})`);
     if (item.tomlBlock) {
       lines.push('  - Khối Codex TOML:');

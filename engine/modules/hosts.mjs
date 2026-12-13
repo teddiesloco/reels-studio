@@ -9,7 +9,11 @@ import { ReelsStudioError, ERROR_CODES } from '../core/errors.mjs';
 import { runCmd } from '../core/exec.mjs';
 import { REPO_ROOT, VERSION } from '../core/kernel.mjs';
 import { startStdioMcpServer } from '../core/mcp-server.mjs';
-import { installHosts as installUniversalHosts } from '../../scripts/install-hosts.mjs';
+import {
+  installHosts as installUniversalHosts,
+  SKILL_OWNERSHIP_MANIFEST,
+  serializeSkillOwnershipManifest,
+} from '../../scripts/install-hosts.mjs';
 import {
   atomicWriteFile,
   ensureContainedNonSymlink,
@@ -25,13 +29,22 @@ import {
 
 const SKILL_MAX_BYTES = 4096;
 const SKILL_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
-const SKILL_SOURCE_DIR = path.join(REPO_ROOT, 'skills', 'reels-studio');
+const SKILLS_ROOT = path.join(REPO_ROOT, 'skills');
+const SKILL_SOURCE_DIR = path.join(SKILLS_ROOT, 'reels-studio');
+const SKIP_SKILL_COPY_NAMES = new Set(['node_modules', '.DS_Store', '__pycache__', SKILL_OWNERSHIP_MANIFEST]);
 
 const SKILL_TARGETS = Object.freeze({
   claude: ['.claude/skills/reels-studio'],
   codex: ['.codex/skills/reels-studio'],
   antigravity: ['.agents/skills/reels-studio', '.gemini/skills/reels-studio'],
   dsh: ['.dsh/skills/reels-studio'],
+});
+
+const SKILL_HOST_BASES = Object.freeze({
+  claude: ['.claude/skills'],
+  codex: ['.codex/skills'],
+  antigravity: ['.agents/skills', '.gemini/skills'],
+  dsh: ['.dsh/skills'],
 });
 
 const REMOTE_ALLOWED_SUBCOMMANDS = new Set([
@@ -112,97 +125,357 @@ export function classifyRemoteFsOrNetError(diag) {
   return ERROR_CODES.NETWORK_OR_REMOTE;
 }
 
-function resolveSkillDestinations(target, baseHome) {
+function resolveSkillDestinations(target, baseHome, skillName = 'reels-studio') {
   const root = path.resolve(baseHome || os.homedir());
   const keys = target === 'all' ? Object.keys(SKILL_TARGETS) : [target];
   const dests = [];
   for (const k of keys) {
-    const rels = SKILL_TARGETS[k];
-    if (!rels) {
+    const bases = SKILL_HOST_BASES[k];
+    if (!bases) {
       throw new ReelsStudioError(
         ERROR_CODES.INPUT_INVALID,
         `Unknown skill target: "${k}"`,
-        { hint: 'Valid targets: claude, codex, antigravity, dsh, all.' },
+        { hint: 'Valid targets: claude, codex, antigravity, dsh, workspace, all.' },
       );
     }
-    for (const rel of rels) {
+    for (const baseRel of bases) {
+      const rel = path.join(baseRel, skillName);
       dests.push({ host: k, rel, dir: path.join(root, rel) });
     }
   }
   return { root, dests };
 }
 
-function loadSkillPackFiles(srcDir) {
+function listBundledSkills() {
+  if (!fs.existsSync(SKILLS_ROOT)) return [];
+  const entries = fs.readdirSync(SKILLS_ROOT, { withFileTypes: true });
+  const list = [];
+  for (const entry of entries) {
+    if (!entry.isDirectory() || !SKILL_NAME_RE.test(entry.name)) continue;
+    const dir = ensureContainedNonSymlink(entry.name, SKILLS_ROOT);
+    const skillMd = path.join(dir, 'SKILL.md');
+    if (!fs.existsSync(skillMd) || !fs.statSync(skillMd).isFile()) continue;
+    const skillBytes = fs.statSync(skillMd).size;
+    const isCoreSkill = entry.name === 'reels-studio';
+    list.push({
+      name: entry.name,
+      path: dir,
+      skill_bytes: skillBytes,
+      budget_applies: isCoreSkill,
+      within_budget: isCoreSkill ? skillBytes <= SKILL_MAX_BYTES : true,
+      has_scripts: fs.existsSync(path.join(dir, 'scripts')),
+      has_references: fs.existsSync(path.join(dir, 'references')),
+    });
+  }
+  return list.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function resolveNamedSkillSourceDir(name) {
+  const clean = String(name || '').trim();
+  if (!clean || !SKILL_NAME_RE.test(clean)) {
+    throw new ReelsStudioError(
+      ERROR_CODES.INPUT_INVALID,
+      `Invalid skill name: "${name || ''}"`,
+      { hint: 'Use lowercase letters, digits, hyphens, or underscores (no path separators).' },
+    );
+  }
+  if (clean === 'reels-studio') return { dir: SKILL_SOURCE_DIR, sourceKind: 'builtin' };
+  const bundledDir = ensureContainedNonSymlink(clean, SKILLS_ROOT);
+  if (fs.existsSync(path.join(bundledDir, 'SKILL.md'))) {
+    return { dir: bundledDir, sourceKind: 'bundled' };
+  }
+  const customDir = ensureContainedNonSymlink(path.join('my-skills', clean), getReelsStudioHome());
+  if (fs.existsSync(path.join(customDir, 'SKILL.md'))) {
+    return { dir: customDir, sourceKind: 'custom' };
+  }
+  throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Skill "${clean}" not found`);
+}
+
+function collectSkillTreeFiles(srcDir, relBase = '') {
+  const results = [];
+  const entries = fs.readdirSync(srcDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+  for (const entry of entries) {
+    if (SKIP_SKILL_COPY_NAMES.has(entry.name)) continue;
+    const full = path.join(srcDir, entry.name);
+    const st = fs.lstatSync(full);
+    if (st.isSymbolicLink()) continue;
+    const relPath = relBase ? path.join(relBase, entry.name) : entry.name;
+    if (st.isDirectory()) {
+      results.push(...collectSkillTreeFiles(full, relPath));
+    } else if (st.isFile()) {
+      const mode = (st.mode & 0o111) !== 0 ? 0o755 : 0o644;
+      results.push({ name: relPath, buf: fs.readFileSync(full), mode });
+    }
+  }
+  return results;
+}
+
+function loadSkillPackFiles(srcDir, { enforceBudget = true, includeTree = false } = {}) {
   const skillPath = path.join(srcDir, 'SKILL.md');
   if (!fs.existsSync(skillPath)) {
     throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `SKILL.md not found in ${srcDir}`);
   }
   const skillBuf = fs.readFileSync(skillPath);
-  if (skillBuf.byteLength > SKILL_MAX_BYTES) {
+  if (enforceBudget && skillBuf.byteLength > SKILL_MAX_BYTES) {
     throw new ReelsStudioError(
       ERROR_CODES.INPUT_INVALID,
       `SKILL.md exceeds ${SKILL_MAX_BYTES}-byte limit (${skillBuf.byteLength} bytes)`,
     );
   }
-  const files = [{ name: 'SKILL.md', buf: skillBuf }];
+  if (includeTree) {
+    return { skillBytes: skillBuf.byteLength, files: collectSkillTreeFiles(srcDir) };
+  }
+  const files = [{ name: 'SKILL.md', buf: skillBuf, mode: 0o644 }];
   const playbookPath = path.join(srcDir, 'PLAYBOOK.md');
   if (fs.existsSync(playbookPath)) {
-    files.push({ name: 'PLAYBOOK.md', buf: fs.readFileSync(playbookPath) });
+    files.push({ name: 'PLAYBOOK.md', buf: fs.readFileSync(playbookPath), mode: 0o644 });
   }
   return { skillBytes: skillBuf.byteLength, files };
 }
 
-export function installSkills({ target = 'all', baseHome, dryRun = false } = {}) {
-  const { skillBytes, files } = loadSkillPackFiles(SKILL_SOURCE_DIR);
-  const { root, dests } = resolveSkillDestinations(target, baseHome);
+function writeSkillFilesToDest(destRel, root, files, dryRun) {
+  ensureContainedNonSymlink(destRel, root);
+  const writtenFiles = [];
+  for (const f of files) {
+    const destFile = ensureContainedNonSymlink(path.join(destRel, f.name), root);
+    try {
+      const st = fs.lstatSync(destFile);
+      if (st.isSymbolicLink()) {
+        throw new ReelsStudioError(ERROR_CODES.PATH_FORBIDDEN, `Refusing symlink target: ${destFile}`);
+      }
+      if (st.nlink > 1) {
+        throw new ReelsStudioError(ERROR_CODES.PATH_FORBIDDEN, `Refusing hardlink clobber: ${destFile}`);
+      }
+    } catch (err) {
+      if (err instanceof ReelsStudioError) throw err;
+    }
+    if (!dryRun) {
+      atomicWriteFile(destFile, f.buf, { rootDir: root, rejectHardlink: true, mode: f.mode ?? 0o644 });
+    }
+    writtenFiles.push(destFile);
+  }
+  return writtenFiles;
+}
+
+function buildSkillOwnershipManifestEntry(skillName, files) {
+  return {
+    name: SKILL_OWNERSHIP_MANIFEST,
+    buf: Buffer.from(
+      serializeSkillOwnershipManifest({
+        skillName,
+        version: VERSION,
+        files: files.map((f) => f.name),
+      }),
+      'utf8',
+    ),
+    mode: 0o644,
+  };
+}
+
+export function installSkills({ target = 'all', baseHome, dryRun = false, skill = 'reels-studio', workspace = null } = {}) {
+  const skillName = String(skill || 'reels-studio').trim();
+  const isCore = skillName === 'reels-studio';
+  const { dir: sourceDir } = resolveNamedSkillSourceDir(skillName);
+  const { skillBytes, files } = loadSkillPackFiles(sourceDir, {
+    enforceBudget: isCore,
+    includeTree: !isCore,
+  });
+  const filesWithManifest = [...files, buildSkillOwnershipManifestEntry(skillName, files)];
+
+  if (workspace || target === 'workspace') {
+    const wsArg = String(workspace || '').trim();
+    if (!wsArg) {
+      throw new ReelsStudioError(
+        ERROR_CODES.INPUT_INVALID,
+        '--workspace <project-dir> is required when installing a workspace-scoped skill',
+      );
+    }
+    const wsRoot = path.resolve(wsArg);
+    try {
+      const wsSt = fs.lstatSync(wsRoot);
+      if (wsSt.isSymbolicLink()) {
+        throw new ReelsStudioError(ERROR_CODES.PATH_FORBIDDEN, `Refusing symlink workspace root: ${wsRoot}`);
+      }
+      if (!wsSt.isDirectory()) {
+        throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Workspace path is not a directory: ${wsRoot}`);
+      }
+    } catch (err) {
+      if (err instanceof ReelsStudioError) throw err;
+      if (err.code !== 'ENOENT') {
+        throw new ReelsStudioError(ERROR_CODES.PATH_FORBIDDEN, `Cannot inspect workspace "${wsRoot}": ${err.message}`);
+      }
+      if (!dryRun) ensureDirSafe(wsRoot);
+    }
+    const relDest = path.join('.agents', 'skills', skillName);
+    const writtenFiles = writeSkillFilesToDest(relDest, wsRoot, filesWithManifest, dryRun);
+    return {
+      action: 'install',
+      scope: 'workspace',
+      skill: skillName,
+      dry_run: dryRun,
+      skill_bytes: skillBytes,
+      within_budget: isCore ? skillBytes <= SKILL_MAX_BYTES : true,
+      installed: [{ host: 'workspace', dir: path.join(wsRoot, relDest), files: writtenFiles }],
+    };
+  }
+
+  const { root, dests } = resolveSkillDestinations(target, baseHome, skillName);
   const installed = [];
 
   for (const d of dests) {
-    ensureContainedNonSymlink(d.rel, root);
-    const writtenFiles = [];
-    for (const f of files) {
-      const destFile = ensureContainedNonSymlink(path.join(d.rel, f.name), root);
-      try {
-        const st = fs.lstatSync(destFile);
-        if (st.isSymbolicLink()) {
-          throw new ReelsStudioError(ERROR_CODES.PATH_FORBIDDEN, `Refusing symlink target: ${destFile}`);
-        }
-        if (st.nlink > 1) {
-          throw new ReelsStudioError(ERROR_CODES.PATH_FORBIDDEN, `Refusing hardlink clobber: ${destFile}`);
-        }
-      } catch (err) {
-        if (err instanceof ReelsStudioError) throw err;
-      }
-      if (!dryRun) {
-        atomicWriteFile(destFile, f.buf, { rootDir: root, rejectHardlink: true, mode: 0o644 });
-      }
-      writtenFiles.push(destFile);
-    }
+    const writtenFiles = writeSkillFilesToDest(d.rel, root, filesWithManifest, dryRun);
     installed.push({ host: d.host, dir: d.dir, files: writtenFiles });
   }
 
   return {
     action: 'install',
+    ...(isCore ? {} : { skill: skillName }),
     dry_run: dryRun,
     skill_bytes: skillBytes,
-    within_budget: skillBytes <= SKILL_MAX_BYTES,
+    within_budget: isCore ? skillBytes <= SKILL_MAX_BYTES : true,
     installed,
   };
 }
 
-function uninstallSkills({ target = 'all', baseHome } = {}) {
-  const { root, dests } = resolveSkillDestinations(target, baseHome);
-  const removed = [];
-  for (const d of dests) {
-    const safeDir = ensureContainedNonSymlink(d.rel, root);
-    if (fs.existsSync(safeDir)) {
-      fs.rmSync(safeDir, { recursive: true, force: true });
-      removed.push({ host: d.host, dir: safeDir, removed: true });
-    } else {
-      removed.push({ host: d.host, dir: safeDir, removed: false });
+function pruneEmptyDirsUp(startDir, stopDir) {
+  let cur = path.resolve(startDir);
+  const boundary = path.resolve(stopDir);
+  while (cur === boundary || cur.startsWith(`${boundary}${path.sep}`)) {
+    try {
+      if (fs.readdirSync(cur).length === 0) {
+        fs.rmdirSync(cur);
+      } else {
+        break;
+      }
+    } catch {
+      break;
+    }
+    if (cur === boundary) break;
+    cur = path.dirname(cur);
+  }
+}
+
+function inspectManagedSkillUninstall(relSkillDir, root, skillName, host) {
+  const safeDir = ensureContainedNonSymlink(relSkillDir, root);
+  if (!fs.existsSync(safeDir)) {
+    return { host, safeDir, exists: false, trackedFiles: [] };
+  }
+  const dirSt = fs.lstatSync(safeDir);
+  if (dirSt.isSymbolicLink() || !dirSt.isDirectory()) {
+    throw new ReelsStudioError(ERROR_CODES.PATH_FORBIDDEN, `Refusing non-directory skill target: ${safeDir}`);
+  }
+  const manifestPath = ensureContainedNonSymlink(path.join(relSkillDir, SKILL_OWNERSHIP_MANIFEST), root);
+  if (!fs.existsSync(manifestPath)) {
+    throw new ReelsStudioError(
+      ERROR_CODES.PATH_FORBIDDEN,
+      `Refusing to uninstall unmanaged skill directory (missing ${SKILL_OWNERSHIP_MANIFEST}): ${safeDir}`,
+      { hint: 'Only skills installed by reels-studio are eligible for automatic uninstall.' },
+    );
+  }
+  const manifestSt = fs.lstatSync(manifestPath);
+  if (manifestSt.isSymbolicLink() || !manifestSt.isFile()) {
+    throw new ReelsStudioError(ERROR_CODES.PATH_FORBIDDEN, `Refusing non-regular ownership manifest: ${manifestPath}`);
+  }
+  let manifest;
+  try {
+    manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  } catch {
+    throw new ReelsStudioError(ERROR_CODES.PATH_FORBIDDEN, `Corrupted ownership manifest: ${manifestPath}`);
+  }
+  if (manifest?.managed_by !== 'reels-studio' || manifest?.skill !== skillName || !Array.isArray(manifest?.files)) {
+    throw new ReelsStudioError(
+      ERROR_CODES.PATH_FORBIDDEN,
+      `Ownership mismatch in ${manifestPath} (expected skill "${skillName}" managed by reels-studio)`,
+    );
+  }
+  const seenFiles = new Set();
+  const trackedFiles = [];
+  for (const relF of [...manifest.files, SKILL_OWNERSHIP_MANIFEST]) {
+    const cleanRel = String(relF || '').trim();
+    if (!cleanRel || cleanRel.startsWith('/') || cleanRel.includes('..') || cleanRel.includes('\\') || cleanRel.includes('\0')) {
+      throw new ReelsStudioError(ERROR_CODES.PATH_FORBIDDEN, `Invalid file entry in ownership manifest: "${cleanRel}"`);
+    }
+    const absFile = ensureContainedNonSymlink(path.join(relSkillDir, cleanRel), root);
+    if (seenFiles.has(absFile)) continue;
+    seenFiles.add(absFile);
+    if (fs.existsSync(absFile)) {
+      const st = fs.lstatSync(absFile);
+      if (st.isSymbolicLink() || !st.isFile()) {
+        throw new ReelsStudioError(ERROR_CODES.PATH_FORBIDDEN, `Refusing non-regular uninstall target: ${absFile}`);
+      }
+      trackedFiles.push(absFile);
     }
   }
-  return { action: 'uninstall', removed };
+  return { host, safeDir, exists: true, trackedFiles };
+}
+
+function applyManagedSkillUninstall(plan, dryRun) {
+  if (!plan.exists) {
+    return { host: plan.host, dir: plan.safeDir, removed: false, files_removed: 0, preserved_unmanaged: false };
+  }
+  if (dryRun) {
+    return {
+      host: plan.host,
+      dir: plan.safeDir,
+      would_remove: true,
+      removed: false,
+      files_count: plan.trackedFiles.length,
+    };
+  }
+  for (const absFile of plan.trackedFiles) {
+    fs.unlinkSync(absFile);
+    pruneEmptyDirsUp(path.dirname(absFile), plan.safeDir);
+  }
+  const dirStillExists = fs.existsSync(plan.safeDir);
+  return {
+    host: plan.host,
+    dir: plan.safeDir,
+    removed: !dirStillExists,
+    files_removed: plan.trackedFiles.length,
+    preserved_unmanaged: dirStillExists,
+  };
+}
+
+function uninstallSkills({ target = 'all', baseHome, dryRun = false, skill = 'reels-studio', workspace = null } = {}) {
+  const skillName = String(skill || 'reels-studio').trim();
+  if (!SKILL_NAME_RE.test(skillName)) {
+    throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, `Invalid skill name: "${skillName}"`);
+  }
+  if (workspace || target === 'workspace') {
+    const wsArg = String(workspace || '').trim();
+    if (!wsArg) {
+      throw new ReelsStudioError(ERROR_CODES.INPUT_INVALID, '--workspace <project-dir> is required');
+    }
+    const wsRoot = path.resolve(wsArg);
+    try {
+      const wsSt = fs.lstatSync(wsRoot);
+      if (wsSt.isSymbolicLink()) {
+        throw new ReelsStudioError(ERROR_CODES.PATH_FORBIDDEN, `Refusing symlink workspace root: ${wsRoot}`);
+      }
+    } catch (err) {
+      if (err instanceof ReelsStudioError) throw err;
+    }
+    const relSkillDir = path.join('.agents', 'skills', skillName);
+    const plan = inspectManagedSkillUninstall(relSkillDir, wsRoot, skillName, 'workspace');
+    return {
+      action: 'uninstall',
+      scope: 'workspace',
+      skill: skillName,
+      dry_run: dryRun,
+      removed: [applyManagedSkillUninstall(plan, dryRun)],
+    };
+  }
+
+  const { root, dests } = resolveSkillDestinations(target, baseHome, skillName);
+  // Two-phase: validate ownership across all target hosts before mutating any directory.
+  const plans = dests.map((d) => inspectManagedSkillUninstall(d.rel, root, skillName, d.host));
+  const removed = plans.map((plan) => applyManagedSkillUninstall(plan, dryRun));
+  return {
+    action: 'uninstall',
+    ...(skillName === 'reels-studio' ? {} : { skill: skillName }),
+    dry_run: dryRun,
+    removed,
+  };
 }
 
 function saveCustomSkill(name, fromDir) {
@@ -901,11 +1174,11 @@ function buildBuiltinMcpTools(kernel) {
 }
 
 function buildBuiltinMcpResources() {
-  return [
+  const resources = [
     {
       uri: 'reels-studio://skill/SKILL.md',
       name: 'Reels Studio SKILL.md',
-      description: 'Compact multi-agent Reels Studio v2 skill manual (<= 4096 bytes)',
+      description: 'Compact multi-agent Reels Studio v4.2 skill manual (<= 4096 bytes)',
       mimeType: 'text/markdown',
       read: () => fs.readFileSync(path.join(SKILL_SOURCE_DIR, 'SKILL.md'), 'utf8'),
     },
@@ -917,6 +1190,62 @@ function buildBuiltinMcpResources() {
       read: () => fs.readFileSync(path.join(SKILL_SOURCE_DIR, 'PLAYBOOK.md'), 'utf8'),
     },
   ];
+  const nanoSkillDir = path.join(SKILLS_ROOT, 'nano-banana-parallax');
+  const nanoSkillMd = path.join(nanoSkillDir, 'SKILL.md');
+  const nanoRecipesMd = path.join(nanoSkillDir, 'references', 'prompt-recipes.md');
+  if (fs.existsSync(nanoSkillMd)) {
+    resources.push({
+      uri: 'reels-studio://skill/nano-banana-parallax/SKILL.md',
+      name: 'Nano Banana Parallax SKILL.md (Google Gemini, Apache-2.0)',
+      description: '4K multi-plane 2.5D parallax storytelling workflow using Gemini Nano Banana 3 native RGBA transparency & Playwright contrast QA',
+      mimeType: 'text/markdown',
+      read: () => fs.readFileSync(nanoSkillMd, 'utf8'),
+    });
+  }
+  if (fs.existsSync(nanoRecipesMd)) {
+    resources.push({
+      uri: 'reels-studio://skill/nano-banana-parallax/prompt-recipes.md',
+      name: 'Nano Banana Parallax Prompt Recipes (Google Gemini, Apache-2.0)',
+      description: 'Style anchors, sightline-aware prompt patterns for z-scene/z-mid/z-near/z-wipe, and visual QA troubleshooting',
+      mimeType: 'text/markdown',
+      read: () => fs.readFileSync(nanoRecipesMd, 'utf8'),
+    });
+  }
+  const extraSkillResources = [
+    {
+      slug: 'gemini-omni-flash-api',
+      name: 'Gemini Omni 1.2 Flash Video SKILL.md (Google Gemini, Apache-2.0)',
+      description: 'Generative video editing, text/image/reference-to-video, two-frame transitions & extensions up to 30s via gemini-omni-1.2-flash',
+    },
+    {
+      slug: 'genie-4-live-world',
+      name: 'Genie 4 Live World SKILL.md (Google Gemini, Apache-2.0)',
+      description: 'Real-time interactive 16:9 24fps + 48kHz stereo 3D/video world generation over Live Interactions API (models/genie-4)',
+    },
+    {
+      slug: 'remotion',
+      name: 'Stitch to Remotion Walkthrough Videos SKILL.md (Google Labs, Apache-2.0)',
+      description: 'Generate programmatic Remotion React walkthrough videos with transitions, zooming, and overlays',
+    },
+    {
+      slug: 'papercraft',
+      name: 'Pop-Up Papercraft 3D/2D Reels SKILL.md (MIT, Three.js r187)',
+      description: 'Offline Three.js r187 / Canvas 2D pop-up paper-cut diorama & 9:16 Reels module with procedural foley and felt-piano music',
+    },
+  ];
+  for (const item of extraSkillResources) {
+    const skillMd = path.join(SKILLS_ROOT, item.slug, 'SKILL.md');
+    if (fs.existsSync(skillMd)) {
+      resources.push({
+        uri: `reels-studio://skill/${item.slug}/SKILL.md`,
+        name: item.name,
+        description: item.description,
+        mimeType: 'text/markdown',
+        read: () => fs.readFileSync(skillMd, 'utf8'),
+      });
+    }
+  }
+  return resources;
 }
 
 export default {
@@ -934,8 +1263,8 @@ export default {
 
     api.registerCommand({
       name: 'skills',
-      summary: 'Manage Reels Studio skills across Claude Code, Codex, Antigravity, and DSH',
-      usage: 'reels-studio skills [ls | install | uninstall | show [name] | save <name> --from <dir>]',
+      summary: 'Manage Reels Studio & Gemini bundled skills across Claude Code, Codex, Antigravity, DSH, and project workspaces',
+      usage: 'reels-studio skills [ls | install [--skill <name>] [--target all|claude|codex|antigravity|dsh|workspace] [--workspace <dir>] | uninstall | show [name] | save <name> --from <dir>]',
       async run({ args, flags }) {
         const action = args[0] || 'ls';
         const baseHome = flags['base-home'] ? String(flags['base-home']) : undefined;
@@ -943,6 +1272,7 @@ export default {
         if (action === 'ls') {
           const { skillBytes } = loadSkillPackFiles(SKILL_SOURCE_DIR);
           const { dests } = resolveSkillDestinations('all', baseHome);
+          const bundledSkills = listBundledSkills();
           const customDir = path.join(getReelsStudioHome(), 'my-skills');
           let customSkills = [];
           if (fs.existsSync(customDir)) {
@@ -959,6 +1289,7 @@ export default {
               skill_bytes: skillBytes,
               within_budget: skillBytes <= SKILL_MAX_BYTES,
             },
+            bundled_skills: bundledSkills,
             targets: dests.map((d) => ({
               host: d.host,
               dir: d.dir,
@@ -970,28 +1301,30 @@ export default {
 
         if (action === 'install') {
           return installSkills({
-            target: String(flags.target || 'all'),
+            target: String(flags.target || (flags.workspace ? 'workspace' : 'all')),
             baseHome,
             dryRun: Boolean(flags['dry-run']),
+            skill: flags.skill ? String(flags.skill) : 'reels-studio',
+            workspace: flags.workspace ? String(flags.workspace) : null,
           });
         }
 
         if (action === 'uninstall') {
-          return uninstallSkills({ target: String(flags.target || 'all'), baseHome });
+          return uninstallSkills({
+            target: String(flags.target || (flags.workspace ? 'workspace' : 'all')),
+            baseHome,
+            dryRun: Boolean(flags['dry-run']),
+            skill: flags.skill ? String(flags.skill) : 'reels-studio',
+            workspace: flags.workspace ? String(flags.workspace) : null,
+          });
         }
 
         if (action === 'show') {
           const name = args[1] || 'reels-studio';
-          const dir =
-            name === 'reels-studio'
-              ? SKILL_SOURCE_DIR
-              : ensureContainedNonSymlink(path.join('my-skills', name), getReelsStudioHome());
+          const { dir, sourceKind } = resolveNamedSkillSourceDir(name);
           const filePath = path.join(dir, 'SKILL.md');
-          if (!fs.existsSync(filePath)) {
-            throw new ReelsStudioError(ERROR_CODES.SOURCE_INVALID, `Skill "${name}" not found`);
-          }
           const content = fs.readFileSync(filePath, 'utf8');
-          return { action: 'show', name, bytes: Buffer.byteLength(content, 'utf8'), content };
+          return { action: 'show', name, source: sourceKind, bytes: Buffer.byteLength(content, 'utf8'), content };
         }
 
         if (action === 'save') {

@@ -21,7 +21,11 @@
   "skills": [
     "./skills/reels-studio",
     "./skills/mascot-explainer-reels",
-    "./skills/papercraft"
+    "./skills/papercraft",
+    "./skills/nano-banana-parallax",
+    "./skills/gemini-omni-flash-api",
+    "./skills/genie-4-live-world",
+    "./skills/remotion"
   ],
   "mcpServers": "./.mcp.json"
 }

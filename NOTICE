@@ -7,7 +7,7 @@ Zero third-party runtime npm dependencies; relies only on Node.js >= 20 built-in
 and optional user-installed system media tools (e.g., FFmpeg/FFprobe invoked as subprocesses).
 
 ===============================================================================
-BUNDLED OPEN-SOURCE COMPONENTS (MIT / BSD-3-Clause)
+BUNDLED OPEN-SOURCE COMPONENTS (MIT / BSD-3-Clause / Apache-2.0)
 ===============================================================================
 
 1. Three.js (r160 in engine/web/vendor/, r187 in scripts/director3d/vendor/ &
@@ -29,6 +29,21 @@ BUNDLED OPEN-SOURCE COMPONENTS (MIT / BSD-3-Clause)
 
 5. MapLibre GL JS v4.7.1 (engine/web/vendor/maplibre-gl.js, maplibre-gl.css)
    License: BSD-3-Clause (full upstream license & bundled notices below)
+
+6. Nano Banana Parallax Skill (skills/nano-banana-parallax/, .agents/skills/nano-banana-parallax/)
+   Upstream: https://github.com/google-gemini/demolab
+   Copyright 2026 Google LLC
+   License: Apache License 2.0 (see skills/nano-banana-parallax/LICENSE and NOTICE below)
+
+7. Gemini Omni Flash & Genie 4 Live World Skills (skills/gemini-omni-flash-api/, skills/genie-4-live-world/)
+   Upstream: https://github.com/google-gemini/gemini-skills
+   Copyright 2026 Google LLC
+   License: Apache License 2.0 (see respective LICENSE and NOTICE below)
+
+8. Stitch-to-Remotion Video Skill (skills/remotion/, .agents/skills/remotion/)
+   Upstream: https://github.com/google-labs-code/stitch-skills
+   Copyright 2026 Google LLC
+   License: Apache License 2.0 (see skills/remotion/LICENSE and NOTICE below)
 
 -------------------------------------------------------------------------------
 MIT License Text (Applies to Reels Studio, Three.js, Rough.js, Director 3D,
@@ -147,3 +162,24 @@ LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
 ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+-------------------------------------------------------------------------------
+Nano Banana Parallax (google-gemini/demolab) — Apache License 2.0 Notice
+-------------------------------------------------------------------------------
+
+Copyright 2026 Google LLC
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+Full Apache-2.0 text: skills/nano-banana-parallax/LICENSE
+(Same Apache License 2.0 terms apply to bundled Google LLC skills:
+ skills/gemini-omni-flash-api/, skills/genie-4-live-world/, and skills/remotion/.)

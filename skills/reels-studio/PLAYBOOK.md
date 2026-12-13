@@ -233,3 +233,30 @@ reels remote --host render-server \
 # 5. Đóng dấu nghiệm thu SHA-256 (bắt buộc người dựng != người duyệt) trước khi phát hành chính thức
 reels review stamp --project ./work --gate B --author editor-agent --reviewer lead-director --files ./work/final-doc-reel.mp4
 ```
+
+---
+
+## Công Thức 7: Gemini Model — Skill `nano-banana-parallax` 4K 2.5D Scroll Storytelling (`Apache-2.0`)
+
+Dùng cho mô hình **Gemini (`gemini-nano-banana-3`)** trên Google Antigravity (`agy`) / Gemini CLI để dựng trang kể chuyện cuộn 2.5D đa lớp 4K (`z-scene` + `z-mid` + `z-near` trong suốt RGBA + kiểm định tương phản WCAG bằng Playwright).
+
+```bash
+# 1. Cài theo workspace vào thư mục .agents/skills của dự án đích (xóa dự án là dọn sạch)
+reels skills install --skill nano-banana-parallax --workspace ./my-parallax-site
+
+# 2. Cài phụ thuộc cô lập ngay trong thư mục scripts của skill (giữ root reels-studio 0-dep)
+cd ./my-parallax-site/.agents/skills/nano-banana-parallax/scripts && npm ci && npx playwright install chromium
+
+# 3. Gọi skill trong khung chat Gemini / Antigravity: gõ /nano + Tab, chọn nano-banana-parallax rồi mô tả 5-6 cảnh
+# Lưu ý thực chiến:
+# - Chạy thật 5-6 cảnh 4K mất khoảng 15 phút (gọi tuần tự, tối đa 2 luồng để tránh 429/timeout).
+# - Ảnh gốc ~1344x756 được layer_pipeline.mjs phóng lên 4K (3840x2160 Lanczos3) và xuất WebP RGBA.
+# - Nếu Nano Banana 3 báo hết quota (HTTP 429): xoay slot khóa bằng `reels vault` hoặc lật ngược lớp ảnh sẵn có (`clean-rgba --flip-x`) cho cảnh cuối khi hướng sáng khớp.
+# - Sau khi `qa_capture.mjs` qua hết độ tương phản 1440x900 / 1366x768 / 390x844 & reducedMotion, có thể quay sang video Reels/MP4 bằng `reels motion-render` + `reels check`.
+
+# 4. Các skill video/3D khác cho Gemini đã nạp sẵn trong `.agents/skills/` (gọi trực tiếp bằng /<tên> + Tab hoặc cài vào dự án riêng):
+reels skills install --skill gemini-omni-flash-api --workspace ./my-video-proj   # Tạo/sửa/kéo dài video 30s & R2V (gemini-omni-1.2-flash)
+reels skills install --skill genie-4-live-world --workspace ./my-world-proj      # Thế giới 3D/video tương tác 24fps + 48kHz (models/genie-4)
+reels skills install --skill remotion --workspace ./my-remotion-proj             # Video walkthrough lập trình Remotion React (Google Labs Stitch)
+reels skills install --skill papercraft --workspace ./my-paper-proj              # Video cắt giấy Pop-Up 3D/2D Three.js r187 offline 9:16 (MIT)
+```

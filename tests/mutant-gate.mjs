@@ -11,12 +11,18 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
 
 function copyTree(src, dest) {
-  fs.cpSync(src, dest, { recursive: true });
+  fs.cpSync(src, dest, {
+    recursive: true,
+    filter(p) {
+      const base = path.basename(p);
+      return base !== 'node_modules' && base !== '__pycache__';
+    },
+  });
 }
 
 function createTempCopy(label) {
   const dir = fs.mkdtempSync(path.join('/tmp', `reels-studio-mutant-${label}-`));
-  for (const item of ['bin', 'engine', 'skills', 'tests', 'package.json', 'LICENSE']) {
+  for (const item of ['bin', 'engine', 'scripts', 'skills', 'tests', 'package.json', 'LICENSE']) {
     const src = path.join(REPO_ROOT, item);
     if (fs.existsSync(src)) {
       copyTree(src, path.join(dir, item));

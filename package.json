@@ -12,7 +12,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node --test --test-concurrency=1 tests/reels-studio.test.mjs tests/v3-upgrade.test.mjs tests/v31-pro-features.test.mjs tests/v32-viral-mascot-explainer.test.mjs tests/v32-arsenal.test.mjs tests/v32-voice-clean-gemini-tts.test.mjs tests/v33-director3d-and-opt.test.mjs tests/v33-papercraft.test.mjs tests/v4-db-contract-ux.test.mjs tests/v41-templates-restyle.test.mjs tests/v41-e2e-doc-product.test.mjs tests/v41-aigen-lipsync-upscale.test.mjs tests/v41-quickstart-ux.test.mjs tests/v41-code-cinema-fframes.test.mjs tests/v41-security-p1-fixes.test.mjs tests/v42-agent-workflow-delivery.test.mjs",
+    "test": "node --test --test-concurrency=1 tests/reels-studio.test.mjs tests/v3-upgrade.test.mjs tests/v31-pro-features.test.mjs tests/v32-viral-mascot-explainer.test.mjs tests/v32-arsenal.test.mjs tests/v32-voice-clean-gemini-tts.test.mjs tests/v33-director3d-and-opt.test.mjs tests/v33-papercraft.test.mjs tests/v4-db-contract-ux.test.mjs tests/v41-templates-restyle.test.mjs tests/v41-e2e-doc-product.test.mjs tests/v41-aigen-lipsync-upscale.test.mjs tests/v41-quickstart-ux.test.mjs tests/v41-code-cinema-fframes.test.mjs tests/v41-security-p1-fixes.test.mjs tests/v42-agent-workflow-delivery.test.mjs tests/v42-nano-banana-parallax.test.mjs",
     "test:mutants": "node tests/mutant-gate.mjs",
     "doctor": "node bin/reels-studio.mjs doctor --pretty",
     "install-hosts": "node scripts/install-hosts.mjs"
@@ -39,6 +39,9 @@
     "docs/design-thesis.html",
     "DESIGN.md",
     "skills/",
+    "!skills/**/node_modules/",
+    ".agents/skills/",
+    "!.agents/skills/**/node_modules/",
     ".claude-plugin/",
     ".codex-plugin/",
     "agents/",
