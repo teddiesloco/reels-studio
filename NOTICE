@@ -50,9 +50,21 @@ BUNDLED OPEN-SOURCE COMPONENTS (MIT / BSD-3-Clause / Apache-2.0)
    Copyright (c) 2026 cth9191
    License: MIT (see skills/canvas-video-animate/LICENSE and MIT License Text below)
 
+10. Motion Skills Video Pack (5 MIT skills: skills/iart-repo-launch-video/,
+    skills/iart-talking-head-b-roll/, skills/iart-chart-animation/,
+    skills/iart-animated-infographic/, skills/iart-javascript-animation/)
+    Upstream: https://github.com/iart-ai/motion-skills
+    Copyright (c) 2026 iart.ai
+    License: MIT (see each skill's LICENSE/NOTICE and MIT License Text below)
+
+11. Three.js & WebGL 3D Director Hub Skill (skills/threejs-3d-director/)
+    Copyright (c) 2026 Teddy100x / AgentSea Labs
+    License: MIT (see skills/threejs-3d-director/LICENSE and MIT License Text below)
+
 -------------------------------------------------------------------------------
 MIT License Text (Applies to Reels Studio, Three.js, Rough.js, Director 3D,
-Papercraft, Canvas Video Animate, and glfx.js below)
+Papercraft, Canvas Video Animate, Motion Skills Video Pack, Three.js 3D
+Director Hub, and glfx.js below)
 -------------------------------------------------------------------------------
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
