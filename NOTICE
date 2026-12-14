@@ -45,9 +45,14 @@ BUNDLED OPEN-SOURCE COMPONENTS (MIT / BSD-3-Clause / Apache-2.0)
    Copyright 2026 Google LLC
    License: Apache License 2.0 (see skills/remotion/LICENSE and NOTICE below)
 
+9. Canvas Video Animate Skill (skills/canvas-video-animate/)
+   Upstream: https://github.com/cth9191/animate
+   Copyright (c) 2026 cth9191
+   License: MIT (see skills/canvas-video-animate/LICENSE and MIT License Text below)
+
 -------------------------------------------------------------------------------
 MIT License Text (Applies to Reels Studio, Three.js, Rough.js, Director 3D,
-Papercraft, and glfx.js below)
+Papercraft, Canvas Video Animate, and glfx.js below)
 -------------------------------------------------------------------------------
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
